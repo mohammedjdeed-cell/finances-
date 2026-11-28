@@ -136,6 +136,14 @@
     .cw-x { width: 22px; height: 22px; border-radius: 99px; color: rgb(var(--text-tertiary)); font-size: 10px; }
     .cw-x:hover { color: rgb(220 38 38); }
     .cw-ico { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 10px; background: rgb(var(--bg-subtle)); color: rgb(var(--text-secondary)); }
+    .cw-day { height: 44px !important; }
+    .cw-amt { font-size: 9.5px; line-height: 1; font-variant-numeric: tabular-nums; color: rgb(var(--text-secondary)); font-weight: 600; }
+    .cw-amt-in { color: #10b981; }
+    .cw-today .cw-amt { color: rgba(255,255,255,.85); }
+    .cw-daysum { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12px; color: rgb(var(--text-secondary)); }
+    .cw-daysum b { color: rgb(var(--text-primary)); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .cw-daysum b.cw-g, .cw-sum b.cw-g { color: #10b981; }
+    .cw-split { flex-basis: 100%; color: rgb(var(--text-tertiary)); font-size: 11.5px; padding-inline-start: 10px; }
     .cw-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: rgb(var(--text-secondary)); padding: 0 6px; }
     .cw-sum span { display: inline-flex; align-items: center; gap: 6px; }
     .cw-sum b { color: rgb(var(--text-primary)); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -269,7 +277,7 @@
   <div id="root"></div>
 
   <!-- APP:BEGIN – built from src/app.jsx by build.mjs, do not edit here -->
-  <script src="app.js?v=c5fca52b4a" defer></script>
+  <script src="app.js?v=5f344a8a06" defer></script>
   <!-- APP:END -->
   <script>
     if ('serviceWorker' in navigator) {

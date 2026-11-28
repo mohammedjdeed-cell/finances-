@@ -885,6 +885,10 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        calDaySpent: "Ausgegeben",
+        calSplitFixed: "Rechnungen & Fixes",
+        calSplitShop: "Einkäufe",
+        calSplitOnce: "Einmalig",
         cuOver: "Im {{month}} {{amount}} über dem Ziel von {{target}}. Hier ausgleichen?",
         cuSpread: "Verteilen auf",
         cuOneMonth: "1 Monat",
@@ -1822,6 +1826,10 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        calDaySpent: "Spent",
+        calSplitFixed: "Bills & fixed",
+        calSplitShop: "Shopping",
+        calSplitOnce: "One-time",
         cuOver: "{{amount}} over the {{target}} target in {{month}}. Balance it here?",
         cuSpread: "Spread over",
         cuOneMonth: "1 month",
@@ -2759,6 +2767,10 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        calDaySpent: "المصروف",
+        calSplitFixed: "فواتير وثوابت",
+        calSplitShop: "مشتريات",
+        calSplitOnce: "لمرة واحدة",
         cuOver: "تجاوزت الهدف {{target}} بمقدار {{amount}} في {{month}}. هل تعوّضه هنا؟",
         cuSpread: "وزّع على",
         cuOneMonth: "شهر واحد",
@@ -8721,7 +8733,12 @@
             due: sum(list, e => e.type === 'expenses' && e.planned), dueIn: sum(list, e => e.type === 'incomes' && e.planned) };
         }
         const all = Object.values(byDay);
-        return { yr, m, mi, days, prefix, byDay, undated,
+        // Spending split by kind: bills & fixed costs, shopping (variable groups), one-time.
+        const kindOf = (e) => { const meta = getMeta('expenses', e.cat); const g = data.groups.find(x => x.id === meta.bracket);
+          return meta.oneTime || g?.kind === 'oneoff' ? 'once' : g?.kind === 'variable' ? 'shop' : 'fixed'; };
+        const split = { fixed: 0, shop: 0, once: 0 };
+        [...all.flatMap(o => o.list), ...undated].forEach(e => { if (e.type === 'expenses' && !e.planned) split[kindOf(e)] += e.amount; });
+        return { yr, m, mi, days, prefix, byDay, undated, split,
           lead: (new Date(yr, mi, 1).getDay() + 6) % 7,
           out: all.reduce((s2, o) => s2 + o.out, 0) + sum(undated, e => e.type === 'expenses' && !e.planned),
           inc: all.reduce((s2, o) => s2 + o.inc, 0) + sum(undated, e => e.type === 'incomes' && !e.planned),
@@ -8830,6 +8847,7 @@
                         title={o.list.map(e => `${e.type === 'incomes' ? '+' : '−'} ${e.cat || ''} ${fmtCents(e.amount)}`).join('\n') || undefined}
                         className={`cw-day ${sunday ? 'cw-sun' : ''} ${isToday ? 'cw-today' : ''} ${isSel ? 'cw-sel' : ''}`}>
                         <span className="cw-n">{dd}</span>
+                        {o.out > 0 ? <span className="cw-amt">{short(o.out)}</span> : o.inc > 0 ? <span className="cw-amt cw-amt-in">+{short(o.inc)}</span> : null}
                         <span className="cw-dots">
                           {o.out > 0 && <i className="cw-d-paid"></i>}
                           {o.due > 0 && <i className="cw-d-due"></i>}
@@ -8845,6 +8863,13 @@
                   <div>
                     <div className="cw-date">{dSel.toLocaleDateString(loc, { day: 'numeric', month: 'short' }).toUpperCase()}</div>
                     <div className="cw-wd">{dSel.toLocaleDateString(loc, { weekday: 'long' })}</div>
+                    {(od.out > 0 || od.inc > 0 || od.due > 0) && (
+                      <div className="cw-daysum">
+                        {od.out > 0 && <span>{t('calDaySpent')} <b>{fmtCents(od.out)}</b></span>}
+                        {od.inc > 0 && <span>{t('calGot')} <b className="cw-g">{fmtCents(od.inc)}</b></span>}
+                        {od.due > 0 && <span>{t('calStillDue')} <b>{fmtCents(od.due)}</b></span>}
+                      </div>
+                    )}
                   </div>
                   <button type="button" className="cw-add" aria-label={t('calAddHere')} title={t('calAddHere')}
                     onClick={() => { setB({ date: dayIso2 }); if (view !== 'book') setView('book'); else try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }}>
@@ -8858,6 +8883,11 @@
             </div>
             <div className="cw-sum">
               <span><i className="cw-d-paid"></i>{t('calPaid')} <b>{fmt(c.out)}</b></span>
+              {c.out > 0 && (
+                <span className="cw-split">
+                  ({[[c.split.fixed, 'calSplitFixed'], [c.split.shop, 'calSplitShop'], [c.split.once, 'calSplitOnce']].filter(([v]) => v > 0.5).map(([v, k]) => `${t(k)} ${fmt(v)}`).join(' · ')})
+                </span>
+              )}
               <span><i className="cw-d-in"></i>{t('calGot')} <b>{fmt(c.inc)}</b></span>
               <span><i className="cw-d-due"></i>{t('calStillDue')} <b>{fmt(c.due)}</b></span>
             </div>
