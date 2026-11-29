@@ -107,7 +107,9 @@
     const readStatement = (rows) => {
       if (!rows.length) return null;
       const isHeader = (r) => { const h = (r || []).map(x => String(x ?? '').trim().toLowerCase());
-        return h.some(x => /date|datum|buchungstag/.test(x)) && h.some(x => /^amount$|^betrag|money in\/out/.test(x)) && h.some(x => /description|beschreibung|empfänger|begünstigter|beguenstigter|verwendungszweck|payee/.test(x)); };
+        return h.some(x => /date|datum|buchungstag/.test(x))
+          && h.some(x => /^amount|^betrag|money in\/out|money out|money in|paid out|paid in|^debit|^credit|^soll|^haben|ausgang|eingang|^lastschrift|^gutschrift/.test(x))
+          && h.some(x => /description|beschreibung|empfänger|begünstigter|beguenstigter|verwendungszweck|payee|details|reference|referenz/.test(x)); };
       const starts = rows.map((r, i) => isHeader(r) ? i : -1).filter(i => i !== -1);
       if (!starts.length) return null;
       const out = [];
@@ -134,7 +136,10 @@
         // Pending lines have no completion date yet; fall back to when they started.
         started: find(/started date|startdatum/),
         desc: find(/^description$|beschreibung|empfänger|beguenstigter|begünstigter|zahlungspflichtiger|payee/, /verwendungszweck|reference/),
-        amount: find(/^amount$|^betrag|money in\/out/),
+        amount: find(/^amount|^betrag|money in\/out/),
+        // Some exports split the amount: one column for money out, one for money in.
+        out: find(/money out|paid out|^debit|^soll|ausgang|^lastschrift|^abbuchung/),
+        inn: find(/money in$|^money in |paid in|^credit|^haben|eingang|^gutschrift/),
         fee: find(/^fee$|gebühr/),
         currency: find(/currency|währung/),
         state: find(/^state$|^status$|^zustand$/),
@@ -142,11 +147,19 @@
         // Wise: the shop's own name is clearer than "Card transaction of … issued by …".
         merchant: find(/^merchant$/)
       };
-      if (col.date === -1 || col.desc === -1 || col.amount === -1) return null;
+      if (col.desc === -1) col.desc = find(/details|reference|referenz/);
+      if (col.date === -1 || col.desc === -1 || (col.amount === -1 && col.out === -1 && col.inn === -1)) return null;
+      const amountOf = (r) => {
+        if (col.amount !== -1) return parseBankNumber(r[col.amount]);
+        const o = col.out !== -1 ? parseBankNumber(r[col.out]) : null, i = col.inn !== -1 ? parseBankNumber(r[col.inn]) : null;
+        if (i) return Math.abs(i);
+        if (o) return -Math.abs(o);
+        return null;
+      };
       return rows.slice(1).map(r => ({
         date: parseBankDate(r[col.date]) || (col.started !== -1 ? parseBankDate(r[col.started]) : null),
         desc: (col.merchant !== -1 && String(r[col.merchant] || '').trim()) || String(r[col.desc] || '').trim(),
-        amount: parseBankNumber(r[col.amount]),
+        amount: amountOf(r),
         fee: col.fee !== -1 ? (parseBankNumber(r[col.fee]) || 0) : 0,
         currency: col.currency !== -1 ? String(r[col.currency] || '').trim().toUpperCase() : 'EUR',
         state: col.state !== -1 ? String(r[col.state] || '').trim().toUpperCase() : '',
@@ -885,6 +898,8 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        importBadCols: "Gefundene Spalten: {{cols}}",
+        importBadPdf: "Im PDF wurden keine Buchungen mit Datum und Betrag gefunden.",
         calDaySpent: "Ausgegeben",
         calSplitFixed: "Rechnungen & Fixes",
         calSplitShop: "Einkäufe",
@@ -1826,6 +1841,8 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        importBadCols: "Columns found: {{cols}}",
+        importBadPdf: "No bookings with a date and amount were found in the PDF.",
         calDaySpent: "Spent",
         calSplitFixed: "Bills & fixed",
         calSplitShop: "Shopping",
@@ -2767,6 +2784,8 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        importBadCols: "الأعمدة الموجودة: {{cols}}",
+        importBadPdf: "لم توجد في ملف PDF حركات بتاريخ ومبلغ.",
         calDaySpent: "المصروف",
         calSplitFixed: "فواتير وثوابت",
         calSplitShop: "مشتريات",
@@ -5748,7 +5767,13 @@
           }
           const fromMM = !pdfLines && isMoneyManagerSheet(rows);
           const lines = pdfLines || (fromMM ? readMoneyManager(rows) : readStatement(rows));
-          if (!lines || !lines.length) { setImportModal(m => ({ ...m, error: t('importBadFile') })); return; }
+          if (!lines || !lines.length) {
+            // Show what the file looks like, so an unknown layout can be recognised.
+            const first = (rows || []).find(r => r && r.filter(c => String(c ?? '').trim()).length >= 3) || [];
+            const cols = first.map(c => String(c ?? '').trim()).filter(Boolean).slice(0, 10).join(' | ');
+            setImportModal(m => ({ ...m, error: t('importBadFile') + (cols ? ' ' + t('importBadCols', { cols }) : pdfLines ? ' ' + t('importBadPdf') : '') }));
+            return;
+          }
           const seen = new Set(data.imported);
           const counts = {};
           const account = importModal.account;
