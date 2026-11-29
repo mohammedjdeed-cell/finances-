@@ -898,6 +898,12 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        notifUnsupported: "Dieses Gerät bzw. dieser Browser kann keine Benachrichtigungen von Web-Apps anzeigen. Auf dem iPhone: App über das Symbol auf dem Home-Bildschirm öffnen.",
+        notifOn: "Benachrichtigungen sind an – du solltest gleich eine Test-Nachricht sehen.",
+        notifDenied: "Benachrichtigungen sind blockiert. In den Einstellungen des Handys bei der App (oder bei Chrome) Benachrichtigungen erlauben, dann nochmal tippen.",
+        notifNoPrompt: "Es kam keine Abfrage. Die installierte App erlaubt das evtl. nicht – öffne die Seite in Chrome und tippe dort, oder erlaube Benachrichtigungen in den Handy-Einstellungen.",
+        notifTestTitle: "Benachrichtigungen funktionieren",
+        notifTestBody: "Hier erscheinen ab jetzt fällige Rechnungen.",
         importBadCols: "Gefundene Spalten: {{cols}}",
         importBadPdf: "Im PDF wurden keine Buchungen mit Datum und Betrag gefunden.",
         calDaySpent: "Ausgegeben",
@@ -1841,6 +1847,12 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        notifUnsupported: "This phone or browser can’t show notifications from web apps. On iPhone: open the app from its Home Screen icon.",
+        notifOn: "Notifications are on – you should see a test message now.",
+        notifDenied: "Notifications are blocked. Allow notifications for the app (or for Chrome) in your phone’s settings, then tap again.",
+        notifNoPrompt: "No permission popup appeared. The installed app may not allow it – open the page in Chrome and tap there, or allow notifications in your phone’s settings.",
+        notifTestTitle: "Notifications work",
+        notifTestBody: "Bills that are due will show up here from now on.",
         importBadCols: "Columns found: {{cols}}",
         importBadPdf: "No bookings with a date and amount were found in the PDF.",
         calDaySpent: "Spent",
@@ -2784,6 +2796,12 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        notifUnsupported: "هذا الهاتف أو المتصفح لا يعرض إشعارات تطبيقات الويب. على iPhone: افتح التطبيق من أيقونته على الشاشة الرئيسية.",
+        notifOn: "الإشعارات مفعّلة – يجب أن ترى رسالة تجريبية الآن.",
+        notifDenied: "الإشعارات محظورة. اسمح بالإشعارات للتطبيق (أو لـ Chrome) في إعدادات الهاتف، ثم اضغط مرة أخرى.",
+        notifNoPrompt: "لم تظهر نافذة الإذن. ربما لا يسمح التطبيق المثبّت بذلك – افتح الصفحة في Chrome واضغط هناك، أو اسمح بالإشعارات في إعدادات الهاتف.",
+        notifTestTitle: "الإشعارات تعمل",
+        notifTestBody: "من الآن ستظهر هنا الفواتير المستحقة.",
         importBadCols: "الأعمدة الموجودة: {{cols}}",
         importBadPdf: "لم توجد في ملف PDF حركات بتاريخ ومبلغ.",
         calDaySpent: "المصروف",
@@ -4814,7 +4832,22 @@
         return out;
       }, [dueSoon, data, nowIdx, labs.reminders]);
       const [notifPerm, setNotifPerm] = useState(() => { try { return window.Notification ? Notification.permission : 'unsupported'; } catch (e) { return 'unsupported'; } });
-      const askNotif = async () => { try { const r = await Notification.requestPermission(); setNotifPerm(r); } catch (e) {} };
+      // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
+      const askNotif = async () => {
+        let r;
+        try {
+          if (!window.Notification) { showToast(t('notifUnsupported')); return; }
+          r = await new Promise(res => { const p = Notification.requestPermission(res); if (p && p.then) p.then(res, () => res(Notification.permission)); setTimeout(() => res(Notification.permission), 8000); });
+        } catch (e) { r = Notification.permission; }
+        setNotifPerm(r);
+        if (r === 'granted') {
+          showToast(t('notifOn'));
+          try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+            if (reg && reg.showNotification) reg.showNotification(t('notifTestTitle'), { body: t('notifTestBody'), icon: 'icon-192.png', tag: 'test' });
+            else new Notification(t('notifTestTitle'), { body: t('notifTestBody'), icon: 'icon-192.png' }); } catch (e) {}
+        } else if (r === 'denied') showToast(t('notifDenied'));
+        else showToast(t('notifNoPrompt'));
+      };
       // One phone notification a day, when the app is opened or comes back to the front.
       useEffect(() => {
         if (!labs.reminders || notifPerm !== 'granted' || !reminders.length) return;
@@ -8519,7 +8552,7 @@
                   <div className="flex items-center gap-2">
                     <i className="fa-solid fa-bell text-amber-500 text-[13px]"></i>
                     <span className="flex-1 text-[13.5px] font-semibold text-primary">{t('remTitle', { n: reminders.length })}</span>
-                    {notifPerm === 'default' && <button onClick={askNotif} className="text-[11.5px] text-notion-blue font-medium">{t('remAllow')}</button>}
+                    {notifPerm !== 'granted' && <button onClick={askNotif} className="text-[11.5px] text-notion-blue font-medium">{t('remAllow')}</button>}
                   </div>
                   {reminders.map(r => (
                     <div key={r.kind + r.cat} className="flex items-center gap-2.5 rounded-xl bg-surface/80 px-2.5 py-2">
