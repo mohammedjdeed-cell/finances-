@@ -898,6 +898,10 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        stExpected: "Erwartet",
+        stReal: "Tatsächlich",
+        stLeft: "{{amount}} offen",
+        stOver: "{{amount}} drüber",
         notifUnsupported: "Dieses Gerät bzw. dieser Browser kann keine Benachrichtigungen von Web-Apps anzeigen. Auf dem iPhone: App über das Symbol auf dem Home-Bildschirm öffnen.",
         notifOn: "Benachrichtigungen sind an – du solltest gleich eine Test-Nachricht sehen.",
         notifDenied: "Benachrichtigungen sind blockiert. In den Einstellungen des Handys bei der App (oder bei Chrome) Benachrichtigungen erlauben, dann nochmal tippen.",
@@ -1847,6 +1851,10 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        stExpected: "Expected",
+        stReal: "Real so far",
+        stLeft: "{{amount}} still to go",
+        stOver: "{{amount}} over",
         notifUnsupported: "This phone or browser can’t show notifications from web apps. On iPhone: open the app from its Home Screen icon.",
         notifOn: "Notifications are on – you should see a test message now.",
         notifDenied: "Notifications are blocked. Allow notifications for the app (or for Chrome) in your phone’s settings, then tap again.",
@@ -2796,6 +2804,10 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        stExpected: "المتوقع",
+        stReal: "الفعلي حتى الآن",
+        stLeft: "{{amount}} متبقٍ",
+        stOver: "{{amount}} تجاوز",
         notifUnsupported: "هذا الهاتف أو المتصفح لا يعرض إشعارات تطبيقات الويب. على iPhone: افتح التطبيق من أيقونته على الشاشة الرئيسية.",
         notifOn: "الإشعارات مفعّلة – يجب أن ترى رسالة تجريبية الآن.",
         notifDenied: "الإشعارات محظورة. اسمح بالإشعارات للتطبيق (أو لـ Chrome) في إعدادات الهاتف، ثم اضغط مرة أخرى.",
@@ -8735,6 +8747,30 @@
                     <button onClick={toggleAllBrackets} title={anyGroupClosed ? t('expandAll') : t('collapseAll')} aria-label={anyGroupClosed ? t('expandAll') : t('collapseAll')} className={iconBtn}><i className="fa-solid fa-up-down text-xs"></i></button>
                   </div>
                 </div>
+                {(() => {
+                  // Subtotal for the chosen filter: what's expected this month, what's really gone out, what's left.
+                  const list = groupView.filter(gv => expFilter === 'all' || (expFilter === 'fixed' ? gv.g.kind === 'fixed' : gv.g.kind !== 'fixed'));
+                  const expected = round2(list.reduce((sum, gv) => sum + (gv.expected || 0), 0));
+                  const real = round2(list.reduce((sum, gv) => sum + gv.items.reduce((a2, i) => a2 + (i.node.actual || 0), 0), 0));
+                  if (expected <= 0 && real <= 0) return null;
+                  const left = round2(expected - real), over = left < 0;
+                  const label = expFilter === 'fixed' ? t('filterFixed') : expFilter === 'variable' ? t('filterVariable') : t('filterAll');
+                  return (
+                    <div className="rounded-2xl bg-surface border border-subtle px-4 py-3 space-y-2">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[12px] font-semibold text-secondary">{label} · {formatMonth(selectedMonth, lang)}</span>
+                        <span className="text-[12px] text-tertiary">{t('stExpected')} <b className="font-mono text-primary">{fmt(expected)}</b></span>
+                      </div>
+                      <div className="h-2 rounded-full bg-subtle overflow-hidden">
+                        <div className="h-full rounded-full transition-all" style={{ width: `${expected > 0 ? Math.min(100, real / expected * 100) : 100}%`, background: over ? '#ef4444' : '#3b82f6' }}></div>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                        <span className="text-secondary">{t('stReal')} <b className="font-mono text-primary">{fmt(real)}</b></span>
+                        <span className={over ? 'text-notion-red font-semibold' : 'text-notion-green font-semibold'}>{over ? t('stOver', { amount: fmt(-left) }) : t('stLeft', { amount: fmt(left) })}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
                 {activeGroups.map(renderGroup)}
                 {emptyGroups.length > 0 && (
                   <div className="rounded-2xl border border-dashed border-strong/60 p-3">
