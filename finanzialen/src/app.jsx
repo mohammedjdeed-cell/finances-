@@ -4165,9 +4165,10 @@
       const [isBurgerOpen, setIsBurgerOpen] = useState(false);
       const [theme, setTheme] = useState(() => safeStorage.get('budget_app_theme', 'dark'));
       // New features can be switched off one by one (menu → New features), kept on this device.
-      const LABS_DEFAULT = { nowToday: true, reminders: true, importAmount: true, closeMonth: true, splitUp: true };
-      const [labs, setLabsState] = useState(() => { try { return { ...LABS_DEFAULT, ...JSON.parse(safeStorage.get('budget_labs', '{}')) }; } catch (e) { return LABS_DEFAULT; } });
-      const setLab = (k, v) => setLabsState(prev => { const next = { ...prev, [k]: v }; safeStorage.set('budget_labs', JSON.stringify(next)); return next; });
+      // "Who paid what" is off by default: a household that shares its money doesn't settle up.
+      const LABS_DEFAULT = { nowToday: true, reminders: true, importAmount: true, closeMonth: true, splitUp: false };
+      const [labs, setLabsState] = useState(() => { try { const saved = JSON.parse(safeStorage.get('budget_labs', '{}')); delete saved.splitUp; if (safeStorage.get('budget_labs_split_on', '') === '1') saved.splitUp = true; return { ...LABS_DEFAULT, ...saved }; } catch (e) { return LABS_DEFAULT; } });
+      const setLab = (k, v) => setLabsState(prev => { const next = { ...prev, [k]: v }; safeStorage.set('budget_labs', JSON.stringify(next)); if (k === 'splitUp') safeStorage.set('budget_labs_split_on', v ? '1' : ''); return next; });
       const [motion, setMotionState] = useState(() => safeStorage.get('budget_motion', 'on') === 'off' ? 'off' : 'on');
       const setMotion = (v) => { setMotionState(v); safeStorage.set('budget_motion', v); if (v === 'off') document.documentElement.dataset.motion = 'off'; else delete document.documentElement.dataset.motion; };
       const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
