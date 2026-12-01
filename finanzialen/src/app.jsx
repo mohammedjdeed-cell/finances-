@@ -111,7 +111,7 @@
           && h.some(x => /^amount|^betrag|money in\/out|money out|money in|paid out|paid in|^debit|^credit|^soll|^haben|ausgang|eingang|^lastschrift|^gutschrift/.test(x))
           && h.some(x => /description|beschreibung|empfänger|begünstigter|beguenstigter|verwendungszweck|payee|details|reference|referenz/.test(x)); };
       const starts = rows.map((r, i) => isHeader(r) ? i : -1).filter(i => i !== -1);
-      if (!starts.length) return null;
+      if (!starts.length) return readStatementLoose(rows);
       const out = [];
       starts.forEach((s0, k) => {
         // The section title: the nearest non-empty single-cell row above the header (skipping "Transaction statement").
@@ -123,6 +123,44 @@
         (part || []).forEach(x => out.push({ ...x, section, currency: cur ? cur[1].toUpperCase() : x.currency }));
       });
       return out;
+    };
+    // Fallback for layouts with unknown column names: any row that has a date, some text and a money
+    // amount is a booking. The header above a block (if any) tells money-out from money-in and balance.
+    const MONEY = /^[-+−]?\s*[€$£]?\s*[-+−]?\s*\d{1,3}([.,\s]?\d{3})*([.,]\d{1,2})\s*(€|eur|usd|\$)?$/i;
+    const readStatementLoose = (rows) => {
+      const out = [];
+      let header = null, section = '';
+      const cellsOf = (r) => (r || []).map(c => String(c ?? '').trim());
+      rows.forEach(r => {
+        const c = cellsOf(r);
+        const filled = c.filter(Boolean);
+        if (!filled.length) return;
+        const dateIdx = c.findIndex(x => x && /\d/.test(x) && parseBankDate(x));
+        const moneyIdx = c.map((x, i) => (MONEY.test(x.replace(/\u2212/g, '-')) && i !== dateIdx ? i : -1)).filter(i => i !== -1);
+        if (dateIdx === -1 || !moneyIdx.length) {
+          // A row of labels is a header; a lone label is a section title (e.g. "Joint Account (EUR)").
+          if (filled.length >= 3 && dateIdx === -1) header = c.map(x => x.toLowerCase());
+          else if (filled.length === 1 && !/statement|^-+$|^total/i.test(filled[0])) section = filled[0];
+          return;
+        }
+        const label = (i) => (header && header[i]) || '';
+        const isBal = (i) => /balance|saldo|kontostand/.test(label(i));
+        const isOut = (i) => /out|debit|soll|ausgang|lastschrift|abbuchung|withdraw/.test(label(i));
+        const isIn = (i) => /\bin\b|money in|paid in|credit|haben|eingang|gutschrift|deposit/.test(label(i));
+        const isFeeTax = (i) => /fee|gebühr|tax|steuer/.test(label(i));
+        const cand = moneyIdx.filter(i => !isBal(i) && !isFeeTax(i));
+        const num = (i) => parseBankNumber(c[i].replace(/\u2212/g, '-').replace(/[$£]/g, ''));
+        let amount = null;
+        const o = cand.find(isOut), n = cand.find(i => isIn(i) && !isOut(i));
+        if (o !== undefined && num(o)) amount = -Math.abs(num(o));
+        else if (n !== undefined && num(n)) amount = Math.abs(num(n));
+        else if (cand.length) amount = num(cand[0]);
+        const desc = c.find((x, i) => i !== dateIdx && !moneyIdx.includes(i) && /[A-Za-zÀ-ÿ\u0600-\u06FF]/.test(x) && !parseBankDate(x)) || '';
+        if (amount === null || !amount || !desc || /^total/i.test(desc)) return;
+        const cur = /\((usd|gbp|chf)\)/i.exec(section) || (/\$/.test(c.join(' ')) ? ['', 'USD'] : null);
+        out.push({ date: parseBankDate(c[dateIdx]), desc, amount, fee: 0, currency: cur ? cur[1].toUpperCase() : 'EUR', state: '', kind: '', section });
+      });
+      return out.length ? out : null;
     };
     const readStatementTable = (rows) => {
       if (!rows.length) return null;
