@@ -898,6 +898,11 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        payFromLabel: "Bezahlt von Konto",
+        payToLabel: "Geht ein auf Konto",
+        payFromNone: "Kein festes",
+        payFill: "Auch die {{n}} früheren Einträge ohne Konto damit füllen",
+        dcPayAcct: "{{n}} Rechnungen haben kein „Bezahlt von“-Konto – ihre Zahlungen fehlen deshalb bei den Konten. Tippe eine an und wähle das Konto.",
         stExpected: "Erwartet",
         stReal: "Tatsächlich",
         stLeft: "{{amount}} offen",
@@ -1851,6 +1856,11 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        payFromLabel: "Paid from account",
+        payToLabel: "Arrives in account",
+        payFromNone: "Not fixed",
+        payFill: "Also fill the {{n}} earlier entries without an account",
+        dcPayAcct: "{{n}} bills have no “paid from” account, so their payments are missing from the accounts. Tap one and pick the account.",
         stExpected: "Expected",
         stReal: "Real so far",
         stLeft: "{{amount}} still to go",
@@ -2804,6 +2814,11 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        payFromLabel: "تُدفع من حساب",
+        payToLabel: "يصل إلى حساب",
+        payFromNone: "غير محدد",
+        payFill: "املأ أيضًا الإدخالات السابقة الـ{{n}} التي بلا حساب",
+        dcPayAcct: "{{n}} فواتير بلا حساب „تُدفع من“، لذلك تغيب دفعاتها عن الحسابات. اضغط على واحدة واختر الحساب.",
         stExpected: "المتوقع",
         stReal: "الفعلي حتى الآن",
         stLeft: "{{amount}} متبقٍ",
@@ -3478,6 +3493,10 @@
     // Shops that sell a bit of everything: the Add form asks what was bought there.
     const MULTI_SHOP_RE = /amazon|\bamzn\b|ebay|temu|shein|aliexpress|kaufland|\blidl\b|\baldi\b|\botto\b|\baction\b|\btedi\b|woolworth|galeria|kaufhof|tk\s*maxx|kleinanzeigen|marktkauf|globus|thomas\s*philipps|primark|zalando|about\s*you|\bkik\b/i;
 
+    // Which account a bill is usually paid from (and so who paid it); kept on the item.
+    const payFrom = (src) => ({ ...(typeof src.payAccount === 'string' && src.payAccount ? { payAccount: src.payAccount } : {}),
+      ...(['me', 'partner', 'joint'].includes(src.payWho) ? { payWho: src.payWho } : {}) });
+
     const normalizeState = (raw) => {
       const isLegacy = !!raw && !raw.meta;
       const needsGroups = !Array.isArray(raw?.groups) || raw.groups.length === 0;
@@ -3607,11 +3626,11 @@
               const guess = legacyGroupFor(cat, { mode, oneTime, bracket: valid.includes(src.bracket) ? src.bracket : bracket });
               groupId = groupIds.includes(guess) ? guess : groupIds[0];
             }
-            state.meta.expenses[cat] = metaForGroup(groups, groupId, payDay, !needsGroups && src.once === true, !needsGroups && src.forNext === true);
+            state.meta.expenses[cat] = { ...metaForGroup(groups, groupId, payDay, !needsGroups && src.once === true, !needsGroups && src.forNext === true), ...payFrom(src) };
             return;
           }
           // Income that arrives at the end of a month (e.g. salary on the 26th) and pays for the next one.
-          state.meta[type][cat] = { bracket, mode, oneTime, payDay, forNext: src.forNext === true };
+          state.meta[type][cat] = { bracket, mode, oneTime, payDay, forNext: src.forNext === true, ...payFrom(src) };
         });
       });
 
@@ -4595,7 +4614,8 @@
           const status = monthStatus(yr, m);
           const today = new Date().getDate();
           const day = Number.isInteger(pd) ? Math.min(Math.max(pd, 1), days, status === 'current' ? today : days) : status === 'current' ? today : 1;
-          d.tx.push({ id: newTxId(), date: prefix + pad2(day), type, cat, amount: diff, who: null, note: '', source, account: null,
+          const pm = d.meta[type][cat] || {};
+          d.tx.push({ id: newTxId(), date: prefix + pad2(day), type, cat, amount: diff, who: pm.payWho || null, note: '', source, account: pm.payAccount || null,
             undated: !Number.isInteger(pd) && status !== 'current' });
         } else if (diff < -0.005) {
           const mine = d.tx.filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix));
@@ -5155,7 +5175,8 @@
           forNext: !!meta.forNext,
           pDay: meta.payDay || "",
           wasOneTime: !!meta.oneTime,
-          notes: [...getNotes(type, cat)]
+          notes: [...getNotes(type, cat)],
+          payAccount: meta.payAccount || '', payFill: true
         });
         setNewBulletText("");
         setIconQuery('');
@@ -5210,10 +5231,16 @@
 
           const day = parseInt(editCatForm.pDay);
           const payDay = day >= 1 && day <= 31 ? day : null;
+          const payAcct = d.accounts.find(a => a.id === editCatForm.payAccount);
+          const payExtra = payAcct ? { payAccount: payAcct.id, ...(acctWho(payAcct) ? { payWho: acctWho(payAcct) } : {}) } : {};
           const targetGroup = type === 'expenses' ? d.groups.find(g => g.id === editCatForm.bracket) : null;
           d.meta[type][newName] = type === 'expenses'
-            ? metaForGroup(d.groups, editCatForm.bracket, payDay, editCatForm.isOneTime && targetGroup?.kind !== 'oneoff', !!editCatForm.forNext)
-            : { bracket: editCatForm.bracket, mode: editCatForm.mode, oneTime: editCatForm.isOneTime, payDay, forNext: !!editCatForm.forNext };
+            ? { ...metaForGroup(d.groups, editCatForm.bracket, payDay, editCatForm.isOneTime && targetGroup?.kind !== 'oneoff', !!editCatForm.forNext), ...payExtra }
+            : { bracket: editCatForm.bracket, mode: editCatForm.mode, oneTime: editCatForm.isOneTime, payDay, forNext: !!editCatForm.forNext, ...payExtra };
+          // Earlier entries of this item that don't say which account paid get it now.
+          if (payAcct && editCatForm.payFill) d.tx.forEach(x => {
+            if (x.type === type && x.cat === newName && !x.account) { x.account = payAcct.id; if (!x.who && payExtra.payWho) x.who = payExtra.payWho; }
+          });
 
           // Turning a recurring item into a one-time one keeps only this month's plan.
           if (d.meta[type][newName].oneTime && !editCatForm.wasOneTime) {
@@ -6106,7 +6133,7 @@
               g.kind = groupForm.kind;
               d.categories.expenses
                 .filter(c => d.meta.expenses[c]?.bracket === gid)
-                .forEach(c => { d.meta.expenses[c] = metaForGroup(d.groups, gid, d.meta.expenses[c].payDay, d.meta.expenses[c].once, d.meta.expenses[c].forNext); });
+                .forEach(c => { d.meta.expenses[c] = { ...metaForGroup(d.groups, gid, d.meta.expenses[c].payDay, d.meta.expenses[c].once, d.meta.expenses[c].forNext), ...payFrom(d.meta.expenses[c]) }; });
             }
           });
         }
@@ -6121,7 +6148,7 @@
           d.groups = d.groups.filter(x => x.id !== gid);
           d.categories.expenses
             .filter(c => d.meta.expenses[c]?.bracket === gid)
-            .forEach(c => { d.meta.expenses[c] = metaForGroup(d.groups, moveTo, d.meta.expenses[c].payDay, d.meta.expenses[c].once || d.meta.expenses[c].oneTime, d.meta.expenses[c].forNext); });
+            .forEach(c => { d.meta.expenses[c] = { ...metaForGroup(d.groups, moveTo, d.meta.expenses[c].payDay, d.meta.expenses[c].once || d.meta.expenses[c].oneTime, d.meta.expenses[c].forNext), ...payFrom(d.meta.expenses[c]) }; });
           delete d.targets[gid];
         });
         setGroupModal(null);
@@ -7477,7 +7504,7 @@
           });
           moves.forEach(({ cat, to }) => {
             const m = d.meta.expenses[cat];
-            d.meta.expenses[cat] = metaForGroup(d.groups, to, m.payDay, m.once, m.forNext);
+            d.meta.expenses[cat] = { ...metaForGroup(d.groups, to, m.payDay, m.once, m.forNext), ...payFrom(m) };
           });
         }, t('tidyDone', { n: moves.length }));
       };
@@ -8197,6 +8224,16 @@
         const unbooked = (data.ious || []).filter(i => !i.settled && loanMoneyState(i) === 'unknown');
         if (unbooked.length) out.push({ id: 'loanmoney', icon: 'fa-hand-holding-dollar', text: t('dcLoanMoney', { n: unbooked.length }), actions: [[t('dcReview'), () => setView('more')]] });
         const prefix = `${pos.yr}-${pad2(ALL_MONTHS.indexOf(pos.m) + 1)}-`;
+        // Bills that don't say which account pays them: their ticks have no account, so per-account checks miss them.
+        if (data.accounts.length) {
+          const noAcct = data.categories.expenses.filter(c => {
+            const g = data.groups.find(x => x.id === getMeta('expenses', c).bracket);
+            if (!g || g.kind !== 'fixed' || getMeta('expenses', c).payAccount) return false;
+            const n = getNode('expenses', c, pos.yr, pos.m); return n.budget > 0 || n.actual > 0;
+          });
+          if (noAcct.length) out.push({ id: 'payacct' + noAcct.length, icon: 'fa-building-columns', text: t('dcPayAcct', { n: noAcct.length }),
+            items: noAcct.map(c => ({ label: c, fix: () => handleOpenEditCategory('expenses', c) })) });
+        }
         // Purchases saved with a month but no day: listed, each opens its entry to set the day.
         const undatedTx = (data.tx || []).filter(x => x.undated && x.type === 'expenses' && x.date.startsWith(prefix));
         if (undatedTx.length) out.push({ id: 'nodate' + pos.m + undatedTx.length, icon: 'fa-receipt', soft: true,
@@ -9139,7 +9176,7 @@
                     const on = bk.cat === c;
                     return (
                       <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
-                        setB({ cat: c, shop: '', kind: kindOf(c), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
+                        setB({ cat: c, shop: '', kind: kindOf(c), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
                         className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border transition active:scale-95 ${on ? 'border-notion-blue bg-notion-blue/10' : 'border-transparent bg-subtle/50 hover:bg-subtle'}`}>
                         <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
                         <span className={`w-full text-center text-[11px] leading-tight truncate ${on ? 'text-primary font-semibold' : 'text-secondary'}`}>{c}</span>
@@ -11427,6 +11464,28 @@
                 </div>
               </div>
 
+              {data.accounts.length > 0 && (() => {
+                const missing = (data.tx || []).filter(x => x.type === activeEditCat.type && x.cat === activeEditCat.cat && !x.account).length;
+                return (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] text-secondary font-medium block">{activeEditCat.type === 'incomes' ? t('payToLabel') : t('payFromLabel')}</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" onClick={() => setEditCatForm(p => ({ ...p, payAccount: '' }))}
+                        className={`px-2.5 py-1 rounded-full text-[11.5px] border ${!editCatForm.payAccount ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{t('payFromNone')}</button>
+                      {data.accounts.map(a => (
+                        <button key={a.id} type="button" onClick={() => setEditCatForm(p => ({ ...p, payAccount: a.id }))}
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] border ${editCatForm.payAccount === a.id ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{a.name}</button>
+                      ))}
+                    </div>
+                    {editCatForm.payAccount && missing > 0 && (
+                      <label className="flex items-center gap-2 text-[11px] text-secondary cursor-pointer">
+                        <input type="checkbox" checked={!!editCatForm.payFill} onChange={(e) => setEditCatForm(p => ({ ...p, payFill: e.target.checked }))} className="w-3.5 h-3.5" />
+                        {t('payFill', { n: missing })}
+                      </label>
+                    )}
+                  </div>
+                );
+              })()}
               {!editIsShop && (
                 <div className="rounded-2xl bg-subtle/60 p-3 space-y-3">
                   <div className="text-[12px] font-semibold text-primary"><i className="fa-solid fa-repeat me-1.5 text-[10px] text-secondary"></i>{t('edPlanCard')}</div>
