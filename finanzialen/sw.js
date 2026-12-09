@@ -1,6 +1,6 @@
 // Haushaltsbuch service worker: makes the app open offline.
 // Bump VERSION when you change this file; old caches are removed on activate.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL_CACHE = `budget-shell-${VERSION}`;
 const CDN_CACHE = `budget-cdn-${VERSION}`;
 
@@ -96,11 +96,13 @@ self.addEventListener('fetch', (event) => {
 
 async function staleWhileRevalidate(event, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(event.request);
+  let cached = await cache.match(event.request);
+  // A CORS request (e.g. a logo used as a CSS mask) can't use an opaque copy cached by a plain <img>.
+  if (cached && cached.type === 'opaque' && event.request.mode === 'cors') cached = null;
   const network = fetch(event.request)
     .then((resp) => {
-      // Opaque responses (scripts loaded without CORS) are fine to cache too.
-      if (resp.ok || resp.type === 'opaque') cache.put(event.request, resp.clone());
+      // Opaque responses (scripts loaded without CORS) are fine to cache, but never over a readable one.
+      if (resp.ok || (resp.type === 'opaque' && event.request.mode !== 'cors')) cache.put(event.request, resp.clone());
       return resp;
     })
     .catch(() => cached || Response.error());

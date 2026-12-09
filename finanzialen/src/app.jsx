@@ -4102,7 +4102,7 @@
         const url = SIMPLE_ICONS + logo.slice(3) + '.svg';
         return (
           <span aria-hidden="true" className="inline-flex items-center justify-center rounded-[9px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)]" style={{ ...box, background: spec.bg }}>
-            <img src={url} alt="" onError={markBroken} className="hidden" />
+            <img src={url} alt="" crossOrigin="anonymous" onError={markBroken} className="hidden" />
             <span style={{ width: size * 0.62, height: size * 0.62, background: spec.fg,
               WebkitMask: `url(${url}) center / contain no-repeat`, mask: `url(${url}) center / contain no-repeat` }}></span>
           </span>
