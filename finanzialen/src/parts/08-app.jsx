@@ -2763,6 +2763,15 @@
       };
       const kindLabel = (kind) => kind === 'fixed' ? t('badgeFixed') : kind === 'variable' ? t('badgeVariable') : t('badgeOneTime');
 
+      // A clear "add" button in the group's own colour (instead of a small blue link).
+      const addPill = (label, color, onClick) => (
+        <button onClick={() => { haptic(8); onClick(); }}
+          className="flex-1 min-w-0 h-10 rounded-xl border border-dashed flex items-center justify-center gap-2 text-[13px] font-semibold active:scale-[.97] hover:brightness-110 transition"
+          style={{ borderColor: color + '66', background: color + '14', color }}>
+          <span className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-white shadow-sm" style={{ background: color }}><i className="fa-solid fa-plus text-[11px]"></i></span>
+          <span className="truncate">{label}</span>
+        </button>
+      );
       const renderGroup = (gv) => {
         const { g } = gv;
         const hex = GROUP_HEX[g.color] || GROUP_HEX.gray;
@@ -2916,15 +2925,14 @@
                     </div>
                   );
                 })()}
-                <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1 text-[12px]">
-                  {hidden > 0 ? (
-                    <button onClick={() => setShowEmpty(prev => ({ ...prev, [g.id]: !revealed }))} className="text-tertiary hover:text-primary">
-                      <i className={`fa-solid ${revealed ? 'fa-eye-slash' : 'fa-eye'} me-1 text-[11.5px]`}></i>{revealed ? t('hideEmpty') : t('emptyItems', { n: hidden })}
+                <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+                  {hidden > 0 && (
+                    <button onClick={() => setShowEmpty(prev => ({ ...prev, [g.id]: !revealed }))}
+                      className="shrink-0 h-10 px-3 rounded-xl bg-subtle/70 hover:bg-subtle text-[12px] text-secondary flex items-center gap-1.5 active:scale-[.97] transition">
+                      <i className={`fa-solid ${revealed ? 'fa-eye-slash' : 'fa-eye'} text-[11.5px]`}></i>{revealed ? t('hideEmpty') : t('emptyItems', { n: hidden })}
                     </button>
-                  ) : <span></span>}
-                  <button onClick={() => startNewItem('expenses', g.id)} className="text-notion-blue font-medium hover:underline">
-                    {t('addItemShort')}
-                  </button>
+                  )}
+                  {addPill(t('addToGroup', { group: groupName(g) }), hex, () => startNewItem('expenses', g.id))}
                 </div>
               </div>
             </div></div>
@@ -4696,14 +4704,15 @@
             </div>
             {visibleIncomes.map(cat => renderItemRow('incomes', cat, 'income'))}
             {visibleIncomes.length === 0 && <p className="px-2.5 py-2 text-[12px] text-tertiary">{t('groupNothingPlanned')}</p>}
-            <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1 text-[12px]">
-              {hiddenIncomes > 0 ? (
-                <button onClick={() => setShowEmpty(p => ({ ...p, __incomes: !p.__incomes }))} className="text-tertiary hover:text-primary">
-                  <i className={`fa-solid ${showEmpty.__incomes ? 'fa-eye-slash' : 'fa-eye'} me-1 text-[11.5px]`}></i>
+            <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+              {hiddenIncomes > 0 && (
+                <button onClick={() => setShowEmpty(p => ({ ...p, __incomes: !p.__incomes }))}
+                  className="shrink-0 h-10 px-3 rounded-xl bg-subtle/70 hover:bg-subtle text-[12px] text-secondary flex items-center gap-1.5 active:scale-[.97] transition">
+                  <i className={`fa-solid ${showEmpty.__incomes ? 'fa-eye-slash' : 'fa-eye'} text-[11.5px]`}></i>
                   {showEmpty.__incomes ? t('hideEmpty') : t('emptyItems', { n: hiddenIncomes })}
                 </button>
-              ) : <span></span>}
-              <button onClick={() => startNewItem('incomes')} className="text-notion-blue font-medium hover:underline">{t('addItemShort')}</button>
+              )}
+              {addPill(t('addIncomeItem'), '#10b981', () => startNewItem('incomes'))}
             </div>
           </section>
         );
