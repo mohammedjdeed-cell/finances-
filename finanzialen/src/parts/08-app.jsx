@@ -3193,8 +3193,8 @@
         const later = (data.tx || []).filter(x => x.date.startsWith(prefix) && x.date > today && x.source !== 'tick');
         return { inn: round2(later.filter(x => x.type === 'incomes').reduce((a2, x) => a2 + x.amount, 0)), out: round2(later.filter(x => x.type === 'expenses').reduce((a2, x) => a2 + x.amount, 0)) };
       }, [data.tx, labs.nowToday]);
-      const futureNet = round2(futureSplit.inn - futureSplit.out);
-      const appNow = nowRow && nowRow.startBal != null ? round2(nowRow.startBal + nowRow.actualIn - nowRow.actualEx - futureNet) : null;
+      const nowFigures = monthFigures(nowRow, futureSplit);
+      const appNow = nowFigures ? nowFigures.now : null;
       // Each account: the balance you last typed in, plus what was booked to it since that day.
       const accountCheck = useMemo(() => {
         const today = todayISO();
@@ -3316,7 +3316,7 @@
       // Work back from today's real total to the start of this month, using what's recorded so far.
       const useAccountsAsReal = () => {
         if (!nowRow) return;
-        const start = round2(accountsTotal - nowRow.actualIn + nowRow.actualEx + futureNet);
+        const start = round2(accountsTotal - nowFigures.inSoFar + nowFigures.outSoFar);
         mutateWithUndo(d => { d.startingCapital = start; d.startingMonth = timelineKey(nowRow.year, nowRow.month); },
           t('accountsUsed', { amount: fmtCents(accountsTotal) }));
       };
@@ -3574,7 +3574,7 @@
         ];
         // What should be in the accounts right now, according to what's recorded so far.
         const availableNow = !beforeStart && monthStatus(selectedYear, selectedMonth) === 'current'
-          ? cm.startBal + cm.actualIn - cm.actualEx - futureNet : null;
+          ? monthFigures(cm, futureSplit).now : null;
         const incomeHasAmount = (cat) => { const n = getNode('incomes', cat, selectedYear, selectedMonth); return n.budget > 0 || n.actual > 0; };
         const visibleIncomes = data.categories.incomes.filter(cat => incomeHasAmount(cat) || (showEmpty.__incomes && !getMeta('incomes', cat).oneTime));
         const hiddenIncomes = data.categories.incomes.filter(cat => !incomeHasAmount(cat) && !getMeta('incomes', cat).oneTime).length;
@@ -4453,7 +4453,8 @@
         const nowMode = availableNow !== null && balanceView === 'now';
         const hero = nowMode ? availableNow : cm.endProjectedBalance;
         // "So far" means up to today: entries booked for later days this month wait for their day.
-        const inSoFar = round2(cm.actualIn - futureSplit.inn), outSoFar = round2(cm.actualEx - futureSplit.out);
+        const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { inSoFar: cm.actualIn, outSoFar: cm.actualEx, stillIn: 0, stillOut: 0 };
+        const { inSoFar, outSoFar } = fig;
         const stats = nowMode
           ? [[t('heroStart'), cm.startBal, ''], [t('nowReceived'), inSoFar, '+'], [t('nowPaid'), outSoFar, '−']]
           : [[t('heroStart'), cm.startBal, ''], [t('heroIn'), cm.projectedIn, '+'], [t('heroOut'), cm.projectedEx, '−']];
@@ -4595,8 +4596,8 @@
                     {nowMode ? (
                       // From now to month end: what's still coming in and still going out.
                       <div className="space-y-1 text-tertiary pt-1">
-                        <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillIn')}</span><span>+ {fmt(Math.max(0, cm.projectedIn - inSoFar))}</span></div>
-                        <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillOut')}</span><span>− {fmt(Math.max(0, cm.projectedEx - outSoFar))}</span></div>
+                        <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillIn')}</span><span>+ {fmt(fig.stillIn)}</span></div>
+                        <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillOut')}</span><span>− {fmt(fig.stillOut)}</span></div>
                         <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('endOfMonthTitle', { month: monthLabel(selectedYear, selectedMonth) })}</span><span>{fmtBalance(cm.endProjectedBalance)}</span></div>
                       </div>
                     ) : availableNow !== null && (

@@ -35,6 +35,20 @@
     //                       once the month is over, only what was actually spent
     const expectedIncome = (node) => node.actual > 0 ? node.actual : node.budget;
     const knownAmount = (node) => node.actual > 0 ? node.actual : node.budget;
+    // Where the household stands in a month, in one place: every screen reads these, so they can't disagree.
+    // `later` = entries booked for days after today (not in the bank yet).
+    const monthFigures = (row, later = { inn: 0, out: 0 }) => {
+      if (!row || row.startBal == null) return null;
+      const r2 = (v) => Math.round(v * 100) / 100;
+      const inSoFar = r2(row.actualIn - later.inn), outSoFar = r2(row.actualEx - later.out);
+      return {
+        start: row.startBal, inSoFar, outSoFar,
+        now: r2(row.startBal + inSoFar - outSoFar),
+        stillIn: r2(Math.max(0, row.projectedIn - inSoFar)),
+        stillOut: r2(Math.max(0, row.projectedEx - outSoFar)),
+        monthEnd: row.endProjectedBalance
+      };
+    };
     const variableExpected = (spent, target, yr, m) =>
       monthStatus(yr, m) === 'past' ? spent : Math.max(spent, target);
 

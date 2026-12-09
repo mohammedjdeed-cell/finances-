@@ -7,7 +7,7 @@ const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
 
 // Plain helpers from the top of the app (no React, no browser).
 const core = new Function(slice("    const YEARS = ", "    const getPalette = ") +
-  "; return { parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE };")();
+  "; return { parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, monthFigures };")();
 const shops = new Function(slice("    const BRANDS = ", "    const autoIcon = (name)").replace(/const MERCHANT_INFO = \{.*\};/, "") + "; return { merchantLogoFor, merchantMatch };")();
 
 let failed = 0, passed = 0;
@@ -38,6 +38,16 @@ eq("PDF lines (Sparkasse)", core.readPdfStatement(["17.08.2026 elektr. Überweis
 eq("known amount: paid wins over plan", core.knownAmount({ budget: 50, actual: 49.99 }), 49.99);
 eq("known amount: plan when unpaid", core.knownAmount({ budget: 50, actual: 0 }), 50);
 eq("month of a date", core.dateToMonth("2026-12-09"), { yr: 2026, m: "Dez" });
+
+// The shared month figures: Now and month end always agree
+const row = { startBal: 645, actualIn: 3354, actualEx: 2982, projectedIn: 3354, projectedEx: 3026, endProjectedBalance: 973 };
+const f1 = core.monthFigures(row, { inn: 369, out: 0 });
+eq("now leaves out money booked for later", f1.now, 648);
+eq("still coming in = what's booked for later", f1.stillIn, 369);
+eq("now + still in − still out = month end", Math.round(f1.now + f1.stillIn - f1.stillOut), row.endProjectedBalance);
+const f2 = core.monthFigures(row);
+eq("without later entries: now = start + in − out", f2.now, 1017);
+eq("no figures before the starting month", core.monthFigures({ startBal: null }), null);
 
 // Shop logos
 eq("logo: Jack & Jones", shops.merchantLogoFor("jack and jones")?.logo, "web:jackjones.com");
