@@ -734,7 +734,7 @@
         loanDuplicateWarn: "Du hast schon ein Darlehen über {{amount}} eingetragen ({{person}}, {{date}}). Nochmal buchen zählt Einnahme, Rückzahlungen und Schuld doppelt.",
         emptyGroupIncomes: "Keine aktiven Buchungen in diesem Monat.",
         emptyGroupExpenses: "Keine Ausgaben in dieser Gruppe für diesen Monat.",
-        editorTitle: "Eigenschaft bearbeiten",
+        editorTitle: "Posten-Einstellungen",
         posten: "Bezeichnung",
         bracketLabel: "Kategorie",
         paymentDayShort: "Zahltag",
@@ -936,6 +936,15 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        todayTitle: "Heute",
+        todayStatus_ok: "Alles im Plan",
+        todayStatus_watch: "Bitte ansehen",
+        todayStatus_bad: "Monat geht ins Minus",
+        todayDue: "{{n}} Rechnungen diesen Monat noch offen · {{amount}}",
+        todayIssues: "{{n}} Dinge zum Prüfen",
+        todayAllGood: "Heute ist nichts zu tun.",
+        moreInsights: "Weitere Übersichten",
+        labsNewHome: "Neue Startseite („Heute“)",
         payFromLabel: "Bezahlt von Konto",
         payToLabel: "Geht ein auf Konto",
         payFromNone: "Kein festes",
@@ -1057,7 +1066,7 @@
         moveBtn: "{{n}} verschieben",
         moveNew: "Neuer Posten „{{name}}“ wird angelegt.",
         movedToast: "{{n}} Einträge → {{to}}",
-        entryItemSettings: "Posten bearbeiten",
+        entryItemSettings: "Posten-Einstellungen",
         entryCreate: "„{{name}}“ anlegen",
         entryMoveAll: "Auch die {{n}} anderen Einträge über {{amount}} aus „{{from}}“ verschieben (z. B. frühere Monate)",
         motionLabel: "Animationen",
@@ -1692,7 +1701,7 @@
         loanDuplicateWarn: "You already recorded a loan of {{amount}} ({{person}}, {{date}}). Booking it again counts the income, the repayments and the debt twice.",
         emptyGroupIncomes: "No active income records in this month.",
         emptyGroupExpenses: "No expenses in this group for this month.",
-        editorTitle: "Edit Property",
+        editorTitle: "Item settings",
         posten: "Item Name",
         bracketLabel: "Category",
         paymentDayShort: "Due",
@@ -1894,6 +1903,15 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        todayTitle: "Today",
+        todayStatus_ok: "On track",
+        todayStatus_watch: "Needs a look",
+        todayStatus_bad: "Month ends below zero",
+        todayDue: "{{n}} bills still open this month · {{amount}}",
+        todayIssues: "{{n}} things to check",
+        todayAllGood: "Nothing needs you today.",
+        moreInsights: "More insights",
+        labsNewHome: "New home screen (“Today”)",
         payFromLabel: "Paid from account",
         payToLabel: "Arrives in account",
         payFromNone: "Not fixed",
@@ -2015,7 +2033,7 @@
         moveBtn: "Move {{n}}",
         moveNew: "A new item “{{name}}” will be created.",
         movedToast: "{{n}} entries → {{to}}",
-        entryItemSettings: "Edit item",
+        entryItemSettings: "Item settings",
         entryCreate: "Create “{{name}}”",
         entryMoveAll: "Also move the {{n}} other {{amount}} entries from “{{from}}” (e.g. earlier months)",
         motionLabel: "Animations",
@@ -2650,7 +2668,7 @@
         loanDuplicateWarn: "سجّلت مسبقًا دينًا بقيمة {{amount}} ({{person}}، {{date}}). تسجيله مرة أخرى يحسب الدخل والسداد والدين مرتين.",
         emptyGroupIncomes: "لا مداخيل نشطة هذا الشهر.",
         emptyGroupExpenses: "لا مصاريف في هذه المجموعة هذا الشهر.",
-        editorTitle: "تعديل البند",
+        editorTitle: "إعدادات البند",
         posten: "اسم البند",
         bracketLabel: "الفئة",
         paymentDayShort: "يوم الدفع",
@@ -2852,6 +2870,15 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        todayTitle: "اليوم",
+        todayStatus_ok: "ضمن الخطة",
+        todayStatus_watch: "يحتاج نظرة",
+        todayStatus_bad: "الشهر ينتهي بالسالب",
+        todayDue: "{{n}} فواتير لم تُدفع هذا الشهر · {{amount}}",
+        todayIssues: "{{n}} أمور للتحقق",
+        todayAllGood: "لا شيء يحتاجك اليوم.",
+        moreInsights: "تفاصيل إضافية",
+        labsNewHome: "الشاشة الرئيسية الجديدة („اليوم“)",
         payFromLabel: "تُدفع من حساب",
         payToLabel: "يصل إلى حساب",
         payFromNone: "غير محدد",
@@ -2973,7 +3000,7 @@
         moveBtn: "نقل {{n}}",
         moveNew: "سيُنشأ بند جديد „{{name}}“.",
         movedToast: "{{n}} إدخالات ← {{to}}",
-        entryItemSettings: "تعديل البند",
+        entryItemSettings: "إعدادات البند",
         entryCreate: "إنشاء „{{name}}“",
         entryMoveAll: "انقل أيضًا الإدخالات الـ{{n}} الأخرى بقيمة {{amount}} من „{{from}}“ (مثل الأشهر السابقة)",
         motionLabel: "الحركة والتأثيرات",
@@ -4223,7 +4250,7 @@
       const [theme, setTheme] = useState(() => safeStorage.get('budget_app_theme', 'dark'));
       // New features can be switched off one by one (menu → New features), kept on this device.
       // "Who paid what" is off by default: a household that shares its money doesn't settle up.
-      const LABS_DEFAULT = { nowToday: true, reminders: true, importAmount: true, closeMonth: true, splitUp: false };
+      const LABS_DEFAULT = { nowToday: true, reminders: true, importAmount: true, closeMonth: true, splitUp: false, newHome: true };
       const [labs, setLabsState] = useState(() => { try { const saved = JSON.parse(safeStorage.get('budget_labs', '{}')); delete saved.splitUp; if (safeStorage.get('budget_labs_split_on', '') === '1') saved.splitUp = true; return { ...LABS_DEFAULT, ...saved }; } catch (e) { return LABS_DEFAULT; } });
       const setLab = (k, v) => setLabsState(prev => { const next = { ...prev, [k]: v }; safeStorage.set('budget_labs', JSON.stringify(next)); if (k === 'splitUp') safeStorage.set('budget_labs_split_on', v ? '1' : ''); return next; });
       const [motion, setMotionState] = useState(() => safeStorage.get('budget_motion', 'on') === 'off' ? 'off' : 'on');
@@ -7289,7 +7316,7 @@
         const isCol = foldable && (o.id in collapsed ? !!collapsed[o.id] : !!o.defaultCollapsed);
         const warn = o.tone === 'warn';
         return (
-          <section key={o.id} className={`rounded-2xl border ${warn ? 'border-amber-500/30 bg-amber-500/[0.06]' : 'border-subtle bg-surface'} ${o.className || ''}`}>
+          <section key={o.id} id={'p-' + o.id} className={`rounded-2xl border ${warn ? 'border-amber-500/30 bg-amber-500/[0.06]' : 'border-subtle bg-surface'} ${o.className || ''}`}>
             <div className="flex items-center gap-2 ps-4 pe-2 py-3">
               <button type="button" onClick={foldable ? () => setCollapsed(prev => ({ ...prev, [o.id]: !isCol })) : undefined} aria-expanded={!isCol}
                 className={`flex-1 min-w-0 flex items-center gap-2.5 text-start ${foldable ? '' : 'cursor-default'}`}>
@@ -8586,6 +8613,56 @@
         ));
       };
 
+      // ---- Home: one card that answers "Are we OK, and what needs us today?" ----
+      const [insightsOpen, setInsightsOpen] = useState(false);
+      const openInsight = (id) => { setInsightsOpen(true); setCollapsed(prev => ({ ...prev, [id]: false }));
+        setTimeout(() => { try { document.getElementById('p-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }, 120); };
+      const renderToday = () => {
+        if (nowIdx === -1) return null;
+        const cm = forwardTimeline[nowIdx];
+        const p = TIMELINE[nowIdx], dim = getDaysInMonth(p.yr, p.m), today = new Date().getDate();
+        const urgent = reminders;
+        const listed = new Set(urgent.map(r => r.cat));
+        const restDue = dueSoon.filter(x => x.off === 0 && !listed.has(x.cat));
+        const issues = dataIssues.filter(x => !x.soft).length;
+        const end = cm?.endProjectedBalance;
+        const overdue = urgent.some(r => r.when === 'overdue' || r.when === 'late');
+        const status = end != null && end < 0 ? 'bad' : overdue || issues ? 'watch' : 'ok';
+        const tone = { ok: 'bg-emerald-500/15 text-notion-green', watch: 'bg-amber-500/15 text-amber-600 dark:text-amber-400', bad: 'bg-red-500/15 text-notion-red' }[status];
+        const row = (icon, text, sub, action, key) => (
+          <button key={key} onClick={action} className="w-full flex items-center gap-3 rounded-xl bg-subtle/50 hover:bg-subtle px-3 py-2.5 text-start">
+            <span className="w-8 h-8 shrink-0 rounded-full bg-surface flex items-center justify-center text-secondary"><i className={`fa-solid ${icon} text-[13px]`}></i></span>
+            <span className="flex-1 min-w-0"><span className="block text-[13.5px] text-primary">{text}</span>{sub && <span className="block text-[12px] text-tertiary truncate">{sub}</span>}</span>
+            <i className="fa-solid fa-chevron-right rtl:rotate-180 text-[11px] text-tertiary"></i>
+          </button>
+        );
+        return (
+          <section key="today" id="p-today" className="rounded-2xl border border-subtle bg-surface p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-semibold text-primary">{t('todayTitle')}</h2>
+              <span className={`px-2.5 py-1 rounded-full text-[12px] font-semibold ${tone}`}>{t('todayStatus_' + status)}</span>
+            </div>
+            {urgent.map(r => (
+              <div key={r.kind + r.cat} className="flex items-center gap-2.5 rounded-xl bg-subtle/50 px-2.5 py-2">
+                <ItemIcon spec={iconFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} tint={tintFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} size={30} />
+                <button onClick={() => showItem(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="flex-1 min-w-0 text-start">
+                  <span className="block text-[13.5px] text-primary truncate">{r.cat}</span>
+                  <span className={`block text-[12px] ${r.when === 'overdue' || r.when === 'late' ? 'text-notion-red' : 'text-secondary'}`}>{t('rem_' + r.when)} · {fmtCents(r.amount)}</span>
+                </button>
+                <button onClick={() => toggleDone(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="shrink-0 px-3 py-1.5 rounded-full bg-notion-blue text-white text-[12px] font-semibold">
+                  {t(r.kind === 'bill' ? 'itemMarkPaid' : 'itemMarkReceived')}
+                </button>
+              </div>
+            ))}
+            {restDue.length > 0 && row('fa-calendar-check', t('todayDue', { n: restDue.length, amount: fmt(restDue.reduce((a2, x) => a2 + x.amount, 0)) }),
+              restDue.slice(0, 3).map(x => x.cat).join(', '), () => openInsight('due'), 'due')}
+            {issues > 0 && row('fa-stethoscope', t('todayIssues', { n: issues }), null, () => openInsight('dataCheck'), 'dc')}
+            {labs.closeMonth && today >= dim - 3 && row('fa-flag-checkered', t('cmTitle', { month: formatMonth(p.m, lang) }), t('cmSub', { n: dim - today }), () => openInsight('closeMonth'), 'cm')}
+            {!urgent.length && !restDue.length && !issues && <p className="text-[13.5px] text-secondary py-1"><i className="fa-solid fa-circle-check text-notion-green me-2"></i>{t('todayAllGood')}</p>}
+          </section>
+        );
+      };
+
       const renderOverview = () => {
         const { cm, carriedLabel, lines, availableNow, beforeStart, isPast, meters } = MB;
         const nowMode = availableNow !== null && balanceView === 'now';
@@ -8630,12 +8707,16 @@
           incomeEnd: () => renderIncomeEnd(true), forecast: () => renderForecast(), healthLink: () => renderHealthLink(),
           closeMonth: () => renderCloseMonth(), splitUp: () => renderSplitUp()
         };
-        const shown = ovOrder.filter(k => cards[k] && !ovHidden[k]);
+        // New home: a few cards up front, everything else under "More insights".
+        const HOME_MAIN = ['afterBills', 'meters', 'healthLink'];
+        const allShown = ovOrder.filter(k => cards[k] && !ovHidden[k]);
+        const shown = labs.newHome ? allShown.filter(k => HOME_MAIN.includes(k)) : allShown;
+        const insights = labs.newHome ? allShown.filter(k => !HOME_MAIN.includes(k)) : [];
         const col = (rest) => shown.filter((_, i) => i % 2 === rest).map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>);
         return (
           <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
             <div className="space-y-4 min-w-0">
-              {labs.reminders && reminders.length > 0 && (
+              {!labs.newHome && labs.reminders && reminders.length > 0 && (
                 <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2">
                   <div className="flex items-center gap-2">
                     <i className="fa-solid fa-bell text-amber-500 text-[13px]"></i>
@@ -8750,6 +8831,7 @@
                 </div>
               </section>
 
+              {labs.newHome && renderToday()}
               <div className="grid grid-cols-4 gap-2">
                 {quick.map(([icon, label, fn]) => (
                   <button key={label} onClick={fn} className="rounded-2xl border border-subtle bg-surface py-3 flex flex-col items-center gap-1.5 hover:bg-subtle active:scale-[.98] transition">
@@ -8761,6 +8843,16 @@
 
               <div className="lg:hidden space-y-4">{shown.map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>)}</div>
               <div className="hidden lg:block space-y-4">{col(0)}</div>
+              {insights.length > 0 && (
+                <div className="space-y-4">
+                  <button onClick={() => setInsightsOpen(o => !o)} aria-expanded={insightsOpen}
+                    className="w-full flex items-center justify-between rounded-2xl border border-subtle bg-surface px-4 py-3 text-[14px] font-semibold text-primary">
+                    <span><i className="fa-solid fa-layer-group me-2 text-secondary"></i>{t('moreInsights')}</span>
+                    <span className="text-[12px] text-tertiary font-normal">{insights.length} <i className={`fa-solid fa-chevron-down ms-1 transition-transform ${insightsOpen ? 'rotate-180' : ''}`}></i></span>
+                  </button>
+                  {insightsOpen && <div className="space-y-4 pop-in">{insights.map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>)}</div>}
+                </div>
+              )}
               <button onClick={() => setArrangeOpen(true)} className="w-full py-2 rounded-xl border border-dashed border-strong text-[12px] text-secondary hover:text-primary">
                 <i className="fa-solid fa-sliders me-2"></i>{t('ovArrange')}
               </button>
@@ -11883,7 +11975,7 @@
 
                   <div className="space-y-1">
                     <label className="text-[11.5px] text-secondary block mb-1">{t('labsTitle')}</label>
-                    {[['nowToday', 'labsNowToday'], ['reminders', 'labsReminders'], ['importAmount', 'labsImportAmount'], ['closeMonth', 'labsCloseMonth'], ['splitUp', 'labsSplitUp']].map(([k, lbl]) => (
+                    {[['newHome', 'labsNewHome'], ['nowToday', 'labsNowToday'], ['reminders', 'labsReminders'], ['importAmount', 'labsImportAmount'], ['closeMonth', 'labsCloseMonth'], ['splitUp', 'labsSplitUp']].map(([k, lbl]) => (
                       <label key={k} className="flex items-center justify-between gap-2 rounded bg-subtle/60 px-2 py-1.5 cursor-pointer">
                         <span className="text-[12px] text-primary">{t(lbl)}</span>
                         <input type="checkbox" checked={!!labs[k]} onChange={(e) => setLab(k, e.target.checked)} className="w-4 h-4" />
