@@ -1,2 +1,4 @@
 src
 build.mjs
+styles
+tailwind.config.cjs

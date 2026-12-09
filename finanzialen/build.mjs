@@ -12,9 +12,16 @@ const { minify } = await import("terser");
 const { code } = await minify(jsx, { compress: { passes: 2 }, mangle: true, format: { comments: false } });
 writeFileSync(new URL("./app.js", import.meta.url), code);
 
+// Styles: Tailwind compiled once here, not in every browser on every start.
+import { execSync } from "node:child_process";
+execSync("npx tailwindcss -c tailwind.config.cjs -i styles/tw.css -o app.css --minify", { cwd: new URL(".", import.meta.url), stdio: "pipe" });
+const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+const cssHash = createHash("sha256").update(css).digest("hex").slice(0, 10);
+
 // Point index.html at this exact build, so browsers and the offline cache pick up new versions.
 const hash = createHash("sha256").update(code).digest("hex").slice(0, 10);
 const htmlUrl = new URL("./index.html", import.meta.url);
-const html = readFileSync(htmlUrl, "utf8").replace(/<script src="app\.js(\?v=[0-9a-f]+)?" defer><\/script>/, `<script src="app.js?v=${hash}" defer></script>`);
+const html = readFileSync(htmlUrl, "utf8").replace(/<script src="app\.js(\?v=[0-9a-f]+)?" defer><\/script>/, `<script src="app.js?v=${hash}" defer></script>`)
+  .replace(/<link rel="stylesheet" href="app\.css(\?v=[0-9a-f]+)?">/, `<link rel="stylesheet" href="app.css?v=${cssHash}">`);
 writeFileSync(htmlUrl, html);
-console.log(`app.js ${Math.round(code.length / 1024)} KB, version ${hash}`);
+console.log(`app.js ${Math.round(code.length / 1024)} KB, version ${hash} · app.css ${Math.round(css.length / 1024)} KB`);
