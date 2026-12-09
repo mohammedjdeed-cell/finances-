@@ -4138,7 +4138,7 @@
     function Hint({ text, label }) {
       const [open, setOpen] = useState(false);
       return (
-        <div className="text-[11px]">
+        <div className="text-[12px]">
           <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
             className="inline-flex items-center gap-1.5 text-tertiary hover:text-secondary">
             <i className="fa-regular fa-circle-question"></i><span>{label}</span>
@@ -4153,9 +4153,9 @@
         <div className={`${full ? 'grid' : 'inline-grid'} gap-0.5 bg-subtle p-0.5 rounded-lg`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
           {options.map(([id, label, sub]) => (
             <button key={id} type="button" onClick={() => onChange(id)} aria-pressed={value === id}
-              className={`rounded-md font-medium transition ${size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} ${value === id ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
+              className={`rounded-md font-medium transition ${size === 'sm' ? 'px-2.5 py-1 text-[12px]' : 'px-3 py-1.5 text-xs'} ${value === id ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
               <span className="block truncate">{label}</span>
-              {sub != null && <span className="block text-[10px] font-normal opacity-70 font-mono">{sub}</span>}
+              {sub != null && <span className="block text-[11.5px] font-normal opacity-70 font-mono">{sub}</span>}
             </button>
           ))}
         </div>
@@ -4172,7 +4172,7 @@
             className={`w-full min-w-0 bg-transparent text-end font-mono text-xs outline-none ${inputClass}`}
             {...rest}
           />
-          <span className="text-[10px] font-mono text-tertiary ms-1">€</span>
+          <span className="text-[11.5px] font-mono text-tertiary ms-1">€</span>
         </div>
       );
     }
@@ -6649,7 +6649,7 @@
             <div className={`grid ${single ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
               {[['from', from, single ? 'rangeMonth' : 'rangeFrom'], ...(single ? [] : [['until', until, 'rangeUntil']])].map(([key, value, label]) => (
                 <div key={key}>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t(label)}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t(label)}</label>
                   <select
                     value={value}
                     onChange={(e) => onChange(key, e.target.value)}
@@ -6664,7 +6664,7 @@
             </div>
             {!single && every !== null && (
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('repeatLabel')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('repeatLabel')}</label>
                 <select
                   value={step}
                   onChange={(e) => onChange('every', parseInt(e.target.value))}
@@ -6675,7 +6675,7 @@
               </div>
             )}
             {!single && step > 1 && (
-              <div className="text-[10px] text-tertiary">
+              <div className="text-[11.5px] text-tertiary">
                 {t('paymentsSummary', {
                   n: payments.length,
                   list: payments.slice(0, 5).join(', ') + (payments.length > 5 ? ', …' : '')
@@ -6683,7 +6683,7 @@
               </div>
             )}
             {!single && step === 1 && (
-              <div className="text-[10px] text-tertiary">
+              <div className="text-[11.5px] text-tertiary">
                 {a === b
                   ? t('rangeSummaryOne', { from: keyLabel(TIMELINE[a] ? timelineKey(TIMELINE[a].yr, TIMELINE[a].m) : from) })
                   : t('rangeSummary', {
@@ -6705,7 +6705,7 @@
               type="button"
               aria-pressed={value === w}
               onClick={() => onChange(w)}
-              className={`py-1 rounded text-[11px] truncate ${value === w ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
+              className={`py-1 rounded text-[12px] truncate ${value === w ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
             >
               {whoLabel(w)}
             </button>
@@ -6743,7 +6743,7 @@
           );
         }
         return (
-          <div key={x.id} className="grid grid-cols-[42px_minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 px-1.5 py-1 rounded hover:bg-subtle/70 text-[11px]">
+          <div key={x.id} className="grid grid-cols-[42px_minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 px-1.5 py-1 rounded hover:bg-subtle/70 text-[12px]">
             <span className="font-mono text-tertiary">{fmtDay(x.date)}</span>
             <span className="min-w-0 truncate text-secondary">
               {showItem && <span className="text-primary font-medium">{x.cat}</span>}
@@ -6853,7 +6853,7 @@
                   onClick={() => toggleDone(type, cat)}
                   aria-pressed={done}
                   aria-label={t(type === 'incomes' ? 'markReceivedAria' : 'markPaidAria', { name: cat })}
-                  className={`w-[22px] h-[22px] rounded-full border-[1.5px] flex items-center justify-center text-[11px] leading-none transition ${
+                  className={`w-[22px] h-[22px] rounded-full border-[1.5px] flex items-center justify-center text-[12px] leading-none transition ${
                     done ? 'bg-notion-green border-notion-green text-white' : 'border-strong text-transparent hover:border-notion-green'
                   }`}
                 >
@@ -6865,7 +6865,7 @@
               </button>
               <button onClick={() => showItem(type, cat)} className="text-start min-w-0">
                 <span className={`block truncate text-xs font-medium ${done ? 'text-secondary' : 'text-primary'}`}>{cat}</span>
-                <span className="block truncate text-[10px] text-tertiary">
+                <span className="block truncate text-[11.5px] text-tertiary">
                   {sub}{notes.length > 0 ? `${sub ? ' · ' : ''}✎ ${notes.length}` : ''}
                 </span>
               </button>
@@ -6898,7 +6898,7 @@
                 <div className={`grid ${isVar ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
                   {!isVar && (
                     <label className="block">
-                      <span className="text-[10px] text-secondary block mb-0.5">{t('planLabel')}</span>
+                      <span className="text-[11.5px] text-secondary block mb-0.5">{t('planLabel')}</span>
                       <MoneyInput
                         value={node.budget}
                         onChange={(v) => updateNode(type, cat, selectedYear, selectedMonth, 'budget', v)}
@@ -6907,34 +6907,34 @@
                     </label>
                   )}
                   <div className="block">
-                    <span className="text-[10px] text-secondary block mb-0.5">
+                    <span className="text-[11.5px] text-secondary block mb-0.5">
                       {isVar ? t('spentTotalLabel', { month: formatMonth(selectedMonth, lang) }) : type === 'incomes' ? t('receivedLabel') : t('paidLabel')}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className={`flex-1 rounded px-2 py-1 bg-surface/60 text-end font-mono text-xs font-semibold ${type === 'incomes' ? 'text-notion-green' : 'text-primary'}`}>{fmtCents(node.actual)}</span>
-                      <button onClick={() => addFor(type, cat)} title={t('otAdd')} aria-label={t('otAdd')} className="w-7 h-7 rounded-lg bg-notion-blue text-white shrink-0"><i className="fa-solid fa-plus text-[11px]"></i></button>
+                      <button onClick={() => addFor(type, cat)} title={t('otAdd')} aria-label={t('otAdd')} className="w-7 h-7 rounded-lg bg-notion-blue text-white shrink-0"><i className="fa-solid fa-plus text-[12px]"></i></button>
                     </div>
                   </div>
                 </div>
                 {notes.length > 0 && (
-                  <ul className="text-[11px] text-secondary space-y-0.5 ps-1">
+                  <ul className="text-[12px] text-secondary space-y-0.5 ps-1">
                     {notes.map((n, i) => <li key={i}>• {n}</li>)}
                   </ul>
                 )}
                 {entries.length > 0 && (
                   <div className="space-y-0.5">
-                    <div className="text-[10px] text-secondary">{t('entriesLabel', { n: entries.length })}</div>
+                    <div className="text-[11.5px] text-secondary">{t('entriesLabel', { n: entries.length })}</div>
                     {entries.map(x => renderTxRow(x, false))}
                   </div>
                 )}
-                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <div className="flex flex-wrap gap-1.5 text-[12px]">
                   <button onClick={() => handleOpenEditCategory(type, cat)}
                     className="px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 active:scale-95 transition"
                     style={{ background: tintFor(type, cat) + '22', color: tintFor(type, cat), border: `1px solid ${tintFor(type, cat)}55` }}>
-                    <i className="fa-solid fa-sliders text-[10px]"></i>{t('actEditAll')}
+                    <i className="fa-solid fa-sliders text-[11.5px]"></i>{t('actEditAll')}
                   </button>
                   <button onClick={() => setSmartDeleteModal({ type, cat })} className="px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 text-notion-red flex items-center gap-1.5 active:scale-95 transition">
-                    <i className="fa-solid fa-trash-can text-[10px]"></i>{t('deleteCategoryBtn')}
+                    <i className="fa-solid fa-trash-can text-[11.5px]"></i>{t('deleteCategoryBtn')}
                   </button>
                 </div>
               </div>
@@ -6990,13 +6990,13 @@
                 <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: hex }}></span>
                 <span className="flex items-center gap-1.5 flex-wrap min-w-0">
                   <span className="text-sm font-semibold text-primary break-words min-w-0">{groupName(g)}</span>
-                  <span className={`text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
-                  <span className="text-[10px] text-tertiary">{t('itemsCount', { n: gv.items.length })}</span>
-                  <span className={`text-[10px] text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                  <span className={`text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
+                  <span className="text-[11.5px] text-tertiary">{t('itemsCount', { n: gv.items.length })}</span>
+                  <span className={`text-[11.5px] text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
                 </span>
                 <span className="text-end">
                   <span className="block font-mono text-sm font-semibold text-primary">{amount}</span>
-                  <span className={`block text-[10px] ${over ? 'text-notion-red' : 'text-secondary'}`}>{sub}</span>
+                  <span className={`block text-[11.5px] ${over ? 'text-notion-red' : 'text-secondary'}`}>{sub}</span>
                 </span>
               </button>
               <button
@@ -7019,7 +7019,7 @@
                 {isVar && (
                   <div className="flex items-center justify-between gap-2 px-2 py-1.5">
                     <div className="min-w-0">
-                      <span className="text-[11px] font-medium text-primary block" title={t('monthlyTargetHint', { month: monthLabel(selectedYear, selectedMonth) })}>{t('monthlyTarget')}</span>
+                      <span className="text-[12px] font-medium text-primary block" title={t('monthlyTargetHint', { month: monthLabel(selectedYear, selectedMonth) })}>{t('monthlyTarget')}</span>
                     </div>
                     <MoneyInput
                       value={gv.target}
@@ -7063,14 +7063,14 @@
                         <i className="fa-solid fa-scale-balanced text-amber-500 me-1.5"></i>
                         {t('cuOver', { month: formatMonth(prev.m, lang), amount: fmt(over), target: fmt(prevTarget) })}
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px]">
+                      <div className="flex items-center gap-1.5 text-[12px]">
                         <span className="text-secondary">{t('cuSpread')}</span>
                         {[1, 2, 3].map(k => (
                           <button key={k} onClick={() => setCuSpread(sp => ({ ...sp, [g.id]: k }))}
                             className={`px-2 py-0.5 rounded-full border ${n === k ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{k === 1 ? t('cuOneMonth') : t('cuMonths', { n: k })}</button>
                         ))}
                       </div>
-                      <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-[11.5px] space-y-1">
+                      <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-[12.5px] space-y-1">
                         <div className="flex justify-between"><span className="text-secondary">{t('cuTarget', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmt(gv.target)} → <b>{fmt(newTarget)}</b>{n > 1 ? ` · ${t('cuPerMonth', { n })}` : ''}</span></div>
                         <div className="flex justify-between"><span className="text-secondary">{t('cuLeft')}</span><span className={`font-mono ${newTarget - gv.spent < 0 ? 'text-notion-red' : 'text-primary'}`}>{fmt(newTarget - gv.spent)}</span></div>
                         {end != null && <div className="flex justify-between"><span className="text-secondary">{t('cuEnd', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmtBalance(end)} → <b className="text-notion-green">{fmtBalance(end + effect)}</b></span></div>}
@@ -7083,19 +7083,19 @@
                   );
                 })()}
                 {visible.map(i => renderItemRow('expenses', i.cat, g.kind))}
-                {visible.length === 0 && hidden === 0 && <p className="px-2 py-1.5 text-[11px] text-tertiary">{t('groupNothingPlanned')}</p>}
+                {visible.length === 0 && hidden === 0 && <p className="px-2 py-1.5 text-[12px] text-tertiary">{t('groupNothingPlanned')}</p>}
                 {isVar && revealed && (() => {
                   const existing = new Set(data.categories.expenses.map(c => c.toLowerCase()));
                   const ideas = (STORE_SUGGESTIONS[g.id] || []).filter(n => !existing.has(n.toLowerCase()));
                   if (!ideas.length) return null;
                   return (
                     <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
-                      <span className="text-[10px] text-tertiary">{t('quickStores')}</span>
+                      <span className="text-[11.5px] text-tertiary">{t('quickStores')}</span>
                       {ideas.map(n => (
                         <button
                           key={n}
                           onClick={() => handleCreateCategory('expenses', n, g.id, 'variable', 0, false, timelineKey(selectedYear, selectedMonth))}
-                          className="px-2 py-0.5 rounded-full border border-dashed border-strong text-[11px] text-secondary hover:text-primary hover:border-primary"
+                          className="px-2 py-0.5 rounded-full border border-dashed border-strong text-[12px] text-secondary hover:text-primary hover:border-primary"
                         >
                           + {n}
                         </button>
@@ -7103,10 +7103,10 @@
                     </div>
                   );
                 })()}
-                <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1 text-[12px]">
                   {hidden > 0 ? (
                     <button onClick={() => setShowEmpty(prev => ({ ...prev, [g.id]: !revealed }))} className="text-tertiary hover:text-primary">
-                      <i className={`fa-solid ${revealed ? 'fa-eye-slash' : 'fa-eye'} me-1 text-[10px]`}></i>{revealed ? t('hideEmpty') : t('emptyItems', { n: hidden })}
+                      <i className={`fa-solid ${revealed ? 'fa-eye-slash' : 'fa-eye'} me-1 text-[11.5px]`}></i>{revealed ? t('hideEmpty') : t('emptyItems', { n: hidden })}
                     </button>
                   ) : <span></span>}
                   <button onClick={() => startNewItem('expenses', g.id)} className="text-notion-blue font-medium hover:underline">
@@ -7144,11 +7144,11 @@
             return (
               <Modal inline={inline} size="max-w-lg" onClose={() => { setTxModal(false); setEditingTx(null); }} title={<><span>📋</span><span>{t('txModalTitle', { month: monthLabel(selectedYear, selectedMonth) })}</span></>}>
                 <div className="space-y-1">
-                  <div className="text-[10px] text-secondary">{t('whoPaidTitle')}</div>
+                  <div className="text-[11.5px] text-secondary">{t('whoPaidTitle')}</div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {WHO.map(w => (
                       <div key={w} className="p-2 rounded bg-subtle">
-                        <div className="text-[10px] text-secondary truncate">{whoLabel(w)}</div>
+                        <div className="text-[11.5px] text-secondary truncate">{whoLabel(w)}</div>
                         <div className="font-mono text-sm font-semibold text-primary">{fmtCents(spentBy(w))}</div>
                       </div>
                     ))}
@@ -7160,14 +7160,14 @@
                       key={w}
                       onClick={() => setTxWhoFilter(w)}
                       aria-pressed={txWhoFilter === w}
-                      className={`px-2.5 py-1 rounded-full text-[11px] border ${txWhoFilter === w ? 'border-primary text-primary font-semibold' : 'border-subtle text-secondary'}`}
+                      className={`px-2.5 py-1 rounded-full text-[12px] border ${txWhoFilter === w ? 'border-primary text-primary font-semibold' : 'border-subtle text-secondary'}`}
                     >
                       {w === 'all' ? t('filterAll') : whoLabel(w)}
                     </button>
                   ))}
                 </div>
                 {shown.length === 0 ? (
-                  <p className="text-[11px] text-tertiary">{t('txEmpty')}</p>
+                  <p className="text-[12px] text-tertiary">{t('txEmpty')}</p>
                 ) : (
                   <div className={`space-y-0.5 ${inline ? '' : 'max-h-[50vh] overflow-y-auto'}`}>{shown.map(x => renderTxRow(x, true))}</div>
                 )}
@@ -7202,7 +7202,7 @@
             });
             return (
               <Modal inline={inline} size="max-w-lg" onClose={() => setLogModal(false)} title={<><span>🕓</span><span>{t('logTitle')}</span></>}>
-                <div className="grid grid-cols-2 gap-1 bg-subtle p-0.5 rounded border border-subtle text-[11px]">
+                <div className="grid grid-cols-2 gap-1 bg-subtle p-0.5 rounded border border-subtle text-[12px]">
                   {['month', 'all'].map(sc => (
                     <button key={sc} aria-pressed={logScope === sc} onClick={() => setLogScope(sc)}
                       className={`py-1 rounded ${logScope === sc ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}>
@@ -7211,16 +7211,16 @@
                   ))}
                 </div>
                 <div className={`space-y-3 ${inline ? '' : 'max-h-[60vh] overflow-y-auto'}`}>
-                  {days.length === 0 && <p className="text-[11px] text-tertiary p-2">{t('logEmpty')}</p>}
+                  {days.length === 0 && <p className="text-[12px] text-tertiary p-2">{t('logEmpty')}</p>}
                   {days.map(g => (
                     <div key={g.day}>
-                      <div className="text-[10px] uppercase tracking-wide font-semibold text-secondary mb-1">{g.day}</div>
+                      <div className="text-[11.5px] uppercase tracking-wide font-semibold text-secondary mb-1">{g.day}</div>
                       <div className="divide-y divide-subtle border border-subtle rounded">
                         {g.items.map((e, i) => {
                           const [what, action, amount] = kindLabel(e);
                           const time = new Date(e.t).toLocaleTimeString(lang === 'en' ? 'en-GB' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE', { hour: '2-digit', minute: '2-digit' });
                           return (
-                            <div key={e.t + i} className="flex items-baseline justify-between gap-2 px-2 py-1.5 text-[11px]">
+                            <div key={e.t + i} className="flex items-baseline justify-between gap-2 px-2 py-1.5 text-[12px]">
                               <div className="min-w-0">
                                 <div className="text-primary truncate">{what}</div>
                                 <div className="text-tertiary">{time}{e.by ? ` · ${e.by}` : ''}{action ? ` · ${action}` : ''}</div>
@@ -7233,7 +7233,7 @@
                     </div>
                   ))}
                 </div>
-                <p className="text-[10px] text-tertiary">{t('logNote', { n: LOG_MAX })}</p>
+                <p className="text-[11.5px] text-tertiary">{t('logNote', { n: LOG_MAX })}</p>
               </Modal>
             );
       };
@@ -7252,7 +7252,7 @@
                 <div key={type} className="space-y-1.5 pt-1">
                   <div className={`font-semibold ${color} border-b border-subtle pb-1`}>{heading}</div>
                   {items.length === 0 ? (
-                    <p className="text-tertiary italic text-[11px]">{t('noItemsInBreakdown')}</p>
+                    <p className="text-tertiary italic text-[12px]">{t('noItemsInBreakdown')}</p>
                   ) : (
                     items.map(item => (
                       <div key={item.cat} className="flex items-center justify-between gap-2 p-1.5 rounded bg-subtle">
@@ -7300,9 +7300,9 @@
                 )}
                 <span className="min-w-0">
                   <span className="block text-[13px] font-semibold text-primary truncate">{o.title}</span>
-                  {o.sub && <span className="block text-[11px] text-secondary truncate">{o.sub}</span>}
+                  {o.sub && <span className="block text-[12px] text-secondary truncate">{o.sub}</span>}
                 </span>
-                {foldable && <i className={`fa-solid fa-chevron-down text-[10px] text-tertiary transition-transform ${isCol ? '-rotate-90' : ''}`}></i>}
+                {foldable && <i className={`fa-solid fa-chevron-down text-[11.5px] text-tertiary transition-transform ${isCol ? '-rotate-90' : ''}`}></i>}
               </button>
               {o.right}
               {o.dismissible && (
@@ -7634,9 +7634,9 @@
           right: <Segmented size="sm" options={[['now', t('abThis')], ['next', t('abNext')]]} value={abWhich} onChange={setAbWhich} /> }, (
           <div className="space-y-3">
             <div className="rounded-xl bg-subtle/70 px-3.5 py-3">
-              <div className="text-[11px] text-secondary">{a.nextIn ? t('abSpendUntil', { day: a.untilDay, month: mon }) : t('abSpendMonth')}</div>
+              <div className="text-[12px] text-secondary">{a.nextIn ? t('abSpendUntil', { day: a.untilDay, month: mon }) : t('abSpendMonth')}</div>
               <div className={`mt-0.5 text-[26px] leading-tight font-semibold font-mono ${a.spendable < 0 ? 'text-notion-red' : 'text-notion-green'}`}>{fmt(a.spendable)}</div>
-              <div className="text-[11px] text-secondary mt-1">
+              <div className="text-[12px] text-secondary mt-1">
                 {a.spendable > 0 ? t('abPerDay', { amount: fmt(a.perDay), n: a.spanDays, from: a.fromDay, to: a.untilDay }) : t('abNothing')}
               </div>
             </div>
@@ -7653,10 +7653,10 @@
             <div className="space-y-1.5 rounded-xl border border-subtle p-3">
               {row(a.realNow != null ? t('abRealBal', { date: a.checked.slice(8, 10) + '.' + a.checked.slice(5, 7) + '.' }) : t(a.isNow ? 'abNowBal' : 'abStart'), a.start, '', tone(a.start))}
               {a.realNow != null && Math.abs(a.realNow - a.entriesNow) >= 1 && (
-                <div className="text-[11px] text-tertiary">{t('abRealDiff', { amount: fmt(a.entriesNow) })}</div>
+                <div className="text-[12px] text-tertiary">{t('abRealDiff', { amount: fmt(a.entriesNow) })}</div>
               )}
               {a.isNow && a.realNow == null && (
-                <div className="text-[11px] text-tertiary">{t('abNoReal')}</div>
+                <div className="text-[12px] text-tertiary">{t('abNoReal')}</div>
               )}
               {a.today <= 5 && row(t('abOnDay', { day: Math.min(5, a.days), month: mon }), a.onDay5, '', tone(a.onDay5))}
               {row(t('abLowest', { day: a.lowDay, month: mon }), a.spendable, '', `font-semibold ${tone(a.spendable)}`)}
@@ -7664,28 +7664,28 @@
               <div className="border-t border-subtle pt-1.5">{row(t('abEnd', { month: mon }), a.end, '', `font-semibold ${tone(a.end)}`)}</div>
             </div>
             {a.variable > 0 && (
-              <p className={`text-[11px] ${fits ? 'text-secondary' : 'text-notion-red'}`}>
+              <p className={`text-[12px] ${fits ? 'text-secondary' : 'text-notion-red'}`}>
                 {t(a.isNow ? (fits ? 'abFitsNow' : 'abTightNow') : (fits ? 'abFits' : 'abTight'), { amount: fmt(a.variableSpan), from: a.fromDay, to: a.untilDay, month: fmt(a.variable) })}
               </p>
             )}
             <button onClick={() => setAbList(v => !v)} className="text-[12px] text-notion-blue hover:underline">
-              <i className={`fa-solid fa-chevron-down text-[9px] me-1.5 transition-transform ${abList ? 'rotate-180' : ''}`}></i>
+              <i className={`fa-solid fa-chevron-down text-[10px] me-1.5 transition-transform ${abList ? 'rotate-180' : ''}`}></i>
               {abList ? t('abHideList') : t('abShowList2', { n: a.bills.length + a.incomes.length })}
             </button>
             {abList && (
               <div className="space-y-1">
                 {[...a.incomes.map(x => ({ ...x, inc: true })), ...a.bills].sort((p1, p2) => p1.day - p2.day || (p2.inc ? 1 : 0) - (p1.inc ? 1 : 0)).map(x => (
                   <div key={(x.inc ? 'i' : 'b') + x.cat} className="flex items-center gap-2 text-[12px]">
-                    <span className={`w-9 shrink-0 text-[11px] font-mono ${x.dated ? 'text-secondary' : 'text-tertiary'}`}>{x.dated ? `${x.day}.` : '–'}</span>
+                    <span className={`w-9 shrink-0 text-[12px] font-mono ${x.dated ? 'text-secondary' : 'text-tertiary'}`}>{x.dated ? `${x.day}.` : '–'}</span>
                     <span className="flex-1 truncate text-primary">{x.cat}</span>
-                    {x.done && <i className="fa-solid fa-check text-[10px] text-notion-green"></i>}
+                    {x.done && <i className="fa-solid fa-check text-[11.5px] text-notion-green"></i>}
                     <span className={`font-mono ${x.inc ? 'text-notion-green' : 'text-secondary'}`}>{x.inc ? '+ ' : '− '}{fmt(x.v)}</span>
                   </div>
                 ))}
-                {(a.undatedBills > 0 || a.undatedIn > 0) && <p className="text-[11px] text-tertiary pt-1">{t('abUndated2', { b: a.undatedBills, i: a.undatedIn })}</p>}
+                {(a.undatedBills > 0 || a.undatedIn > 0) && <p className="text-[12px] text-tertiary pt-1">{t('abUndated2', { b: a.undatedBills, i: a.undatedIn })}</p>}
               </div>
             )}
-            <div className="text-[11px]"><Hint label={t('howCalc')} text={t('abHint2')} /></div>
+            <div className="text-[12px]"><Hint label={t('howCalc')} text={t('abHint2')} /></div>
           </div>
         ));
       };
@@ -7735,7 +7735,7 @@
                                   </g>
                                 ))}
                               </svg>
-                              <p className={`text-[11px] ${low.endProjectedBalance < 0 ? 'text-notion-red font-medium' : 'text-secondary'}`}>
+                              <p className={`text-[12px] ${low.endProjectedBalance < 0 ? 'text-notion-red font-medium' : 'text-secondary'}`}>
                                 {t(low.endProjectedBalance < 0 ? 'forecastNegative' : 'forecastLow', { amount: fmt(low.endProjectedBalance), month: monthLabel(low.year, low.month) })}
                               </p>
                             </div>
@@ -7812,7 +7812,7 @@
         <div className="relative flex items-center gap-0.5">
           <button onClick={() => goMonth(TIMELINE[curIdx - 1])} disabled={curIdx <= 0} aria-label={t('prevMonth')}
             className="w-8 h-8 rounded-full text-secondary hover:text-primary hover:bg-subtle disabled:opacity-30">
-            <i className="fa-solid fa-chevron-left text-[11px] rtl:rotate-180"></i>
+            <i className="fa-solid fa-chevron-left text-[12px] rtl:rotate-180"></i>
           </button>
           <button onClick={() => setMonthPicker(v => !v)} aria-expanded={monthPicker}
             className="h-8 px-3 rounded-full bg-subtle text-[13px] font-semibold text-primary flex items-center gap-1.5 whitespace-nowrap">
@@ -7821,7 +7821,7 @@
           </button>
           <button onClick={() => goMonth(TIMELINE[curIdx + 1])} disabled={curIdx >= TIMELINE.length - 1} aria-label={t('nextMonth')}
             className="w-8 h-8 rounded-full text-secondary hover:text-primary hover:bg-subtle disabled:opacity-30">
-            <i className="fa-solid fa-chevron-right text-[11px] rtl:rotate-180"></i>
+            <i className="fa-solid fa-chevron-right text-[12px] rtl:rotate-180"></i>
           </button>
           {monthPicker && (
             <>
@@ -7829,7 +7829,7 @@
               <div className="pop-in absolute end-0 top-10 z-50 w-[292px] rounded-2xl border border-subtle bg-surface shadow-2xl p-3 space-y-3">
                 {YEARS.map(yr => (
                   <div key={yr}>
-                    <div className="text-[11px] font-semibold text-secondary mb-1.5">{yr}</div>
+                    <div className="text-[12px] font-semibold text-secondary mb-1.5">{yr}</div>
                     <div className={`grid ${lang === 'ar' ? 'grid-cols-4' : 'grid-cols-6'} gap-1`}>
                       {ALL_MONTHS.map(m => {
                         const ok = getMonthsForYear(yr).includes(m);
@@ -7837,7 +7837,7 @@
                         const cur = nowPos && nowPos.yr === yr && nowPos.m === m;
                         return (
                           <button key={m} disabled={!ok} onClick={() => goMonth({ yr, m })}
-                            className={`h-8 rounded-lg text-[11px] disabled:opacity-25 ${sel ? 'bg-primary text-surface font-semibold' : cur ? 'text-notion-blue font-semibold hover:bg-subtle' : 'text-primary hover:bg-subtle'}`}>
+                            className={`h-8 rounded-lg text-[12px] disabled:opacity-25 ${sel ? 'bg-primary text-surface font-semibold' : cur ? 'text-notion-blue font-semibold hover:bg-subtle' : 'text-primary hover:bg-subtle'}`}>
                             {formatMonth(m, lang)}
                           </button>
                         );
@@ -7872,20 +7872,20 @@
             {sections.map(sec => (
               <div key={sec.off} className="space-y-1">
                 {sections.length > 1 && (
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[12px]">
                     <span className="font-semibold text-secondary">{formatMonth(sec.p.m, lang)} {sec.p.yr}</span>
                     <span className="font-mono text-secondary">{sec.items.length ? fmt(sec.total) : ''}</span>
                   </div>
                 )}
-                {sec.items.length === 0 && <p className="text-[11px] text-tertiary">{t('dueNothing')}</p>}
+                {sec.items.length === 0 && <p className="text-[12px] text-tertiary">{t('dueNothing')}</p>}
                 {sec.items.slice(0, perSection).map(x => (
                   <div key={`${x.cat}|${x.m}|${x.yr}`} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
                     <button onClick={() => updateNode('expenses', x.cat, x.yr, x.m, 'actual', x.amount)} aria-label={t('markPaidAria', { name: x.cat })}
-                      className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-notion-green hover:text-notion-green text-[10px] leading-none">✓</button>
+                      className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-notion-green hover:text-notion-green text-[11.5px] leading-none">✓</button>
                     <ItemIcon spec={iconFor('expenses', x.cat)} tint={tintFor('expenses', x.cat)} size={28} />
                     <div className="min-w-0">
                       <div className="text-[13px] text-primary truncate">{x.cat}</div>
-                      <div className={`text-[11px] ${x.overdue ? 'text-notion-red font-medium' : 'text-tertiary'}`}>
+                      <div className={`text-[12px] ${x.overdue ? 'text-notion-red font-medium' : 'text-tertiary'}`}>
                         {x.overdue ? t('dueOverdue', { day: x.day, month: formatMonth(x.m, lang) }) : x.day ? t('dueOnDay', { day: x.day, month: formatMonth(x.m, lang) }) : t('dueNoDay')}
                       </div>
                     </div>
@@ -7918,7 +7918,7 @@
                   <span className="text-primary truncate">{r.cat}</span>
                   <span className="font-mono text-notion-red shrink-0">−{fmt(r.amount)}</span>
                 </div>
-                <div className="text-[11px] text-tertiary">
+                <div className="text-[12px] text-tertiary">
                   {t('incomeEndLast', { when: r.payDay ? `${r.payDay}. ${formatMonth(r.last.m, lang)} ${r.last.yr}` : `${formatMonth(r.last.m, lang)} ${r.last.yr}` })}
                   {' · '}{t('incomeEndFrom', { month: `${formatMonth(r.from.m, lang)} ${r.from.yr}` })}
                 </div>
@@ -7938,7 +7938,7 @@
         const sec = (icon, title, hint, body) => only && !only.includes(icon) ? null : panel({ id: 'health_' + icon, icon, title }, (
           <div className="space-y-2">
             {body}
-            {hint && <div className="text-[11px] pt-1"><Hint label={t('healthWhy')} text={hint} /></div>}
+            {hint && <div className="text-[12px] pt-1"><Hint label={t('healthWhy')} text={hint} /></div>}
           </div>
         ));
         const bar = (v, max, color) => (
@@ -7982,14 +7982,14 @@
                 </div>
                 <div className="flex items-baseline justify-between gap-2 -mt-1">
                   <span className={`text-[13px] font-semibold ${monthsTone}`}>{h.months == null ? '–' : t('efMonths', { n: h.months.toFixed(1).replace('.', lang === 'en' ? '.' : ',') })}</span>
-                  <span className="text-[11px] text-secondary text-end">{t('efCore', { amount: fmt(h.core) })}</span>
+                  <span className="text-[12px] text-secondary text-end">{t('efCore', { amount: fmt(h.core) })}</span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                <div className="grid grid-cols-3 gap-2 text-[12px]">
                   {[[t('efHave'), h.money], [t('ef3'), h.core * 3], [t('ef6'), h.core * 6]].map(([l, v]) => (
                     <div key={l} className="rounded-lg bg-subtle/70 px-2 py-1.5 min-w-0"><div className="text-tertiary truncate">{l}</div><div className="font-mono text-primary truncate">{v == null ? '–' : fmt(v)}</div></div>
                   ))}
                 </div>
-                {!h.hasAccounts && <p className="text-[11px] text-tertiary">{t('efNoAccounts')}</p>}
+                {!h.hasAccounts && <p className="text-[12px] text-tertiary">{t('efNoAccounts')}</p>}
               </div>
             ))}
 
@@ -8000,15 +8000,15 @@
                     const v = r.rate == null ? 0 : r.rate;
                     return (
                       <div key={`${r.yr}|${r.m}`} className="flex-1 min-w-0 flex flex-col items-center gap-1 h-full justify-end">
-                        <span className={`text-[10px] font-mono ${r.rate == null ? 'text-tertiary' : v < 0 ? 'text-notion-red' : v >= target && target > 0 ? 'text-notion-green' : 'text-primary'}`}>{pct(r.rate)}</span>
+                        <span className={`text-[11.5px] font-mono ${r.rate == null ? 'text-tertiary' : v < 0 ? 'text-notion-red' : v >= target && target > 0 ? 'text-notion-green' : 'text-primary'}`}>{pct(r.rate)}</span>
                         <div className={`w-full rounded-t ${r.now ? 'opacity-60' : ''}`} style={{ height: `${Math.max(2, Math.abs(v) / rateMax * 44)}px`, background: v < 0 ? '#ef4444' : '#3b82f6' }}></div>
-                        <span className="text-[10px] text-tertiary truncate">{formatMonth(r.m, lang)}</span>
+                        <span className="text-[11.5px] text-tertiary truncate">{formatMonth(r.m, lang)}</span>
                       </div>
                     );
                   })}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] text-secondary">{t('srRule')}</span>
+                  <span className="text-[12px] text-secondary">{t('srRule')}</span>
                   <Segmented size="sm" options={[[0, t('srOff')], [10, '10 %'], [15, '15 %'], [20, '20 %'], [25, '25 %']]} value={data.health.savePct}
                     onChange={(v) => mutate(d => { d.health.savePct = v; })} />
                 </div>
@@ -8016,7 +8016,7 @@
                   <div className="rounded-xl bg-subtle/60 px-3 py-2 text-[12px] text-primary">
                     {t('srPayday', { amount: fmt(h.setAside), pct: data.health.savePct, income: fmt(h.incomeNow) })}
                     <div className="mt-1.5">{bar(h.movedNow, h.setAside, '#10b981')}</div>
-                    <div className="mt-1 text-[11px] text-secondary">{h.movedNow >= h.setAside - 0.005 ? t('srDone') : t('srSoFar', { amount: fmt(h.movedNow) })}</div>
+                    <div className="mt-1 text-[12px] text-secondary">{h.movedNow >= h.setAside - 0.005 ? t('srDone') : t('srSoFar', { amount: fmt(h.movedNow) })}</div>
                   </div>
                 )}
               </div>
@@ -8029,16 +8029,16 @@
                   <span className={`font-mono font-semibold ${w.share > 0.3 ? 'text-notion-red' : 'text-primary'}`}>{pct(w.share)}</span>
                 </div>
                 {bar(w.wants, w.total, '#ec4899')}
-                <div className="flex gap-3 text-[11px] text-tertiary">
+                <div className="flex gap-3 text-[12px] text-tertiary">
                   {h.wantRows.slice(0, -1).map(r => <span key={`${r.yr}|${r.m}`}>{formatMonth(r.m, lang)} {pct(r.share)}</span>)}
                 </div>
-                {h.rising && <p className="text-[11px] text-notion-red">{t('nwRising')}</p>}
+                {h.rising && <p className="text-[12px] text-notion-red">{t('nwRising')}</p>}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {groupsForToggle.map(g => {
                     const want = isWantGroup(g.id);
                     return (
                       <button key={g.id} type="button" onClick={() => mutate(d => { d.health.wants[g.id] = !want; })}
-                        className={`px-2.5 py-1 rounded-full text-[11px] border ${want ? 'border-pink-500/40 bg-pink-500/10 text-pink-600 dark:text-pink-300' : 'border-subtle bg-subtle text-secondary'}`}>
+                        className={`px-2.5 py-1 rounded-full text-[12px] border ${want ? 'border-pink-500/40 bg-pink-500/10 text-pink-600 dark:text-pink-300' : 'border-subtle bg-subtle text-secondary'}`}>
                         {groupName(g)} · {want ? t('nwWant') : t('nwNeed')}
                       </button>
                     );
@@ -8080,7 +8080,7 @@
                         <div key={x.id} className="flex items-center gap-2 text-[12px]">
                           <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: x.color }}></span>
                           <span className="flex-1 truncate text-primary">{x.name}</span>
-                          <span className="text-tertiary font-mono text-[11px]">{Math.round(x.v / total * 100)}%</span>
+                          <span className="text-tertiary font-mono text-[12px]">{Math.round(x.v / total * 100)}%</span>
                           <span className="font-mono text-secondary w-16 text-end">{fmt(x.v)}</span>
                         </div>
                       ))}
@@ -8094,11 +8094,11 @@
                       </div>
                       <div className="flex rounded-lg overflow-hidden" style={{ height: 28 }}>
                         {flowParts.map(([k, v, color]) => (
-                          <div key={k} title={`${t('wg_' + k)} ${fmt(v)}`} className="h-full flex items-center justify-center text-[10px] font-semibold text-white overflow-hidden transition-all"
+                          <div key={k} title={`${t('wg_' + k)} ${fmt(v)}`} className="h-full flex items-center justify-center text-[11.5px] font-semibold text-white overflow-hidden transition-all"
                             style={{ width: `${v / flowTotal * 100}%`, background: color }}>{v / flowTotal > 0.09 ? `${Math.round(v / (f.income || 1) * 100)}%` : ''}</div>
                         ))}
                       </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
                         {flowParts.map(([k, v, color]) => (
                           <span key={k} className="flex items-center gap-1.5 text-secondary"><span className="w-2 h-2 rounded-full" style={{ background: color }}></span>{t('wg_' + k)} <span className="font-mono text-primary">{fmt(v)}</span></span>
                         ))}
@@ -8122,7 +8122,7 @@
                       <div className="flex rounded-full overflow-hidden" style={{ height: 12 }}>
                         {parts.map(({ g, v }) => <div key={g.id} style={{ width: `${v / all * 100}%`, background: GROUP_HEX[g.color] || '#787774' }} title={`${groupName(g)} ${fmt(v)}`}></div>)}
                       </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
                         {parts.map(({ g, v }) => (
                           <span key={g.id} className="flex items-center gap-1.5 text-secondary"><span className="w-2 h-2 rounded-full" style={{ background: GROUP_HEX[g.color] || '#787774' }}></span>{groupName(g)} <span className="font-mono text-primary">{fmt(v)}</span></span>
                         ))}
@@ -8133,11 +8133,11 @@
                 {(showAllYearly ? h.yearly : h.yearly.slice(0, 6)).map(x => (
                   <div key={x.cat} className="flex items-center justify-between gap-2 text-[12px]">
                     <span className="truncate text-primary">{x.cat}</span>
-                    <span className="font-mono text-secondary shrink-0">{x.every > 1 && <span className="font-sans text-[10px] text-tertiary me-1.5">{t('ycEvery', { n: x.every })}</span>}{fmtCents(x.amount).replace(/[.,]00(?=\D*$)/, '')} × {x.times} = <span className="text-primary font-semibold">{fmt(x.year)}</span></span>
+                    <span className="font-mono text-secondary shrink-0">{x.every > 1 && <span className="font-sans text-[11.5px] text-tertiary me-1.5">{t('ycEvery', { n: x.every })}</span>}{fmtCents(x.amount).replace(/[.,]00(?=\D*$)/, '')} × {x.times} = <span className="text-primary font-semibold">{fmt(x.year)}</span></span>
                   </div>
                 ))}
                 {h.yearly.length > 6 && (
-                  <button onClick={() => setShowAllYearly(v => !v)} className="text-[11px] text-notion-blue hover:underline">
+                  <button onClick={() => setShowAllYearly(v => !v)} className="text-[12px] text-notion-blue hover:underline">
                     {showAllYearly ? t('ycShowLess') : t('ycShowAll', { n: h.yearly.length })}
                   </button>
                 )}
@@ -8157,22 +8157,22 @@
                   <div key={i.id} className="flex items-center justify-between gap-2 text-[12px]">
                     <span className="truncate text-primary">{n + 1}. {i.person}</span>
                     <span className="shrink-0 flex items-center gap-2">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${i.rate > 8 ? 'bg-red-500/15 text-notion-red' : 'bg-subtle text-secondary'}`}>{i.rate ? `${String(i.rate).replace('.', lang === 'en' ? '.' : ',')} %` : '0 %'}</span>
+                      <span className={`px-1.5 py-0.5 rounded text-[11.5px] font-mono ${i.rate > 8 ? 'bg-red-500/15 text-notion-red' : 'bg-subtle text-secondary'}`}>{i.rate ? `${String(i.rate).replace('.', lang === 'en' ? '.' : ',')} %` : '0 %'}</span>
                       <span className="font-mono text-primary">{fmt(i.left)}</span>
                     </span>
                   </div>
                 ))}
-                {h.debts.some(i => i.rate > 8) && <p className="text-[11px] text-notion-red">{t('dbExpensive')}</p>}
+                {h.debts.some(i => i.rate > 8) && <p className="text-[12px] text-notion-red">{t('dbExpensive')}</p>}
               </div>
             ))}
 
             {sec('fa-chart-line', t('wtTitle'), t('wtHint'), (
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-[11px] text-secondary">{t('wtNow')}</span>
+                  <span className="text-[12px] text-secondary">{t('wtNow')}</span>
                   <span className={`text-[18px] font-semibold font-mono ${h.netWorth < 0 ? 'text-notion-red' : 'text-primary'}`}>{h.netWorth == null ? '–' : fmt(h.netWorth)}</span>
                 </div>
-                <div className="text-[11px] text-tertiary font-mono">{h.money == null ? '' : `${fmt(h.money)} − ${fmt(h.debtTotal)}${h.owedToUs > 0 ? ` + ${fmt(h.owedToUs)}` : ''}`}</div>
+                <div className="text-[12px] text-tertiary font-mono">{h.money == null ? '' : `${fmt(h.money)} − ${fmt(h.debtTotal)}${h.owedToUs > 0 ? ` + ${fmt(h.owedToUs)}` : ''}`}</div>
                 {h.trend.length > 1 && (
                   <svg viewBox={`0 0 ${W} ${H + 14}`} className="w-full h-auto" style={{ maxWidth: 420 }} role="img" aria-label={t('wtTitle')}>
                     {tmin < 0 && <line x1="0" x2={W} y1={Y(0)} y2={Y(0)} stroke="currentColor" className="text-tertiary" strokeDasharray="3 3" strokeWidth="0.6" />}
@@ -8215,22 +8215,22 @@
                 <div key={x.id} className="flex items-center gap-2 rounded-xl bg-subtle/60 ps-3 pe-1.5 py-1.5">
                   <div className="flex-1 min-w-0">
                     <div className="text-[13px] text-primary truncate">{x.name}</div>
-                    <div className={`text-[11px] ${ready ? 'text-notion-green' : 'text-tertiary'}`}>{ready ? t('wlReady') : t('wlWait', { h: Math.ceil(left / 3600000) })}</div>
+                    <div className={`text-[12px] ${ready ? 'text-notion-green' : 'text-tertiary'}`}>{ready ? t('wlReady') : t('wlWait', { h: Math.ceil(left / 3600000) })}</div>
                   </div>
                   {x.amount > 0 && <span className="font-mono text-[12px] text-primary">{fmt(x.amount)}</span>}
                   {ready ? (
                     <>
-                      <button onClick={() => decideWish(x.id, 'skipped')} className="px-2 py-1 rounded-lg bg-notion-green/15 text-notion-green text-[11px] font-medium">{t('wlSkip')}</button>
-                      <button onClick={() => decideWish(x.id, 'bought')} className="px-2 py-1 rounded-lg bg-surface text-secondary text-[11px]">{t('wlBuy')}</button>
+                      <button onClick={() => decideWish(x.id, 'skipped')} className="px-2 py-1 rounded-lg bg-notion-green/15 text-notion-green text-[12px] font-medium">{t('wlSkip')}</button>
+                      <button onClick={() => decideWish(x.id, 'bought')} className="px-2 py-1 rounded-lg bg-surface text-secondary text-[12px]">{t('wlBuy')}</button>
                     </>
                   ) : (
-                    <button onClick={() => decideWish(x.id, 'skipped')} className="px-2 py-1 rounded-lg bg-surface text-secondary text-[11px]">{t('wlSkip')}</button>
+                    <button onClick={() => decideWish(x.id, 'skipped')} className="px-2 py-1 rounded-lg bg-surface text-secondary text-[12px]">{t('wlSkip')}</button>
                   )}
                   <button onClick={() => removeWish(x.id)} aria-label={t('deleteCategoryBtn')} className="w-7 h-7 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-xs"></i></button>
                 </div>
               );
             })}
-            {skipped.length > 0 && <p className="text-[11px] text-secondary">{t('wlSkippedN', { n: skipped.length, amount: fmt(savedBySkipping) })}</p>}
+            {skipped.length > 0 && <p className="text-[12px] text-secondary">{t('wlSkippedN', { n: skipped.length, amount: fmt(savedBySkipping) })}</p>}
           </div>
         ));
       };
@@ -8312,14 +8312,14 @@
         const mon = `${formatMonth(r.m, lang)} ${r.yr}`;
         const maxV = Math.max(1, ...r.groups.map(x => Math.max(x.real, x.plan)));
         return panel({ id: 'review', icon: 'fa-flag-checkered', title: t('rvTitle', { month: mon }), sub: t(r.net >= 0 ? 'rvSubPlus' : 'rvSubMinus', { amount: fmt(Math.abs(r.net)) }),
-          right: !always && <button onClick={() => dismiss(key)} className="px-2.5 py-1 rounded-full bg-subtle text-[11px] text-secondary hover:text-primary">{t('rvDone')}</button> }, (
+          right: !always && <button onClick={() => dismiss(key)} className="px-2.5 py-1 rounded-full bg-subtle text-[12px] text-secondary hover:text-primary">{t('rvDone')}</button> }, (
           <div className="space-y-3">
             <div className="grid grid-cols-3 gap-2">
               {[[t('rvIn'), r.inReal, r.planIn, 'text-notion-green'], [t('rvOut'), r.outReal, r.planOut, 'text-primary'], [t('rvNet'), r.net, null, r.net >= 0 ? 'text-notion-green' : 'text-notion-red']].map(([l, v, pl, cls]) => (
                 <div key={l} className="rounded-xl bg-subtle/70 px-2.5 py-2 min-w-0">
-                  <div className="text-[10.5px] text-secondary truncate">{l}</div>
+                  <div className="text-[12px] text-secondary truncate">{l}</div>
                   <div className={`text-[14px] font-semibold font-mono truncate ${cls}`}>{fmt(v)}</div>
-                  {pl != null && <div className="text-[10px] text-tertiary font-mono truncate">{t('rvPlanned')} {fmt(pl)}</div>}
+                  {pl != null && <div className="text-[11.5px] text-tertiary font-mono truncate">{t('rvPlanned')} {fmt(pl)}</div>}
                 </div>
               ))}
             </div>
@@ -8350,7 +8350,7 @@
               <button onClick={() => setView('more')} className="px-3 py-1.5 rounded-full bg-primary text-surface text-[12px] font-semibold">{t('rvCheckBal')}</button>
               <button onClick={openBalanceModal} className="px-3 py-1.5 rounded-full bg-subtle text-[12px] text-primary">{t('fixBalanceBtn')}</button>
             </div>
-            <p className="text-[11px] text-tertiary">{t('rvHint')}</p>
+            <p className="text-[12px] text-tertiary">{t('rvHint')}</p>
           </div>
         ));
       };
@@ -8408,7 +8408,7 @@
         const style = { warning: ['fa-triangle-exclamation', 'text-amber-500', 'bg-amber-500/10 border-amber-500/30'], idea: ['fa-lightbulb', 'text-notion-blue', 'bg-notion-blue/10 border-notion-blue/30'], good: ['fa-circle-check', 'text-notion-green', 'bg-emerald-500/10 border-emerald-500/30'] };
         const when = aiTips?.at ? new Date(aiTips.at).toLocaleString(lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
         return panel({ id: 'aiTips', icon: 'fa-wand-magic-sparkles', title: t('tipsTitle'), sub: when ? t('tipsFrom', { when }) : t('tipsSub'),
-          right: <button onClick={fetchTips} disabled={tipsBusy} className="px-3 py-1.5 rounded-full bg-primary text-surface text-[11px] font-semibold disabled:opacity-60">
+          right: <button onClick={fetchTips} disabled={tipsBusy} className="px-3 py-1.5 rounded-full bg-primary text-surface text-[12px] font-semibold disabled:opacity-60">
             {tipsBusy ? <><i className="fa-solid fa-spinner fa-spin me-1"></i>{t('askThinking')}</> : tips.length ? t('tipsRefresh') : t('tipsGet')}
           </button> }, (
           <div className="space-y-2">
@@ -8421,12 +8421,12 @@
                   <i className={`fa-solid ${ic} ${col} text-[14px] mt-1`}></i>
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold text-primary">{x.title}</div>
-                    <div className="text-[12.5px] text-secondary leading-snug">{x.text}</div>
+                    <div className="text-[13px] text-secondary leading-snug">{x.text}</div>
                   </div>
                 </div>
               );
             })}
-            {aiTips && aiTips.lang !== lang && tips.length > 0 && <p className="text-[11px] text-tertiary">{t('tipsOtherLang')}</p>}
+            {aiTips && aiTips.lang !== lang && tips.length > 0 && <p className="text-[12px] text-tertiary">{t('tipsOtherLang')}</p>}
           </div>
         ));
       };
@@ -8439,21 +8439,21 @@
               <div key={x.id} className="rounded-xl bg-subtle/60 px-3 py-2.5 space-y-2">
                 <div className="flex items-start gap-2.5">
                   <i className={`fa-solid ${x.icon} text-[13px] mt-0.5 ${x.soft ? 'text-tertiary' : 'text-amber-500'}`}></i>
-                  <span className="flex-1 text-[12.5px] text-primary leading-snug">{x.text}</span>
-                  <button onClick={() => dismiss('dc_' + x.id)} aria-label={t('dismiss')} className="w-6 h-6 shrink-0 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-[11px]"></i></button>
+                  <span className="flex-1 text-[13px] text-primary leading-snug">{x.text}</span>
+                  <button onClick={() => dismiss('dc_' + x.id)} aria-label={t('dismiss')} className="w-6 h-6 shrink-0 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-[12px]"></i></button>
                 </div>
                 {x.items && (
                   <div className="flex flex-wrap gap-1.5 ps-6">
                     {x.items.map(it => (
-                      <button key={it.label} onClick={it.fix} className="px-2.5 py-1 rounded-full bg-surface border border-subtle text-[11.5px] text-primary hover:border-notion-blue">
-                        {it.label} <i className="fa-solid fa-pen text-[9px] ms-1 text-tertiary"></i>
+                      <button key={it.label} onClick={it.fix} className="px-2.5 py-1 rounded-full bg-surface border border-subtle text-[12.5px] text-primary hover:border-notion-blue">
+                        {it.label} <i className="fa-solid fa-pen text-[10px] ms-1 text-tertiary"></i>
                       </button>
                     ))}
                   </div>
                 )}
                 {x.actions && (
                   <div className="flex flex-wrap gap-1.5 ps-6">
-                    {x.actions.map(([l, fn]) => <button key={l} onClick={fn} className="px-2.5 py-1 rounded-full bg-surface border border-subtle text-[11.5px] text-notion-blue">{l}</button>)}
+                    {x.actions.map(([l, fn]) => <button key={l} onClick={fn} className="px-2.5 py-1 rounded-full bg-surface border border-subtle text-[12.5px] text-notion-blue">{l}</button>)}
                   </div>
                 )}
               </div>
@@ -8472,13 +8472,13 @@
             <span className="w-9 h-9 rounded-xl bg-subtle flex items-center justify-center text-notion-red shrink-0"><i className="fa-solid fa-heart-pulse text-[13px]"></i></span>
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] font-semibold text-primary">{t('healthTitle')}</span>
-              <span className="block text-[11px] text-secondary truncate">
+              <span className="block text-[12px] text-secondary truncate">
                 <span className={tone}>{h.months == null ? '–' : t('efMonths', { n: h.months.toFixed(1).replace('.', lang === 'en' ? '.' : ',') })}</span>
                 {' · '}{t('srTitle')} {lastRate ? pct(lastRate.rate) : '–'}
                 {data.wishlist.some(x => x.status === 'wait') ? ` · ${t('wlTitle').split(' (')[0]} ${data.wishlist.filter(x => x.status === 'wait').length}` : ''}
               </span>
             </span>
-            <i className="fa-solid fa-chevron-right text-[11px] text-tertiary rtl:rotate-180"></i>
+            <i className="fa-solid fa-chevron-right text-[12px] text-tertiary rtl:rotate-180"></i>
           </button>
         );
       };
@@ -8532,18 +8532,18 @@
         const step = (ok, text, action) => (
           <div className="flex items-start gap-2.5">
             <i className={`fa-solid ${ok ? 'fa-circle-check text-notion-green' : 'fa-circle text-tertiary'} text-[15px] mt-0.5`}></i>
-            <div className="flex-1 min-w-0 text-[12.5px] text-primary leading-snug">{text}{action}</div>
+            <div className="flex-1 min-w-0 text-[13px] text-primary leading-snug">{text}{action}</div>
           </div>
         );
         return panel({ id: 'closeMonth', icon: 'fa-flag-checkered', title: t('cmTitle', { month: formatMonth(p.m, lang) }), sub: t('cmSub', { n: dim - today }) }, (
           <div className="space-y-3">
             {step(checked, t('cmStepAccounts'), <button onClick={() => setView('more')} className="block text-notion-blue font-medium mt-0.5">{t('cmOpenAccounts')}</button>)}
             {step(!openBills.length, openBills.length ? t('cmStepBillsOpen', { n: openBills.length, amount: fmt(openBills.reduce((a2, b2) => a2 + b2.amount, 0)) }) : t('cmStepBillsDone'),
-              openBills.length ? <span className="block text-[11px] text-tertiary">{openBills.slice(0, 4).map(x => x.cat).join(', ')}</span> : null)}
+              openBills.length ? <span className="block text-[12px] text-tertiary">{openBills.slice(0, 4).map(x => x.cat).join(', ')}</span> : null)}
             {step(false, t('cmStepLeftover', { amount: fmt(leftover) }), (
               <div className="mt-1.5 space-y-1.5">
                 {left.map(x => (
-                  <div key={x.g.id} className="flex items-center justify-between text-[11.5px]">
+                  <div key={x.g.id} className="flex items-center justify-between text-[12.5px]">
                     <span className="text-secondary">{groupName(x.g)}</span>
                     <span className={`font-mono ${x.left < 0 ? 'text-notion-red' : 'text-primary'}`}>{x.left < 0 ? '−' : ''}{fmt(Math.abs(x.left))}</span>
                   </div>
@@ -8558,7 +8558,7 @@
                       className="shrink-0 px-3 py-1.5 rounded-lg bg-notion-blue text-white text-[12px] font-semibold">{t('cmToGoal', { amount: fmt(leftover) })}</button>
                   </div>
                 )}
-                {leftover > 0 && !data.goals.length && <span className="block text-[11px] text-tertiary">{t('cmNoGoal')}</span>}
+                {leftover > 0 && !data.goals.length && <span className="block text-[12px] text-tertiary">{t('cmNoGoal')}</span>}
               </div>
             ))}
           </div>
@@ -8580,7 +8580,7 @@
             ))}
             <div className="rounded-xl bg-subtle/60 px-3 py-2.5 text-[13px] text-primary">
               {Math.abs(diff) < 1 ? t('suEven') : t('suOwes', { who: diff > 0 ? namePartner : nameMe, to: diff > 0 ? nameMe : namePartner, amount: fmt(Math.abs(diff)) })}
-              <span className="block text-[11px] text-tertiary mt-0.5">{t('suHint')}</span>
+              <span className="block text-[12px] text-tertiary mt-0.5">{t('suHint')}</span>
             </div>
           </div>
         ));
@@ -8622,7 +8622,7 @@
                       <div className="h-2 rounded-full bg-subtle overflow-hidden">
                         <div className="h-full rounded-full transition-all" style={{ width: `${mt.total > 0 ? Math.min(100, (mt.done / mt.total) * 100) : 0}%`, background: mt.color }}></div>
                       </div>
-                      <div className={`text-[11px] ${mt.over ? 'text-notion-red' : 'text-tertiary'}`}>{mt.sub}</div>
+                      <div className={`text-[12px] ${mt.over ? 'text-notion-red' : 'text-tertiary'}`}>{mt.sub}</div>
                     </div>
                   ))}
                 </div>
@@ -8640,17 +8640,17 @@
                   <div className="flex items-center gap-2">
                     <i className="fa-solid fa-bell text-amber-500 text-[13px]"></i>
                     <span className="flex-1 text-[13.5px] font-semibold text-primary">{t('remTitle', { n: reminders.length })}</span>
-                    {notifPerm !== 'granted' && <button onClick={askNotif} className="text-[11.5px] text-notion-blue font-medium">{t('remAllow')}</button>}
+                    {notifPerm !== 'granted' && <button onClick={askNotif} className="text-[12.5px] text-notion-blue font-medium">{t('remAllow')}</button>}
                   </div>
                   {reminders.map(r => (
                     <div key={r.kind + r.cat} className="flex items-center gap-2.5 rounded-xl bg-surface/80 px-2.5 py-2">
                       <ItemIcon spec={iconFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} tint={tintFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} size={26} />
                       <button onClick={() => showItem(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="flex-1 min-w-0 text-start">
                         <span className="block text-[13px] text-primary truncate">{r.cat}</span>
-                        <span className={`block text-[11px] ${r.when === 'overdue' || r.when === 'late' ? 'text-notion-red' : 'text-secondary'}`}>{t('rem_' + r.when)}{r.day ? ` · ${t('kDueDay', { d: r.day })}` : ''}</span>
+                        <span className={`block text-[12px] ${r.when === 'overdue' || r.when === 'late' ? 'text-notion-red' : 'text-secondary'}`}>{t('rem_' + r.when)}{r.day ? ` · ${t('kDueDay', { d: r.day })}` : ''}</span>
                       </button>
                       <span className="font-mono text-[13px] text-primary">{fmtCents(r.amount)}</span>
-                      <button onClick={() => toggleDone(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="shrink-0 px-2.5 py-1 rounded-full bg-notion-blue text-white text-[11.5px] font-semibold">
+                      <button onClick={() => toggleDone(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="shrink-0 px-2.5 py-1 rounded-full bg-notion-blue text-white text-[12.5px] font-semibold">
                         {t(r.kind === 'bill' ? 'itemMarkPaid' : 'itemMarkReceived')}
                       </button>
                     </div>
@@ -8678,7 +8678,7 @@
                     ))}
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] text-tertiary">{t('hhWelcomeHint')}</p>
+                    <p className="text-[12px] text-tertiary">{t('hhWelcomeHint')}</p>
                     <button onClick={applyStarterKit} className="shrink-0 px-3 py-1.5 rounded-lg bg-notion-blue text-white text-[12px] font-semibold">{t('starterBtn')}</button>
                     <button onClick={() => dismiss('hh_' + householdId)} className="shrink-0 px-3 py-1.5 rounded-lg bg-primary text-surface text-[12px] font-semibold">{t('hhDone')}</button>
                   </div>
@@ -8693,10 +8693,10 @@
                     <div className={`mt-1.5 text-[40px] leading-none font-semibold tracking-tight font-mono transition-colors ${beforeStart ? 'text-tertiary' : hero < 0 ? 'text-notion-red' : 'text-primary'}`}>
                       <AnimatedNumber value={hero} format={fmtBalance} />
                     </div>
-                    {beforeStart && <div className="text-[11px] text-tertiary mt-2">{t('beforeStart')}</div>}
+                    {beforeStart && <div className="text-[12px] text-tertiary mt-2">{t('beforeStart')}</div>}
                     {cm.backCalculated && (() => {
                       const [ay, am] = (data.startingMonth || '').split('|');
-                      return <div className="text-[11px] text-tertiary mt-2">{t('backCalcNote', { month: monthLabel(parseInt(ay), am) })}</div>;
+                      return <div className="text-[12px] text-tertiary mt-2">{t('backCalcNote', { month: monthLabel(parseInt(ay), am) })}</div>;
                     })()}
                   </div>
                   {availableNow !== null && (
@@ -8707,7 +8707,7 @@
                   <div className="grid grid-cols-3 gap-2">
                     {stats.map(([label, v, sign]) => (
                       <div key={label} className="rounded-xl bg-subtle/70 px-3 py-2.5 min-w-0">
-                        <div className="text-[11px] text-secondary truncate">{label}</div>
+                        <div className="text-[12px] text-secondary truncate">{label}</div>
                         <div className={`mt-0.5 text-[13px] font-semibold font-mono truncate ${sign === '+' ? 'text-notion-green' : sign === '−' ? 'text-notion-red' : 'text-primary'}`}>
                           {sign ? `${sign} ` : ''}<AnimatedNumber value={v} format={fmtBalance} />
                         </div>
@@ -8743,7 +8743,7 @@
                 )}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <button onClick={() => setHeroDetails(v => !v)} aria-expanded={heroDetails} className="text-[12px] text-secondary hover:text-primary">
-                    <i className={`fa-solid fa-chevron-down text-[9px] me-1.5 transition-transform ${heroDetails ? 'rotate-180' : ''}`}></i>
+                    <i className={`fa-solid fa-chevron-down text-[10px] me-1.5 transition-transform ${heroDetails ? 'rotate-180' : ''}`}></i>
                     {heroDetails ? t('heroHide') : t('heroDetails')}
                   </button>
                   <button onClick={openBalanceModal} className="text-[12px] text-notion-blue hover:underline">✎ {t('fixBalanceBtn')}</button>
@@ -8754,7 +8754,7 @@
                 {quick.map(([icon, label, fn]) => (
                   <button key={label} onClick={fn} className="rounded-2xl border border-subtle bg-surface py-3 flex flex-col items-center gap-1.5 hover:bg-subtle active:scale-[.98] transition">
                     <span className="w-9 h-9 rounded-full bg-subtle flex items-center justify-center text-primary"><i className={`fa-solid ${icon} text-[13px]`}></i></span>
-                    <span className="text-[11px] font-medium text-primary">{label}</span>
+                    <span className="text-[12px] font-medium text-primary">{label}</span>
                   </button>
                 ))}
               </div>
@@ -8782,11 +8782,11 @@
               <span className="text-[13px] font-mono font-semibold text-notion-green">{fmt(cm.projectedIn)}</span>
             </div>
             {visibleIncomes.map(cat => renderItemRow('incomes', cat, 'income'))}
-            {visibleIncomes.length === 0 && <p className="px-2.5 py-2 text-[11px] text-tertiary">{t('groupNothingPlanned')}</p>}
-            <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1 text-[11px]">
+            {visibleIncomes.length === 0 && <p className="px-2.5 py-2 text-[12px] text-tertiary">{t('groupNothingPlanned')}</p>}
+            <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1 text-[12px]">
               {hiddenIncomes > 0 ? (
                 <button onClick={() => setShowEmpty(p => ({ ...p, __incomes: !p.__incomes }))} className="text-tertiary hover:text-primary">
-                  <i className={`fa-solid ${showEmpty.__incomes ? 'fa-eye-slash' : 'fa-eye'} me-1 text-[10px]`}></i>
+                  <i className={`fa-solid ${showEmpty.__incomes ? 'fa-eye-slash' : 'fa-eye'} me-1 text-[11.5px]`}></i>
                   {showEmpty.__incomes ? t('hideEmpty') : t('emptyItems', { n: hiddenIncomes })}
                 </button>
               ) : <span></span>}
@@ -8840,7 +8840,7 @@
                       <div className="h-2 rounded-full bg-subtle overflow-hidden">
                         <div className="h-full rounded-full transition-all" style={{ width: `${expected > 0 ? Math.min(100, real / expected * 100) : 100}%`, background: over ? '#ef4444' : '#3b82f6' }}></div>
                       </div>
-                      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                      <div className="flex items-baseline justify-between gap-2 text-[13px]">
                         <span className="text-secondary">{t('stReal')} <b className="font-mono text-primary">{fmt(real)}</b></span>
                         <span className={over ? 'text-notion-red font-semibold' : 'text-notion-green font-semibold'}>{over ? t('stOver', { amount: fmt(-left) }) : t('stLeft', { amount: fmt(left) })}</span>
                       </div>
@@ -8853,7 +8853,7 @@
                     <button onClick={() => setShowEmpty(p => ({ ...p, __groups: !p.__groups }))} aria-expanded={!!showEmpty.__groups}
                       className="w-full flex items-center justify-between text-[12px] text-secondary hover:text-primary">
                       <span>{t('emptyGroups', { n: emptyGroups.length })}</span>
-                      <i className={`fa-solid fa-chevron-down text-[10px] transition-transform ${showEmpty.__groups ? '' : '-rotate-90'}`}></i>
+                      <i className={`fa-solid fa-chevron-down text-[11.5px] transition-transform ${showEmpty.__groups ? '' : '-rotate-90'}`}></i>
                     </button>
                     {showEmpty.__groups && <div className="mt-3 space-y-3">{emptyGroups.map(renderGroup)}</div>}
                   </div>
@@ -8928,10 +8928,10 @@
         const kindLabel = (e) => e.planned ? (e.type === 'incomes' ? t('calExpected') : t('calDue')) : t('calKind_' + e.kind);
         const row = (e) => e.type === 'transfer' ? (
           <div key={e.key} className="flex items-center gap-2.5 rounded-xl ps-2 pe-1.5 py-1.5 bg-subtle/30 border border-subtle">
-            <span className="w-7 h-7 rounded-[9px] bg-subtle flex items-center justify-center text-secondary shrink-0"><i className="fa-solid fa-right-left text-[11px]"></i></span>
+            <span className="w-7 h-7 rounded-[9px] bg-subtle flex items-center justify-center text-secondary shrink-0"><i className="fa-solid fa-right-left text-[12px]"></i></span>
             <div className="flex-1 min-w-0">
               <div className="text-[13px] text-primary truncate">{accName(e.from)} → {accName(e.to)}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</div>
-              <div className="text-[11px] text-tertiary">{t('calKind_transfer')}</div>
+              <div className="text-[12px] text-tertiary">{t('calKind_transfer')}</div>
             </div>
             <span className="font-mono text-[13px] text-secondary">{fmtCents(e.amount)}</span>
             <button onClick={() => deleteTransfer(e.trId)} aria-label={t('deleteCategoryBtn')} className="w-7 h-7 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-xs"></i></button>
@@ -8941,7 +8941,7 @@
             <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={28} />
             <div className="flex-1 min-w-0">
               <div className={`text-[13px] truncate ${e.planned ? 'text-secondary' : 'text-primary'}`}>{e.cat}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</div>
-              <div className="text-[11px] text-tertiary truncate">{[kindLabel(e), e.who ? whoLabel(e.who) : '', accName(e.account)].filter(Boolean).join(' · ')}</div>
+              <div className="text-[12px] text-tertiary truncate">{[kindLabel(e), e.who ? whoLabel(e.who) : '', accName(e.account)].filter(Boolean).join(' · ')}</div>
             </div>
             <span className={`font-mono text-[13px] font-semibold ${e.planned ? 'text-tertiary' : e.type === 'incomes' ? 'text-notion-green' : 'text-primary'}`}>{e.type === 'incomes' ? '+' : '−'} {fmtCents(e.amount)}</span>
             {e.txId && <button onClick={() => deleteTx(e.txId)} aria-label={t('deleteCategoryBtn')} className="w-7 h-7 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-xs"></i></button>}
@@ -9091,7 +9091,7 @@
         const isoOf = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
         const yesterday = (() => { const dt = new Date(); dt.setDate(dt.getDate() - 1); return isoOf(dt); })();
         const chip = (on) => `px-3 py-1.5 rounded-full text-[12px] border transition ${on ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle bg-subtle/60 text-secondary hover:text-primary'}`;
-        const label = (txt) => <div className="text-[11px] font-semibold uppercase tracking-wide text-tertiary">{txt}</div>;
+        const label = (txt) => <div className="text-[12px] font-semibold uppercase tracking-wide text-tertiary">{txt}</div>;
         const amountOk = parseAmount(bk.amount) !== null;
 
         const todayIso = todayISO();
@@ -9114,7 +9114,7 @@
                   </label>
                 )}
               </div>
-              {type === 'expenses' && !bk.amount && <div className="-mt-2 text-[11px] text-tertiary">{receiptBusy ? t('rcBusy') : t('rcHint')}</div>}
+              {type === 'expenses' && !bk.amount && <div className="-mt-2 text-[12px] text-tertiary">{receiptBusy ? t('rcBusy') : t('rcHint')}</div>}
 
               {(() => {
                 // Repeat a recent entry with one tap (amount, item, account and person; the date stays).
@@ -9136,7 +9136,7 @@
                           <ItemIcon spec={iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={24} />
                           <span className="text-start leading-tight">
                             <span className="block text-[12px] text-primary max-w-[110px] truncate">{x.cat}</span>
-                            <span className="block text-[11px] font-mono text-secondary">{fmtCents(x.amount)}</span>
+                            <span className="block text-[12px] font-mono text-secondary">{fmtCents(x.amount)}</span>
                           </span>
                         </button>
                       ))}
@@ -9151,7 +9151,7 @@
                     {data.accounts.map(a => (
                       <button key={a.id} type="button" onClick={() => setB({ [key]: a.id })} disabled={key === 'to' && bk.from === a.id}
                         className={`${chip(bk[key] === a.id)} disabled:opacity-30`}>
-                        <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-[10px] me-1.5 opacity-60`}></i>{a.name}
+                        <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-[11.5px] me-1.5 opacity-60`}></i>{a.name}
                       </button>
                     ))}
                   </div>
@@ -9163,7 +9163,7 @@
                     <div className="space-y-2">{label(t('trTo'))}{pick('to')}</div>
                     <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-subtle/60 cursor-pointer">
                       <input data-free type="checkbox" checked={bk.moveBal !== false} onChange={(e) => setB({ moveBal: e.target.checked })} className="mt-0.5 w-4 h-4" />
-                      <span className="text-[12px] text-primary leading-snug">{t('trMove')}<span className="block text-[11px] text-tertiary">{t('trMoveHint')}</span></span>
+                      <span className="text-[12px] text-primary leading-snug">{t('trMove')}<span className="block text-[12px] text-tertiary">{t('trMoveHint')}</span></span>
                     </label>
                   </div>
                 );
@@ -9183,7 +9183,7 @@
                             ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false })}
                           className={`flex flex-col items-center gap-1 rounded-xl py-2 border transition active:scale-95 ${curKind === id ? 'border-notion-blue bg-notion-blue/10 text-primary' : 'border-subtle bg-subtle/50 text-secondary'}`}>
                           <i className={`fa-solid ${ic} text-[14px]`}></i>
-                          <span className="text-[10.5px] leading-tight text-center font-medium">{lbl}</span>
+                          <span className="text-[12px] leading-tight text-center font-medium">{lbl}</span>
                         </button>
                       ))}
                     </div>
@@ -9208,7 +9208,7 @@
                     </button>
                   )}
                 </div>
-                {q && <div className="text-[11px] text-tertiary">{t('bkFound', { n: filtered.length })}</div>}
+                {q && <div className="text-[12px] text-tertiary">{t('bkFound', { n: filtered.length })}</div>}
                 <div className={`grid grid-cols-3 sm:grid-cols-4 gap-1.5 ${bk.err === 'cat' ? 'rounded-xl ring-2 ring-red-500/40 p-1' : ''}`}>
                   {shown.map(c => {
                     const on = bk.cat === c;
@@ -9217,14 +9217,14 @@
                         setB({ cat: c, shop: '', kind: kindOf(c), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
                         className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border transition active:scale-95 ${on ? 'border-notion-blue bg-notion-blue/10' : 'border-transparent bg-subtle/50 hover:bg-subtle'}`}>
                         <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
-                        <span className={`w-full text-center text-[11px] leading-tight truncate ${on ? 'text-primary font-semibold' : 'text-secondary'}`}>{c}</span>
+                        <span className={`w-full text-center text-[12px] leading-tight truncate ${on ? 'text-primary font-semibold' : 'text-secondary'}`}>{c}</span>
                       </button>
                     );
                   })}
                   <button type="button" onClick={() => setB({ cat: '__new', newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' || bk.date <= todayIso })}
                     className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-notion-blue bg-notion-blue/10' : 'border-strong'}`}>
                     <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-xs"></i></span>
-                    <span className="text-[11px] text-secondary">{t('bkNew')}</span>
+                    <span className="text-[12px] text-secondary">{t('bkNew')}</span>
                   </button>
                 </div>
                 {q.length >= 2 && (() => {
@@ -9244,7 +9244,7 @@
                   if (!sugg.length) return null;
                   return (
                     <div className="space-y-1.5 pop-in">
-                      <div className="text-[11px] text-tertiary">{t('bkSuggest')}</div>
+                      <div className="text-[12px] text-tertiary">{t('bkSuggest')}</div>
                       <div className="flex flex-wrap gap-1.5">
                         {sugg.map(([name, gid, dom]) => {
                           const g = resolveGroup(data.groups, gid);
@@ -9255,7 +9255,7 @@
                               className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full border transition active:scale-95 ${on ? 'border-notion-blue bg-notion-blue/10' : 'border-subtle bg-subtle/50 hover:bg-subtle'}`}>
                               <ItemIcon spec={spec} tint={type === 'incomes' ? '#10b981' : GROUP_HEX[g.color] || '#64748b'} size={22} />
                               <span className="text-[12px] text-primary">{name}</span>
-                              <span className="text-[10px] text-tertiary">{type === 'incomes' ? t('bkIn') : groupName(g)}</span>
+                              <span className="text-[11.5px] text-tertiary">{type === 'incomes' ? t('bkIn') : groupName(g)}</span>
                             </button>
                           );
                         })}
@@ -9285,12 +9285,12 @@
                         <div className="flex gap-0.5">
                           {[['ar', 'ع'], ['en', 'EN'], ['de', 'DE']].map(([k, l]) => (
                             <button key={k} type="button" onClick={() => setInfoLang(k)}
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${L === k ? 'bg-notion-blue text-white' : 'text-tertiary hover:text-primary'}`}>{l}</button>
+                              className={`px-1.5 py-0.5 rounded text-[11.5px] font-semibold ${L === k ? 'bg-notion-blue text-white' : 'text-tertiary hover:text-primary'}`}>{l}</button>
                           ))}
                         </div>
                       </div>
-                      <p dir={L === 'ar' ? 'rtl' : 'ltr'} className={`text-[12.5px] leading-relaxed text-secondary ${L === 'ar' ? 'text-right' : 'text-left'}`}>{text}</p>
-                      {dir[2] && <div className="text-[11px] text-tertiary"><i className="fa-solid fa-globe me-1"></i>{dir[2]}</div>}
+                      <p dir={L === 'ar' ? 'rtl' : 'ltr'} className={`text-[13px] leading-relaxed text-secondary ${L === 'ar' ? 'text-right' : 'text-left'}`}>{text}</p>
+                      {dir[2] && <div className="text-[12px] text-tertiary"><i className="fa-solid fa-globe me-1"></i>{dir[2]}</div>}
                     </div>
                   );
                 })()}
@@ -9305,12 +9305,12 @@
                     <div className="pop-in space-y-2.5">
                       {planned && (
                         <div className="rounded-xl bg-subtle/60 p-3 space-y-2.5">
-                          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-primary">
+                          <div className="flex flex-wrap items-center gap-2 text-[13px] text-primary">
                             {k === 'onebill' ? (
                               <span><i className="fa-regular fa-calendar me-1.5 text-secondary"></i>{t('kDueOn', { date: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'long' }) })}</span>
                             ) : (<>
                               <span>{t('kEvery')}</span>
-                              <select data-free value={bk.every || 1} onChange={(e) => setB({ every: +e.target.value })} className="bg-surface border border-subtle rounded-lg px-2 py-1 text-[12.5px]">
+                              <select data-free value={bk.every || 1} onChange={(e) => setB({ every: +e.target.value })} className="bg-surface border border-subtle rounded-lg px-2 py-1 text-[13px]">
                                 {[1, 2, 3, 6, 12].map(n => <option key={n} value={n}>{n === 1 ? t('kMonth1') : t('kMonthsN', { n })}</option>)}
                               </select>
                               <span>{type === 'incomes' ? t('kOnDayIn') : t('kOnDay')}</span>
@@ -9319,10 +9319,10 @@
                             </>)}
                           </div>
                           <label className="flex items-center justify-between gap-2 cursor-pointer">
-                            <span className="text-[12.5px] text-primary">{type === 'incomes' ? t('kReceivedNow') : t('kPaidNow')}</span>
+                            <span className="text-[13px] text-primary">{type === 'incomes' ? t('kReceivedNow') : t('kPaidNow')}</span>
                             <input data-free type="checkbox" checked={bk.paidNow !== false} onChange={(e) => setB({ paidNow: e.target.checked })} className="w-4 h-4" />
                           </label>
-                          <div className="text-[11px] text-tertiary leading-snug">
+                          <div className="text-[12px] text-tertiary leading-snug">
                             {k === 'onebill' ? (bk.paidNow !== false ? t('kHintOnebillPaid') : t('kHintOnebillLater'))
                               : bk.paidNow !== false ? t('kHintRepeatPaid', { every: bk.every > 1 ? t('kMonthsN', { n: bk.every }) : t('kMonth1') }) : t('kHintRepeatLater')}
                           </div>
@@ -9341,14 +9341,14 @@
                   return (
                     <div className={`pop-in flex items-center gap-2.5 rounded-xl px-3 py-2.5 border ${paid ? 'border-amber-500/40 bg-amber-500/10' : 'border-subtle bg-subtle/60'}`}>
                       <i className={`fa-solid ${paid ? 'fa-circle-exclamation text-amber-500' : 'fa-file-invoice text-secondary'} text-[14px]`}></i>
-                      <span className="flex-1 min-w-0 text-[12.5px] text-primary leading-snug">
+                      <span className="flex-1 min-w-0 text-[13px] text-primary leading-snug">
                         {t('kBillCard', { month: formatMonth(pos.m, lang), plan: fmtCents(n0.budget) })}{Number.isInteger(pd) ? ` · ${t('kDueDay', { d: pd })}` : ''}
-                        {paid ? <span className="block text-[11px] text-amber-600 dark:text-amber-400">{t('kAlreadyPaid', { amount: fmtCents(n0.actual) })}</span>
-                          : n0.actual > 0 ? <span className="block text-[11px] text-tertiary">{t('kPartPaid', { amount: fmtCents(n0.actual) })}</span> : null}
+                        {paid ? <span className="block text-[12px] text-amber-600 dark:text-amber-400">{t('kAlreadyPaid', { amount: fmtCents(n0.actual) })}</span>
+                          : n0.actual > 0 ? <span className="block text-[12px] text-tertiary">{t('kPartPaid', { amount: fmtCents(n0.actual) })}</span> : null}
                       </span>
                       {!paid && parseAmount(bk.amount) !== n0.budget && (
                         <button type="button" onClick={() => setB({ amount: String(Math.max(0, n0.budget - n0.actual)).replace('.', lang === 'en' ? '.' : ',') })}
-                          className="shrink-0 px-2.5 py-1 rounded-full bg-notion-blue text-white text-[11.5px] font-semibold">{fmtCents(Math.max(0, n0.budget - n0.actual))}</button>
+                          className="shrink-0 px-2.5 py-1 rounded-full bg-notion-blue text-white text-[12.5px] font-semibold">{fmtCents(Math.max(0, n0.budget - n0.actual))}</button>
                       )}
                     </div>
                   );
@@ -9371,17 +9371,17 @@
                   if (!shopName) return null;
                   if (bk.shop) {
                     if (bk.cat === '__new') return (
-                      <div className="pop-in flex items-center gap-2 rounded-xl bg-notion-blue/10 border border-notion-blue/30 px-3 py-2 text-[12.5px]">
+                      <div className="pop-in flex items-center gap-2 rounded-xl bg-notion-blue/10 border border-notion-blue/30 px-3 py-2 text-[13px]">
                         <ItemIcon spec={autoIcon(bk.shop) || { kind: 'symbol', icon: 'fa-store' }} size={22} />
                         <span className="flex-1 min-w-0 text-primary truncate">{t('shopBoughtAt', { shop: bk.shop, item: bk.newName || t('bkNew') })}</span>
-                        <button type="button" onClick={() => setB({ shop: '' })} aria-label={t('closeBtn')} className="w-6 h-6 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-[11px]"></i></button>
+                        <button type="button" onClick={() => setB({ shop: '' })} aria-label={t('closeBtn')} className="w-6 h-6 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-[12px]"></i></button>
                       </div>
                     );
                     return (
-                      <div className="pop-in flex items-center gap-2 rounded-xl bg-notion-blue/10 border border-notion-blue/30 px-3 py-2 text-[12.5px]">
+                      <div className="pop-in flex items-center gap-2 rounded-xl bg-notion-blue/10 border border-notion-blue/30 px-3 py-2 text-[13px]">
                         <ItemIcon spec={autoIcon(bk.shop) || { kind: 'symbol', icon: 'fa-store' }} size={22} />
                         <span className="flex-1 min-w-0 text-primary truncate">{t('shopBoughtAt', { shop: bk.shop, item: bk.cat })}</span>
-                        <button type="button" onClick={() => setB({ shop: '' })} aria-label={t('closeBtn')} className="w-6 h-6 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-[11px]"></i></button>
+                        <button type="button" onClick={() => setB({ shop: '' })} aria-label={t('closeBtn')} className="w-6 h-6 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-[12px]"></i></button>
                       </div>
                     );
                   }
@@ -9415,7 +9415,7 @@
                           <option value="__new">+ {t('shopNewItem')}</option>
                         </select>
                       </div>
-                      <div className="text-[11px] text-tertiary">{t('shopKeep', { shop: shopName })}</div>
+                      <div className="text-[12px] text-tertiary">{t('shopKeep', { shop: shopName })}</div>
                     </div>
                   );
                 })()}
@@ -9433,7 +9433,7 @@
                     return (
                       <label className={`relative shrink-0 w-[54px] rounded-xl py-1.5 flex flex-col items-center justify-center gap-0.5 border cursor-pointer transition active:scale-95 ${older ? 'border-notion-blue bg-notion-blue text-white' : 'border-dashed border-strong text-secondary'}`}>
                         <i className="fa-regular fa-calendar text-[14px]"></i>
-                        <span className="text-[9.5px] leading-none">{older ? new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short' }).format(new Date(bk.date + 'T12:00')) : t('bkOther')}</span>
+                        <span className="text-[10.5px] leading-none">{older ? new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short' }).format(new Date(bk.date + 'T12:00')) : t('bkOther')}</span>
                         <input data-free type="date" value={bk.date} onChange={(e) => e.target.value && setB({ date: e.target.value })}
                           onClick={(e) => { try { e.currentTarget.showPicker(); } catch (err) {} }}
                           aria-label={t('bkOther')} className="absolute inset-0 opacity-0 cursor-pointer" />
@@ -9446,7 +9446,7 @@
                     return (
                       <button key={iso} type="button" onClick={() => setB({ date: iso })}
                         className={`shrink-0 w-[54px] rounded-xl py-1.5 flex flex-col items-center gap-0.5 border transition active:scale-95 ${on ? 'border-notion-blue bg-notion-blue text-white' : 'border-subtle bg-subtle/60 text-secondary hover:text-primary'}`}>
-                        <span className="text-[9.5px] leading-none max-w-full truncate px-0.5">{i === 0 ? t('bkToday') : i === 1 ? t('bkYesterday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
+                        <span className="text-[10.5px] leading-none max-w-full truncate px-0.5">{i === 0 ? t('bkToday') : i === 1 ? t('bkYesterday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
                         <span className="text-[16px] leading-none font-semibold">{dt.getDate()}</span>
                       </button>
                     );
@@ -9461,7 +9461,7 @@
                     <button type="button" onClick={() => setB({ account: '' })} className={chip(!bk.account)}>{t('bkNoAccount')}</button>
                     {data.accounts.map(a => (
                       <button key={a.id} type="button" onClick={() => setB({ account: a.id })} className={chip(bk.account === a.id)}>
-                        <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-[10px] me-1.5 opacity-60`}></i>{a.name}
+                        <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-[11.5px] me-1.5 opacity-60`}></i>{a.name}
                       </button>
                     ))}
                   </div>
@@ -9475,31 +9475,31 @@
                 const total = parseAmount(bk.amount) || 0;
                 const rest = Math.round((total - parts.reduce((a2, p) => a2 + (parseAmount(p.amount) || 0), 0)) * 100) / 100;
                 if (!parts.length) return (
-                  <button type="button" onClick={() => setB({ parts: [{ cat: '', amount: '' }] })} className="text-[12.5px] text-notion-blue font-medium hover:underline">
-                    <i className="fa-solid fa-code-branch me-1.5 text-[11px]"></i>{t('splitBtn')}
+                  <button type="button" onClick={() => setB({ parts: [{ cat: '', amount: '' }] })} className="text-[13px] text-notion-blue font-medium hover:underline">
+                    <i className="fa-solid fa-code-branch me-1.5 text-[12px]"></i>{t('splitBtn')}
                   </button>
                 );
                 return (
                   <div className={`pop-in rounded-xl bg-subtle/60 p-3 space-y-2 ${bk.err === 'split' ? 'ring-2 ring-red-500/40' : ''}`}>
                     <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-semibold text-primary"><i className="fa-solid fa-code-branch me-1.5 text-[11px] text-secondary"></i>{t('splitTitle')}</span>
+                      <span className="font-semibold text-primary"><i className="fa-solid fa-code-branch me-1.5 text-[12px] text-secondary"></i>{t('splitTitle')}</span>
                       <button type="button" onClick={() => setB({ parts: [] })} className="text-tertiary hover:text-primary">{t('splitCancel')}</button>
                     </div>
-                    <div className="flex items-center gap-2 text-[12.5px]">
+                    <div className="flex items-center gap-2 text-[13px]">
                       <span className="flex-1 min-w-0 truncate text-primary">{mainName}</span>
                       <span className={`font-mono ${rest > 0 ? 'text-primary' : 'text-notion-red'}`}>{fmtCents(Math.max(0, rest))}</span>
-                      <span className="text-[10px] text-tertiary w-12">{t('splitRest')}</span>
+                      <span className="text-[11.5px] text-tertiary w-12">{t('splitRest')}</span>
                     </div>
                     {parts.map((p, i) => (
                       <div key={i} className="flex items-center gap-2">
                         <select data-free value={p.cat} onChange={(e) => setPart(i, { cat: e.target.value })} style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
-                          className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-[12.5px] text-primary">
+                          className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-[13px] text-primary">
                           <option value="">{t('mergePick')}</option>
                           {data.categories.expenses.filter(c => c !== bk.cat).map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                         <input data-free value={p.amount} onChange={(e) => setPart(i, { amount: e.target.value })} inputMode="decimal" placeholder="0,00" style={{ width: 88, flex: '0 0 88px' }}
-                          className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-[12.5px] text-end font-mono text-primary outline-none focus:border-notion-blue" />
-                        <button type="button" onClick={() => setB({ parts: parts.filter((_, j) => j !== i) })} aria-label={t('closeBtn')} className="w-6 h-6 shrink-0 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-[11px]"></i></button>
+                          className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-[13px] text-end font-mono text-primary outline-none focus:border-notion-blue" />
+                        <button type="button" onClick={() => setB({ parts: parts.filter((_, j) => j !== i) })} aria-label={t('closeBtn')} className="w-6 h-6 shrink-0 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-[12px]"></i></button>
                       </div>
                     ))}
                     {parts.length < 4 && (
@@ -9546,7 +9546,7 @@
                         <div className="absolute inset-y-0 rounded-full transition-all" style={{ insetInlineStart: `${Math.min(100, spent / plan * 100)}%`, width: `${Math.max(0, Math.min(100, after / plan * 100) - Math.min(100, spent / plan * 100))}%`, background: over ? '#ef4444' : '#93c5fd' }}></div>
                       </div>
                     )}
-                    <div className={`text-[11px] ${over ? 'text-notion-red font-medium' : 'text-tertiary'}`}>
+                    <div className={`text-[12px] ${over ? 'text-notion-red font-medium' : 'text-tertiary'}`}>
                       {plan > 0 ? (over ? t('bkOver', { amount: fmt(-left) }) : t('bkLeft', { amount: fmt(left) })) : t('bkNoPlan')}
                     </div>
                   </div>
@@ -9577,20 +9577,20 @@
         <div className="space-y-4">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   <div className="p-3 rounded-2xl border border-subtle bg-surface-elevated">
-                    <div className="text-secondary text-[11px]">⚖️ {t('annualNet')}</div>
+                    <div className="text-secondary text-[12px]">⚖️ {t('annualNet')}</div>
                     <div className={`text-lg font-mono font-bold mt-1 ${currentMetrics.actualNet >= 0 ? 'text-notion-green dark:text-emerald-400' : 'text-notion-red'}`}>{fmt(currentMetrics.actualNet)}</div>
-                    <span className="text-[10px] font-mono text-tertiary">{t('kpiIn')} {fmt(currentMetrics.actualIn)} · {t('kpiOut')} {fmt(currentMetrics.actualEx)}</span>
+                    <span className="text-[11.5px] font-mono text-tertiary">{t('kpiIn')} {fmt(currentMetrics.actualIn)} · {t('kpiOut')} {fmt(currentMetrics.actualEx)}</span>
                   </div>
                   <div className="p-3 rounded-2xl border border-subtle bg-surface-elevated">
-                    <div className="text-secondary text-[11px]">📈 {t('kpiProjectedNet')}</div>
+                    <div className="text-secondary text-[12px]">📈 {t('kpiProjectedNet')}</div>
                     <div className={`text-lg font-mono font-bold mt-1 ${currentMetrics.projectedNet >= 0 ? 'text-notion-blue' : 'text-notion-red'}`}>{fmt(currentMetrics.projectedNet)}</div>
                   </div>
                   <div className="p-3 rounded-2xl border border-subtle bg-surface-elevated">
-                    <div className="text-secondary text-[11px]">💾 {t('annualSavingsRate')}</div>
+                    <div className="text-secondary text-[12px]">💾 {t('annualSavingsRate')}</div>
                     <div className="text-lg font-mono font-bold mt-1 text-primary">{savingsRate === null ? '–' : `${Math.round(savingsRate * 100)} %`}</div>
                   </div>
                   <div className="p-3 rounded-2xl border border-subtle bg-surface-elevated">
-                    <div className="text-secondary text-[11px]">🏦 {t('kpiCumulative')}</div>
+                    <div className="text-secondary text-[12px]">🏦 {t('kpiCumulative')}</div>
                     <div className="text-lg font-mono font-bold mt-1 text-primary">{fmtBalance(currentMetrics.endProjectedBalance)}</div>
                   </div>
                 </div>
@@ -9598,7 +9598,7 @@
                 <div className="rounded-2xl border border-subtle bg-surface overflow-x-auto">
                   <table className="w-full text-xs font-mono">
                     <thead>
-                      <tr className="text-secondary text-[10px] border-b border-subtle">
+                      <tr className="text-secondary text-[11.5px] border-b border-subtle">
                         <th className="text-start font-medium px-3 py-2 font-sans">{t('annualMonth')}</th>
                         <th className="text-end font-medium px-2 py-2">{t('kpiIn')}</th>
                         <th className="text-end font-medium px-2 py-2">{t('kpiOut')}</th>
@@ -9647,7 +9647,7 @@
                         <div key={x.g.id} className="space-y-0.5">
                           <div className="flex items-baseline justify-between gap-2 text-xs">
                             <span className="text-primary truncate">{groupName(x.g)}</span>
-                            <span className="font-mono text-primary shrink-0">{fmt(x.total)} <span className="text-tertiary text-[10px]">· {t('perMonthShort', { amount: fmt(x.avg) })}</span></span>
+                            <span className="font-mono text-primary shrink-0">{fmt(x.total)} <span className="text-tertiary text-[11.5px]">· {t('perMonthShort', { amount: fmt(x.avg) })}</span></span>
                           </div>
                           <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
                             <div className="h-full rounded-full" style={{ width: `${x.total / yearReport.max * 100}%`, background: GROUP_HEX[x.g.color] }}></div>
@@ -9671,7 +9671,7 @@
                         <div className="grid grid-cols-3 gap-1.5">
                           {yearReport.byWho.map(x => (
                             <div key={x.w} className="p-2 rounded bg-subtle">
-                              <div className="text-[10px] text-secondary truncate">{whoLabel(x.w)}</div>
+                              <div className="text-[11.5px] text-secondary truncate">{whoLabel(x.w)}</div>
                               <div className="font-mono text-sm font-semibold text-primary">{fmt(x.total)}</div>
                             </div>
                           ))}
@@ -9696,7 +9696,7 @@
                                 <div key={r.cat} className="flex items-center justify-between gap-2 text-xs">
                                   <div className="min-w-0">
                                     <div className="text-primary truncate">{r.cat}</div>
-                                    <div className="text-[10px] text-tertiary">
+                                    <div className="text-[11.5px] text-tertiary">
                                       {fmtCents(r.amount)} · {r.kind === 'once' ? t('setAsideOnce', { month: monthLabel(r.next.yr, r.next.m) }) : t('setAsideRhythm', { n: r.count, month: monthLabel(r.next.yr, r.next.m) })}
                                     </div>
                                   </div>
@@ -9709,11 +9709,11 @@
                           <div className="rounded-2xl border border-subtle bg-surface p-4 space-y-2.5">
                             <div className="flex items-center justify-between">
                               <span className="text-[13px] font-semibold text-primary">{t('goalsTitle')}</span>
-                              <button onClick={() => setGoalModal({ id: null, name: '', target: '', saved: '', deadline: '' })} className="text-[11px] text-notion-blue hover:underline">
+                              <button onClick={() => setGoalModal({ id: null, name: '', target: '', saved: '', deadline: '' })} className="text-[12px] text-notion-blue hover:underline">
                                 {t('goalNew')}
                               </button>
                             </div>
-                            {data.goals.length === 0 && <p className="text-[11px] text-tertiary">{t('goalsEmpty')}</p>}
+                            {data.goals.length === 0 && <p className="text-[12px] text-tertiary">{t('goalsEmpty')}</p>}
                             {data.goals.map(g => {
                               const left = Math.max(0, g.target - g.saved);
                               const months = monthsUntil(g.deadline);
@@ -9728,14 +9728,14 @@
                                   <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
                                     <div className="h-full rounded-full bg-notion-green transition-all" style={{ width: `${pct}%` }}></div>
                                   </div>
-                                  <div className="flex items-center justify-between gap-2 text-[10px] text-tertiary">
+                                  <div className="flex items-center justify-between gap-2 text-[11.5px] text-tertiary">
                                     <span>
                                       {left <= 0 ? t('goalReached')
                                         : months ? t('goalPerMonth', { amount: fmtCents(left / months), month: keyLabel(g.deadline) })
                                         : t('goalLeft', { amount: fmtCents(left) })}
                                     </span>
                                     {depositFor !== g.id && (
-                                      <button onClick={() => { setDepositFor(g.id); setDepositAmount(''); }} className="text-notion-blue text-[11px] hover:underline">{t('goalDeposit')}</button>
+                                      <button onClick={() => { setDepositFor(g.id); setDepositAmount(''); }} className="text-notion-blue text-[12px] hover:underline">{t('goalDeposit')}</button>
                                     )}
                                   </div>
                                   {depositFor === g.id && (
@@ -9775,25 +9775,25 @@
                       if (!list.length) return null;
                       return (
                         <div key={kind} className="space-y-1.5">
-                          <div className="text-[11px] font-semibold text-tertiary uppercase tracking-wide">{t(labelKey)}</div>
-                          {kind === 'savings' && <p className="text-[11px] text-tertiary leading-snug">{t('savingsHint')}</p>}
+                          <div className="text-[12px] font-semibold text-tertiary uppercase tracking-wide">{t(labelKey)}</div>
+                          {kind === 'savings' && <p className="text-[12px] text-tertiary leading-snug">{t('savingsHint')}</p>}
                           {list.map(a => (<div key={a.id} className="space-y-0.5">
                             <div className="flex items-center gap-2 rounded-xl bg-subtle/60 ps-3 pe-1 py-1.5">
                               <input value={a.name} onChange={(e) => updateAccount(a.id, { name: e.target.value })} aria-label={t('accountName')}
                                 className="flex-1 min-w-0 bg-transparent text-[13px] text-primary outline-none" />
-                              {a.updated && <span className="hidden sm:inline text-[10px] text-tertiary shrink-0">{t('accountsUpdated', { day: fmtDay(a.updated) })}</span>}
+                              {a.updated && <span className="hidden sm:inline text-[11.5px] text-tertiary shrink-0">{t('accountsUpdated', { day: fmtDay(a.updated) })}</span>}
                               <MoneyInput value={a.balance} hideZero={false}
                                 onChange={(v) => updateAccount(a.id, { balance: Math.round((parseFloat(v) || 0) * 100) / 100, updated: todayISO() })}
                                 className="w-28 shrink-0 bg-surface" aria-label={a.name} />
                               <button data-edit onClick={() => removeAccount(a.id)} aria-label={t('iouDelete')} className="w-7 h-7 shrink-0 rounded-full text-tertiary hover:text-notion-red">
-                                <i className="fa-solid fa-xmark text-[11px]"></i>
+                                <i className="fa-solid fa-xmark text-[12px]"></i>
                               </button>
                             </div>
                             {(() => {
                               const c = accountCheck.find(x => x.a.id === a.id);
                               if (!c || !c.since || !c.since.length) return null;
                               return (
-                                <div className="flex items-center gap-2 ps-3 pe-2 text-[11px] text-tertiary">
+                                <div className="flex items-center gap-2 ps-3 pe-2 text-[12px] text-tertiary">
                                   <span className="flex-1 min-w-0">{t('acctSince', { day: fmtDay(a.updated), n: c.since.length, delta: `${c.delta >= 0 ? '+' : '−'}${fmtCents(Math.abs(c.delta))}` })}</span>
                                   <button onClick={() => updateAccount(a.id, { balance: c.expected, updated: todayISO() })} className="shrink-0 text-notion-blue font-medium">{t('acctExpected', { amount: fmtCents(c.expected) })}</button>
                                 </div>
@@ -9805,7 +9805,7 @@
                     })}
                     <div className="flex flex-wrap gap-1.5">
                       {ACCOUNT_KINDS.map(([kind, labelKey]) => (
-                        <button key={kind} onClick={() => addAccount(kind)} className="h-7 px-2.5 rounded-full border border-dashed border-strong text-[11px] text-secondary hover:text-primary">+ {t(labelKey)}</button>
+                        <button key={kind} onClick={() => addAccount(kind)} className="h-7 px-2.5 rounded-full border border-dashed border-strong text-[12px] text-secondary hover:text-primary">+ {t(labelKey)}</button>
                       ))}
                     </div>
                     <div className="rounded-xl border border-subtle p-3 space-y-1.5 text-[13px]">
@@ -9838,7 +9838,7 @@
                     <div key={mv.cat} className="flex items-center justify-between gap-2 text-[12px]">
                       <span className="text-primary truncate">{mv.cat}</span>
                       <span className="text-secondary shrink-0 flex items-center gap-1.5">
-                        <i className="fa-solid fa-arrow-right text-[9px] text-tertiary rtl:rotate-180"></i>
+                        <i className="fa-solid fa-arrow-right text-[10px] text-tertiary rtl:rotate-180"></i>
                         <span className="w-2 h-2 rounded-sm" style={{ background: GROUP_HEX[mv.rule.color] }}></span>
                         {groupName(data.groups.find(g => g.id === mv.to) || { id: mv.to, name: null })}
                       </span>
@@ -9875,8 +9875,8 @@
                       const count = {}; (data.ious || []).forEach(i => { count[key(i)] = (count[key(i)] || 0) + 1; });
                       return (
                         <details className="rounded-xl bg-subtle/50 px-3 py-2 group">
-                          <summary className="cursor-pointer text-[12.5px] text-secondary font-medium list-none flex items-center gap-2">
-                            <i className="fa-solid fa-chevron-down text-[10px] transition-transform group-open:rotate-180"></i>{t('loanSettledList', { n: done.length })}
+                          <summary className="cursor-pointer text-[13px] text-secondary font-medium list-none flex items-center gap-2">
+                            <i className="fa-solid fa-chevron-down text-[11.5px] transition-transform group-open:rotate-180"></i>{t('loanSettledList', { n: done.length })}
                           </summary>
                           <div className="pt-2 space-y-1.5">
                             {done.map(item => {
@@ -9887,21 +9887,21 @@
                               return (
                                 <div key={item.id} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 ${spare ? 'bg-amber-500/10 border border-amber-500/30' : 'bg-surface'}`}>
                                   <div className="flex-1 min-w-0">
-                                    <div className="text-[12.5px] text-primary truncate">
+                                    <div className="text-[13px] text-primary truncate">
                                       {item.person} · <span className="font-mono">{fmtCents(parseFloat(item.amount) || 0)}</span>
                                       <span className="text-tertiary"> · {item.type === 'borrowed' ? t('loanBorrowed') : t('loanLent')}</span>
                                     </div>
-                                    <div className="text-[11px] text-tertiary leading-snug">
+                                    <div className="text-[12px] text-tertiary leading-snug">
                                       {item.date}{back ? ` · ${t('loanPaidVia', { item: back, amount: fmtCents(repaidOf(item)) })}` : ` · ${t('loanNoLink')}`}
                                       {dup && <span className="text-amber-600 dark:text-amber-400 font-medium"> · {spare ? t('loanDupSpare') : t('loanDup')}</span>}
                                     </div>
                                   </div>
                                   {item.settled && (
                                     <button onClick={() => mutate(d => { const x = d.ious.find(i => i.id === item.id); if (x) x.settled = false; })}
-                                      className="px-2 py-1 rounded-md text-[11px] bg-subtle text-secondary hover:text-primary">{t('loanReopen')}</button>
+                                      className="px-2 py-1 rounded-md text-[12px] bg-subtle text-secondary hover:text-primary">{t('loanReopen')}</button>
                                   )}
                                   <button onClick={() => handleDeleteIou(item)} aria-label={t('iouDelete')} title={t('iouDelete')}
-                                    className="w-7 h-7 rounded-md bg-subtle text-secondary hover:text-notion-red"><i className="fa-solid fa-trash-can text-[11px]"></i></button>
+                                    className="w-7 h-7 rounded-md bg-subtle text-secondary hover:text-notion-red"><i className="fa-solid fa-trash-can text-[12px]"></i></button>
                                 </div>
                               );
                             })}
@@ -9922,7 +9922,7 @@
                             <div className="flex items-center justify-between">
                               <div>
                                 <div className="font-semibold text-primary">{item.person}</div>
-                                <div className="text-[10px] text-tertiary">
+                                <div className="text-[11.5px] text-tertiary">
                                   {item.date} · <span className={isBorrowed ? 'text-notion-red' : 'text-notion-green'}>{isBorrowed ? t('iouIOweBadge') : t('iouOwedToMeBadge')}</span>
                                 </div>
                               </div>
@@ -9932,7 +9932,7 @@
                                 </span>
                                 <button
                                   onClick={() => { setLoanAddPos(''); setLoanBookPos(''); setLoanEdit(item.id); }}
-                                  className="px-2 py-0.5 rounded text-[10px] bg-subtle text-secondary hover:text-primary border border-subtle"
+                                  className="px-2 py-0.5 rounded text-[11.5px] bg-subtle text-secondary hover:text-primary border border-subtle"
                                   title={t('loanEditTitle')}
                                   aria-label={t('loanEditTitle')}
                                 >
@@ -9940,7 +9940,7 @@
                                 </button>
                                 <button data-edit
                                   onClick={() => handleSettleIou(item.id)}
-                                  className="px-2 py-0.5 rounded text-[10px] bg-subtle hover:bg-emerald-500/10 text-secondary hover:text-emerald-500 border border-subtle"
+                                  className="px-2 py-0.5 rounded text-[11.5px] bg-subtle hover:bg-emerald-500/10 text-secondary hover:text-emerald-500 border border-subtle"
                                   title={t('iouMarkReturned')}
                                   aria-label={t('iouMarkReturned')}
                                 >
@@ -9948,7 +9948,7 @@
                                 </button>
                                 <button data-edit
                                   onClick={() => handleDeleteIou(item)}
-                                  className="px-2 py-0.5 rounded text-[10px] bg-subtle hover:bg-rose-500/10 text-secondary hover:text-notion-red border border-subtle"
+                                  className="px-2 py-0.5 rounded text-[11.5px] bg-subtle hover:bg-rose-500/10 text-secondary hover:text-notion-red border border-subtle"
                                   title={t('iouDelete')}
                                   aria-label={t('iouDelete')}
                                 >
@@ -9958,7 +9958,7 @@
                             </div>
                             {(loanMoneyState(item) === 'unknown' || loanMoneyState(item) === 'off') && (
                               <button onClick={() => { setLoanAddPos(''); setLoanBookPos(''); setLoanEdit(item.id); }}
-                                className="w-full text-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                                className="w-full text-start rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[12px] text-amber-700 dark:text-amber-300">
                                 <i className="fa-solid fa-triangle-exclamation me-1.5"></i>
                                 {t(loanMoneyState(item) === 'off' ? 'loanListNotCounted' : 'loanListCheck', { kind: t(isBorrowed ? 'loanAsIncome' : 'loanAsExpense') })}
                               </button>
@@ -9968,13 +9968,13 @@
                                 <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
                                   <div className="h-full rounded-full bg-notion-green" style={{ width: `${total > 0 ? Math.min(100, repaid / total * 100) : 0}%` }}></div>
                                 </div>
-                                <div className="text-[10px] text-tertiary">{t('iouRepaid', { repaid: fmt(repaid), total: fmt(total), item: repayCat })}</div>
+                                <div className="text-[11.5px] text-tertiary">{t('iouRepaid', { repaid: fmt(repaid), total: fmt(total), item: repayCat })}</div>
                               </div>
                             ) : (
                               <select
                                 value=""
                                 onChange={(e) => { const v = e.target.value; if (v) mutate(d => { const x = d.ious.find(i => i.id === item.id); if (x) x.repayCat = v; }); }}
-                                className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-[11px] text-secondary"
+                                className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-[12px] text-secondary"
                               >
                                 <option value="">{t('iouLinkRepay')}</option>
                                 {data.categories.expenses.map(c => <option key={c} value={c}>{c}</option>)}
@@ -10003,7 +10003,7 @@
                   <button key={label} onClick={fn} className="w-full flex items-center gap-3 px-1 py-2 text-start hover:bg-subtle/60 rounded-xl">
                     <span className="w-8 h-8 rounded-lg bg-subtle flex items-center justify-center text-secondary"><i className={`fa-solid ${icon} text-xs`}></i></span>
                     <span className="flex-1 text-[13px] text-primary">{label}</span>
-                    <i className="fa-solid fa-chevron-right text-[10px] text-tertiary rtl:rotate-180"></i>
+                    <i className="fa-solid fa-chevron-right text-[11.5px] text-tertiary rtl:rotate-180"></i>
                   </button>
                 ))}
               </div>
@@ -10020,7 +10020,7 @@
               <img src="icon-192.png" alt="" className="w-8 h-8 rounded-lg" />
               <div className="min-w-0">
                 <div className="text-[14px] font-semibold text-primary truncate">{data.name || t('title')}</div>
-                <div className={`text-[11px] truncate ${syncStatus === 'error' ? 'text-notion-red' : 'text-tertiary'}`}>{syncLabel}</div>
+                <div className={`text-[12px] truncate ${syncStatus === 'error' ? 'text-notion-red' : 'text-tertiary'}`}>{syncLabel}</div>
               </div>
             </div>
             <nav className="px-3 space-y-0.5">
@@ -10081,7 +10081,7 @@
             <div className="oneui-tabs-in grid grid-cols-5 h-16">
               {NAV.filter(([id]) => id !== 'health' && id !== 'activity').map(([id, icon, label]) => id === 'book' ? (
                 <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
-                  className="relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-primary">
+                  className="relative flex flex-col items-center justify-center gap-1 text-[11.5px] font-medium text-primary">
                   <span className={`w-12 h-12 -mt-5 rounded-full flex items-center justify-center shadow-lg transition-transform active:scale-95 ${view === id ? 'bg-notion-blue text-white' : 'bg-primary text-surface'}`}>
                     <i className="fa-solid fa-plus text-[18px]"></i>
                   </span>
@@ -10089,7 +10089,7 @@
                 </button>
               ) : (
                 <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${view === id ? 'text-primary' : 'text-tertiary hover:text-secondary'}`}>
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11.5px] font-medium transition ${view === id ? 'text-primary' : 'text-tertiary hover:text-secondary'}`}>
                   <span className={`absolute top-0 h-[3px] w-8 rounded-b-full bg-notion-blue transition-transform duration-200 ${view === id ? 'scale-x-100' : 'scale-x-0'}`}></span>
                   <span className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors duration-200 ${view === id ? 'bg-subtle' : ''}`}>
                     <i className={`fa-solid ${icon} text-[16px]`}></i>
@@ -10120,29 +10120,29 @@
           {goalModal && (
             <Modal onClose={() => setGoalModal(null)} title={<><span>🎯</span><span>{goalModal.id ? t('goalEdit') : t('goalNewTitle')}</span></>}>
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('groupNameLabel')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('groupNameLabel')}</label>
                 <input autoFocus value={goalModal.name} onChange={(e) => setGoalModal(g => ({ ...g, name: e.target.value }))} placeholder={t('goalNamePlaceholder')}
                   className="w-full bg-subtle border border-subtle rounded px-2.5 py-1.5 text-primary outline-none focus:border-strong font-medium" />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('goalTarget')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('goalTarget')}</label>
                   <MoneyInput value={goalModal.target} onChange={(v) => setGoalModal(g => ({ ...g, target: v }))} className="py-1.5" />
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('goalSaved')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('goalSaved')}</label>
                   <MoneyInput value={goalModal.saved} onChange={(v) => setGoalModal(g => ({ ...g, saved: v }))} className="py-1.5" />
                 </div>
               </div>
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('goalDeadline')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('goalDeadline')}</label>
                 <select value={goalModal.deadline} onChange={(e) => setGoalModal(g => ({ ...g, deadline: e.target.value }))}
                   className="w-full bg-subtle border border-subtle rounded px-2 py-1.5 text-xs text-primary outline-none">
                   <option value="">{t('goalNoDeadline')}</option>
                   {TIMELINE.map(({ yr, m }) => <option key={timelineKey(yr, m)} value={timelineKey(yr, m)}>{formatMonth(m, lang)} {yr}</option>)}
                 </select>
               </div>
-              <p className="text-[10px] text-tertiary">{t('goalHint')}</p>
+              <p className="text-[11.5px] text-tertiary">{t('goalHint')}</p>
               <div className="flex gap-2 pt-2 border-t border-subtle">
                 {goalModal.id && (
                   <button
@@ -10169,7 +10169,7 @@
               return (
                 <Modal size="max-w-lg" onClose={close} title={<><span>⬇</span><span>{t('importTitle')}</span></>}>
                   <div>
-                    <div className="text-[10px] text-secondary font-medium mb-1">{t('importAccount')}</div>
+                    <div className="text-[11.5px] text-secondary font-medium mb-1">{t('importAccount')}</div>
                     <div className="grid grid-cols-3 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                       {WHO.map(w => (
                         <button
@@ -10177,7 +10177,7 @@
                           type="button"
                           aria-pressed={m.account === w}
                           onClick={() => setImportModal(x => ({ ...x, account: w }))}
-                          className={`py-1.5 rounded text-[11px] ${m.account === w ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
+                          className={`py-1.5 rounded text-[12px] ${m.account === w ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
                         >
                           {w === 'joint' ? t('importJoint') : t('importOwn', { name: whoLabel(w) })}
                         </button>
@@ -10185,14 +10185,14 @@
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('importFrom')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('importFrom')}</label>
                     <input
                       type="date"
                       value={m.fromDate}
                       onChange={(e) => setImportModal(x => ({ ...x, fromDate: e.target.value }))}
                       className="bg-subtle border border-subtle rounded px-2 py-1 text-xs text-primary"
                     />
-                    <p className="text-[10px] text-tertiary mt-1">{t('importFromHint')}</p>
+                    <p className="text-[11.5px] text-tertiary mt-1">{t('importFromHint')}</p>
                   </div>
                   <label className="block p-4 rounded-lg border-2 border-dashed border-strong text-center cursor-pointer hover:border-primary text-primary font-medium">
                     <input
@@ -10203,8 +10203,8 @@
                     />
                     📄 {t('importChoose')}
                   </label>
-                  {m.error && <p className="text-[11px] text-notion-red">{m.error}</p>}
-                  <p className="text-[11px] text-secondary leading-relaxed p-2 rounded bg-subtle/60">{t('importHowTo')}</p>
+                  {m.error && <p className="text-[12px] text-notion-red">{m.error}</p>}
+                  <p className="text-[12px] text-secondary leading-relaxed p-2 rounded bg-subtle/60">{t('importHowTo')}</p>
                 </Modal>
               );
             }
@@ -10217,10 +10217,10 @@
             const directionOf = (r) => r.amount > 0 && !/REFUND|ERSTATTUNG|RÜCKERSTATTUNG/.test(r.kind) ? 'incomes' : 'expenses';
             return (
               <Modal size="max-w-2xl" onClose={close} title={<><span>⬇</span><span>{t('importTitle')}</span></>}>
-                <p className="text-[11px] text-secondary">
+                <p className="text-[12px] text-secondary">
                   {t('importSummary', { file: m.fileName, n: rows.length, ready: chosen.length, dup, skipped: skipped.length - dup })}
                 </p>
-                {transfers > 0 && <p className="text-[11px] text-notion-blue">{t('importTransfersNote', { n: transfers })}</p>}
+                {transfers > 0 && <p className="text-[12px] text-notion-blue">{t('importTransfersNote', { n: transfers })}</p>}
                 {(() => {
                   // Typed-in entries this statement confirms, whose "who" or account differ from it.
                   const fixes = m.rows.filter(r => r.matchId).map(r => ({ r, x: data.tx.find(x => x.id === r.matchId) }))
@@ -10230,13 +10230,13 @@
                   const acctName = (id) => data.accounts.find(a => a.id === id)?.name || '—';
                   return (
                     <div className="rounded-xl border border-notion-blue/30 bg-notion-blue/5 p-3 space-y-2">
-                      <div className="text-[12.5px] font-semibold text-primary"><i className="fa-solid fa-user-pen me-1.5 text-notion-blue"></i>{t('fixTitle', { n: fixes.length })}</div>
-                      <p className="text-[11px] text-secondary">{t('fixHint')}</p>
+                      <div className="text-[13px] font-semibold text-primary"><i className="fa-solid fa-user-pen me-1.5 text-notion-blue"></i>{t('fixTitle', { n: fixes.length })}</div>
+                      <p className="text-[12px] text-secondary">{t('fixHint')}</p>
                       <div className="max-h-56 overflow-y-auto space-y-1">
                         {fixes.map(({ r, x }) => (
                           <label key={r.i} className="flex items-start gap-2 rounded-lg bg-surface px-2 py-1.5 cursor-pointer">
                             <input type="checkbox" checked={!!r.fix} onChange={(e) => setImportRow(r.i, { fix: e.target.checked })} className="mt-0.5 w-4 h-4" />
-                            <span className="flex-1 min-w-0 text-[11.5px] leading-snug">
+                            <span className="flex-1 min-w-0 text-[12.5px] leading-snug">
                               <span className="text-primary">{fmtDay(x.date)} · {x.cat} · {fmtCents(x.amount)}</span>
                               <span className="block text-tertiary">{whoLabel(x.who) || '—'} · {acctName(x.account)} <span className="text-notion-blue">→ {whoLabel(r.who)} · {acctName(r.fixAcct || x.account)}</span></span>
                             </span>
@@ -10247,16 +10247,16 @@
                           mutateWithUndo(d => on.forEach(({ r }) => { const x = d.tx.find(y => y.id === r.matchId); if (x) { x.who = r.who; if (r.fixAcct) x.account = r.fixAcct; } }), t('fixDone', { n: on.length }));
                           setImportModal(mm => ({ ...mm, rows: mm.rows.map(r => r.matchId ? { ...r, fix: false, matchId: null } : r) }));
                         }}
-                        className="w-full py-2 rounded-lg bg-notion-blue text-white text-[12.5px] font-semibold disabled:opacity-40">{t('fixBtn', { n: on.length })}</button>
+                        className="w-full py-2 rounded-lg bg-notion-blue text-white text-[13px] font-semibold disabled:opacity-40">{t('fixBtn', { n: on.length })}</button>
                     </div>
                   );
                 })()}
                 {chosen.length > 0 && (() => {
                   const inSum = chosen.filter(r => directionOf(r) === 'incomes').reduce((a, r) => a + Math.abs(r.amount), 0);
                   const outSum = chosen.filter(r => directionOf(r) === 'expenses').reduce((a, r) => a + Math.abs(r.amount) + Math.abs(r.fee || 0), 0);
-                  return <p className="text-[11px] font-mono text-primary">{t('importTotals', { inSum: fmtCents(inSum), outSum: fmtCents(outSum), net: fmtCents(inSum - outSum) })}</p>;
+                  return <p className="text-[12px] font-mono text-primary">{t('importTotals', { inSum: fmtCents(inSum), outSum: fmtCents(outSum), net: fmtCents(inSum - outSum) })}</p>;
                 })()}
-                <div className="flex gap-3 text-[11px]">
+                <div className="flex gap-3 text-[12px]">
                   <button onClick={() => setImportModal(x => ({ ...x, rows: x.rows.map(r => ({ ...r, include: !r.skip && !r.ownTransfer && !!r.target })) }))} className="text-notion-blue hover:underline">
                     {t('importSelectAll')}
                   </button>
@@ -10265,7 +10265,7 @@
                   </button>
                 </div>
                 <div className="max-h-[55vh] overflow-y-auto border border-subtle rounded divide-y divide-subtle">
-                  {open.length === 0 && <p className="p-3 text-[11px] text-tertiary">{t('importNothingNew')}</p>}
+                  {open.length === 0 && <p className="p-3 text-[12px] text-tertiary">{t('importNothingNew')}</p>}
                   {open.map(r => {
                     const type = directionOf(r);
                     return (
@@ -10285,7 +10285,7 @@
                               {type === 'incomes' ? '+' : '−'}{fmtCents(Math.abs(r.amount) + (type === 'expenses' ? Math.abs(r.fee || 0) : 0))}
                             </span>
                           </div>
-                          <div className="text-[10px] text-tertiary">
+                          <div className="text-[11.5px] text-tertiary">
                             {fmtDay(r.date)}{r.kind ? ` · ${r.kind.toLowerCase().replace(/_/g, ' ')}` : ''}
                             {r.ownTransfer && <span className="ms-1.5 px-1.5 py-px rounded bg-notion-tagBlue text-notion-blue font-medium">{t('importOwnTransfer')}</span>}
                             {r.target.startsWith('item:') && isTickedByHand(data, type, r.target.slice(5), r.date) && (
@@ -10295,7 +10295,7 @@
                           <select
                             value={r.target}
                             onChange={(e) => setImportRow(r.i, { target: e.target.value, include: !!e.target.value })}
-                            className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-[11px] text-primary"
+                            className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-[12px] text-primary"
                           >
                             <option value="">{t('importSkipOption')}</option>
                             {type === 'expenses'
@@ -10318,7 +10318,7 @@
                   })}
                 </div>
                 {skipped.length > 0 && (
-                  <details className="text-[11px] text-tertiary">
+                  <details className="text-[12px] text-tertiary">
                     <summary className="cursor-pointer">{t('importSkippedList', { n: skipped.length })}</summary>
                     <div className="mt-1 space-y-0.5 max-h-40 overflow-y-auto">
                       {skipped.map(r => (
@@ -10347,10 +10347,10 @@
               <div className="max-h-[55vh] overflow-y-auto space-y-2">
                 {askChat.length === 0 && (
                   <div className="space-y-2">
-                    <p className="text-[11px] text-secondary leading-relaxed">{t('askIntro')}</p>
+                    <p className="text-[12px] text-secondary leading-relaxed">{t('askIntro')}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {[t('askEx1'), t('askEx2'), t('askEx3')].map(ex => (
-                        <button key={ex} onClick={() => setAskInput(ex)} className="text-[11px] px-2 py-1 rounded border border-subtle bg-subtle text-primary hover:border-strong text-start">{ex}</button>
+                        <button key={ex} onClick={() => setAskInput(ex)} className="text-[12px] px-2 py-1 rounded border border-subtle bg-subtle text-primary hover:border-strong text-start">{ex}</button>
                       ))}
                     </div>
                   </div>
@@ -10362,9 +10362,9 @@
                     </div>
                   </div>
                 ))}
-                {askBusy && <div className="text-[11px] text-tertiary px-1">{t('askThinking')}</div>}
+                {askBusy && <div className="text-[12px] text-tertiary px-1">{t('askThinking')}</div>}
               </div>
-              {askError && <p className="text-[11px] text-notion-red">{askError}</p>}
+              {askError && <p className="text-[12px] text-notion-red">{askError}</p>}
               <div className="flex gap-2 items-end">
                 <textarea
                   dir="auto"
@@ -10378,7 +10378,7 @@
                 />
                 <button onClick={sendQuestion} disabled={askBusy || !askInput.trim()} className="px-3 py-2 bg-primary text-surface text-xs font-semibold rounded disabled:opacity-40">{t('askSend')}</button>
               </div>
-              <div className="flex items-center justify-between text-[10px] text-tertiary">
+              <div className="flex items-center justify-between text-[11.5px] text-tertiary">
                 <span>{t('askPrivacy')}</span>
                 {askChat.length > 0 && <button onClick={() => { setAskChat([]); setAskError(''); }} className="text-notion-blue hover:underline shrink-0 ms-2">{t('askNew')}</button>}
               </div>
@@ -10407,7 +10407,7 @@
                   />
                   <span className="font-mono text-xl text-tertiary">€</span>
                 </label>
-                {receiptHint && <p className="text-[11px] text-notion-red">{t('receiptNeedAmount')}</p>}
+                {receiptHint && <p className="text-[12px] text-notion-red">{t('receiptNeedAmount')}</p>}
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 items-center">
                   <input
                     type="date"
@@ -10424,15 +10424,15 @@
                   />
                 </div>
                 <div>
-                  <div className="text-[10px] text-secondary mb-1">{t('whoLabel')}</div>
+                  <div className="text-[11.5px] text-secondary mb-1">{t('whoLabel')}</div>
                   <WhoPicker value={receiptDetails.who} onChange={(w) => setReceiptDetails(p => ({ ...p, who: w }))} />
                 </div>
-                <div className="text-[11px] text-secondary">{t('receiptWhere')}</div>
+                <div className="text-[12px] text-secondary">{t('receiptWhere')}</div>
                 {withItems.length === 0 ? (
-                  <p className="text-[11px] text-tertiary">{t('receiptNoItems')}</p>
+                  <p className="text-[12px] text-tertiary">{t('receiptNoItems')}</p>
                 ) : withItems.map(g => (
                   <div key={g.id} className="space-y-1.5">
-                    <div className="text-[10px] text-tertiary">{groupName(g)}</div>
+                    <div className="text-[11.5px] text-tertiary">{groupName(g)}</div>
                     <div className="flex flex-wrap gap-1.5">
                       {itemsInGroup(g.id).map(cat => (
                         <button
@@ -10462,7 +10462,7 @@
             return (
               <Modal onClose={() => setGroupModal(null)} title={editing ? t('groupDialogEdit') : t('groupDialogNew')}>
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('groupNameLabel')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('groupNameLabel')}</label>
                   <input
                     autoFocus
                     type="text"
@@ -10473,23 +10473,23 @@
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('groupKindLabel')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('groupKindLabel')}</label>
                   <div className="grid grid-cols-3 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                     {GROUP_KINDS.map(k => (
                       <button
                         key={k}
                         type="button"
                         onClick={() => setGroupForm(f => ({ ...f, kind: k }))}
-                        className={`py-1 rounded text-[11px] ${groupForm.kind === k ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
+                        className={`py-1 rounded text-[12px] ${groupForm.kind === k ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
                       >
                         {kindLabel(k)}
                       </button>
                     ))}
                   </div>
-                  <p className="text-[10px] text-tertiary mt-1">{t('groupKindHelp_' + groupForm.kind)}</p>
+                  <p className="text-[11.5px] text-tertiary mt-1">{t('groupKindHelp_' + groupForm.kind)}</p>
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('groupColorLabel')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('groupColorLabel')}</label>
                   <div className="flex flex-wrap gap-2">
                     {GROUP_COLORS.map(c => (
                       <button
@@ -10522,7 +10522,7 @@
                   <div className="pt-2 border-t border-subtle space-y-1.5">
                     {itemCount > 0 && (
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] text-secondary shrink-0">{t('groupDeleteMove', { n: itemCount })}</span>
+                        <span className="text-[11.5px] text-secondary shrink-0">{t('groupDeleteMove', { n: itemCount })}</span>
                         <select
                           value={groupForm.moveTo}
                           onChange={(e) => setGroupForm(f => ({ ...f, moveTo: e.target.value }))}
@@ -10548,7 +10548,7 @@
             return (
               <Modal onClose={() => setBalanceModal(false)} title={<><span>🏦</span><span>{t('fixBalanceTitle')}</span></>}>
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">
                     {balanceIsToday ? t('fixBalanceTodayLabel') : t('fixBalanceStartLabel', { month: monthName })}
                   </label>
                   <MoneyInput
@@ -10559,7 +10559,7 @@
                     inputClass="text-primary font-semibold text-sm"
                   />
                 </div>
-                <p className="text-[11px] text-secondary leading-relaxed">
+                <p className="text-[12px] text-secondary leading-relaxed">
                   {balanceIsToday
                     ? t('fixBalanceTodayDesc', { month: monthName, in: fmt(currentMetrics.actualIn), out: fmt(currentMetrics.actualEx) })
                     : t('fixBalanceStartDesc', { month: monthName })}
@@ -10615,12 +10615,12 @@
                       <ItemIcon spec={(x.note && autoIcon(x.note.split(' · ')[0])?.kind === 'brand') ? autoIcon(x.note.split(' · ')[0]) : iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />
                       <span className="flex-1 min-w-0">
                         <span className="block text-[13px] text-primary truncate">{x.cat}{x.note ? ` · ${x.note}` : ''}</span>
-                        <span className="block text-[11px] text-tertiary">{new Date(x.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })}{x.who ? ` · ${whoLabel(x.who)}` : ''}</span>
+                        <span className="block text-[12px] text-tertiary">{new Date(x.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })}{x.who ? ` · ${whoLabel(x.who)}` : ''}</span>
                       </span>
                       <span className={`font-mono text-[13px] ${x.type === 'incomes' ? 'text-notion-green' : 'text-primary'}`}>{x.type === 'incomes' ? '+' : '−'}{fmtCents(x.amount)}</span>
                     </button>
                   ))}
-                  {ql.length < 2 && <p className="text-[12.5px] text-tertiary text-center py-4">{t('srchHint')}</p>}
+                  {ql.length < 2 && <p className="text-[13px] text-tertiary text-center py-4">{t('srchHint')}</p>}
                 </div>
               </Modal>
             );
@@ -10665,7 +10665,7 @@
                     {hist.map(h => (
                       <button key={`${h.yr}${h.m}`} onClick={() => goMonth({ yr: h.yr, m: h.m })} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
                         <span className="w-full rounded-md transition-all" style={{ height: `${Math.max(4, h.v / hmax * 100)}%`, background: h.yr === selectedYear && h.m === selectedMonth ? tint : tint + '55' }}></span>
-                        <span className="text-[9.5px] text-secondary">{formatMonth(h.m, lang)}</span>
+                        <span className="text-[10.5px] text-secondary">{formatMonth(h.m, lang)}</span>
                       </button>
                     ))}
                   </div>
@@ -10685,7 +10685,7 @@
                 </div>
                 <div key={`${selectedYear}${selectedMonth}`} className="space-y-2 stagger">
                   <div className="flex items-center justify-between">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-tertiary">{t('itemEntries', { n: entries.length })}</div>
+                    <div className="text-[12px] font-semibold uppercase tracking-wide text-tertiary">{t('itemEntries', { n: entries.length })}</div>
                     {entries.length > 0 && (
                       <button onClick={() => setItemSheet(p => ({ ...p, sel: p.sel ? null : [] }))} className="text-[12px] text-notion-blue font-medium">{itemSheet.sel ? t('selDone') : t('selStart')}</button>
                     )}
@@ -10706,12 +10706,12 @@
                         </div>
                         <div className="flex items-center gap-2">
                           <input data-free list="move-targets" value={to} onChange={(e) => setItemSheet(p => ({ ...p, to: e.target.value }))} placeholder={t('moveTo')}
-                            style={{ flex: '1 1 0', minWidth: 0 }} className="bg-surface border border-subtle rounded-lg px-2.5 py-2 text-[12.5px] text-primary outline-none focus:border-notion-blue" />
+                            style={{ flex: '1 1 0', minWidth: 0 }} className="bg-surface border border-subtle rounded-lg px-2.5 py-2 text-[13px] text-primary outline-none focus:border-notion-blue" />
                           <datalist id="move-targets">{data.categories[type].filter(c => c !== cat).map(c => <option key={c} value={c} />)}</datalist>
                           <button disabled={!sel.length || !to.trim() || to.trim() === cat} onClick={() => { moveEntries(type, sel, to, g && g.kind === 'variable' ? g.id : 'household'); setItemSheet(p => ({ ...p, sel: null, to: '' })); }}
-                            className="px-3 py-2 rounded-lg bg-notion-blue text-white text-[12.5px] font-semibold disabled:opacity-40 shrink-0">{t('moveBtn', { n: sel.length })}</button>
+                            className="px-3 py-2 rounded-lg bg-notion-blue text-white text-[13px] font-semibold disabled:opacity-40 shrink-0">{t('moveBtn', { n: sel.length })}</button>
                         </div>
-                        {to.trim() && !data.categories[type].some(c => c.toLowerCase() === to.trim().toLowerCase()) && <div className="text-[11px] text-tertiary">{t('moveNew', { name: to.trim() })}</div>}
+                        {to.trim() && !data.categories[type].some(c => c.toLowerCase() === to.trim().toLowerCase()) && <div className="text-[12px] text-tertiary">{t('moveNew', { name: to.trim() })}</div>}
                       </div>
                     );
                   })()}
@@ -10725,14 +10725,14 @@
                         : <span className="relative shrink-0"><ItemIcon spec={iconFor(type, cat)} tint={tint} size={34} /></span>; })()}
                       <span className="w-11 shrink-0 text-center rounded-xl bg-surface py-1">
                         <span className="block text-[16px] font-bold leading-none text-primary">{x.undated ? '–' : +x.date.slice(8, 10)}</span>
-                        <span className="block text-[9.5px] text-secondary">{x.undated ? '' : new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short' })}</span>
+                        <span className="block text-[10.5px] text-secondary">{x.undated ? '' : new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short' })}</span>
                       </span>
                       <span className="flex-1 min-w-0">
                         <span className="block text-[13px] text-primary truncate">{x.note || kind(x) || cat}</span>
-                        <span className="block text-[11px] text-tertiary truncate">{[x.who ? whoLabel(x.who) : '', accName(x.account), x.note ? kind(x) : ''].filter(Boolean).join(' · ')}</span>
+                        <span className="block text-[12px] text-tertiary truncate">{[x.who ? whoLabel(x.who) : '', accName(x.account), x.note ? kind(x) : ''].filter(Boolean).join(' · ')}</span>
                       </span>
                       <span className={`font-mono text-[14px] font-semibold ${type === 'incomes' ? 'text-notion-green' : 'text-primary'}`}>{type === 'incomes' ? '+' : '−'}{fmtCents(x.amount)}</span>
-                      <i className="fa-solid fa-chevron-right rtl:rotate-180 text-[10px] text-tertiary"></i>
+                      <i className="fa-solid fa-chevron-right rtl:rotate-180 text-[11.5px] text-tertiary"></i>
                     </button>
                   ))}
                 </div>
@@ -10755,10 +10755,10 @@
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-tertiary">{f.type === 'incomes' ? t('bkWhereIn') : t('bkWhere')}</span>
+                    <span className="text-[12px] font-semibold uppercase tracking-wide text-tertiary">{f.type === 'incomes' ? t('bkWhereIn') : t('bkWhere')}</span>
                     {f.cat !== '__new' && (
                       <button type="button" onClick={() => { const c = f.cat, ty = f.type; setEntrySheet(null); setItemSheet(null); handleOpenEditCategory(ty, c); }}
-                        className="text-[11.5px] text-notion-blue hover:underline"><i className="fa-solid fa-sliders me-1 text-[10px]"></i>{t('entryItemSettings')}</button>
+                        className="text-[12.5px] text-notion-blue hover:underline"><i className="fa-solid fa-sliders me-1 text-[11.5px]"></i>{t('entryItemSettings')}</button>
                     )}
                   </div>
                   <button type="button" onClick={() => set({ pick: !f.pick })}
@@ -10767,7 +10767,7 @@
                       ? (autoIcon(f.newName) ? <ItemIcon spec={autoIcon(f.newName)} size={28} /> : <span className="w-[28px] h-[28px] rounded-[9px] bg-notion-blue/15 text-notion-blue flex items-center justify-center"><i className="fa-solid fa-plus text-xs"></i></span>)
                       : <ItemIcon spec={iconFor(f.type, f.cat)} tint={tintFor(f.type, f.cat)} size={28} />}
                     <span className="flex-1 min-w-0 text-start text-[13.5px] text-primary truncate">{f.cat === '__new' ? (f.newName || t('shopNewItem')) : f.cat}</span>
-                    <i className={`fa-solid fa-chevron-down text-[10px] text-tertiary transition-transform ${f.pick ? 'rotate-180' : ''}`}></i>
+                    <i className={`fa-solid fa-chevron-down text-[11.5px] text-tertiary transition-transform ${f.pick ? 'rotate-180' : ''}`}></i>
                   </button>
                   {f.pick && (() => {
                     const ql = f.q.trim().toLowerCase();
@@ -10784,7 +10784,7 @@
                             <button key={c} type="button" onClick={() => set({ cat: c, pick: false, q: '' })}
                               className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 border ${f.cat === c ? 'border-notion-blue bg-notion-blue/10' : 'border-transparent bg-subtle/50 hover:bg-subtle'}`}>
                               <ItemIcon spec={iconFor(f.type, c)} tint={tintFor(f.type, c)} size={26} />
-                              <span className="w-full text-center text-[10.5px] leading-tight truncate text-secondary">{c}</span>
+                              <span className="w-full text-center text-[12px] leading-tight truncate text-secondary">{c}</span>
                             </button>
                           ))}
                         </div>
@@ -10830,7 +10830,7 @@
                   })()}
                 </div>
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-tertiary">{t('bkWhen')}</span>
+                  <span className="text-[12px] font-semibold uppercase tracking-wide text-tertiary">{t('bkWhen')}</span>
                   <div className="flex items-center gap-2">
                     <input data-free type="date" value={f.date} onChange={(e) => e.target.value && set({ date: e.target.value, undated: false })} className="flex-1 bg-subtle border border-subtle rounded-xl px-3 py-2 text-[13px] text-primary" />
                     <span className="text-[12px] text-secondary">{new Date(f.date + 'T12:00').toLocaleDateString(loc, { weekday: 'long' })}</span>
@@ -10838,7 +10838,7 @@
                 </div>
                 {data.accounts.length > 0 && (
                   <div className="space-y-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-tertiary">{t('bkAccount')}</span>
+                    <span className="text-[12px] font-semibold uppercase tracking-wide text-tertiary">{t('bkAccount')}</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button type="button" onClick={() => set({ account: '' })} className={chip(!f.account)}>{t('bkNoAccount')}</button>
                       {data.accounts.map(a => <button key={a.id} type="button" onClick={() => set({ account: a.id })} className={chip(f.account === a.id)}>{a.name}</button>)}
@@ -10846,7 +10846,7 @@
                   </div>
                 )}
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-tertiary">{t('bkWho')}</span>
+                  <span className="text-[12px] font-semibold uppercase tracking-wide text-tertiary">{t('bkWho')}</span>
                   <div className="flex flex-wrap gap-1.5">{WHO.map(w => <button key={w} type="button" onClick={() => set({ who: w })} className={chip(f.who === w)}>{whoLabel(w)}</button>)}</div>
                 </div>
                 <input data-free value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder={t('bkNote')}
@@ -10901,19 +10901,19 @@
                 <Segmented full options={[['borrowed', t('loanBorrowed')], ['lent', t('loanLent')]]} value={f.type} onChange={(v) => set({ type: v })} />
                 <div className="grid grid-cols-2 gap-2">
                   <div className="col-span-2">
-                    <label className="text-[11px] text-secondary font-medium block mb-1">{borrowed ? t('loanLenderLabel') : t('loanBorrowerLabel')}</label>
+                    <label className="text-[12px] text-secondary font-medium block mb-1">{borrowed ? t('loanLenderLabel') : t('loanBorrowerLabel')}</label>
                     <input autoFocus value={f.person} onChange={(e) => set({ person: e.target.value })} placeholder={t('loanPersonPh')} className={inputCls} />
                   </div>
                   <div>
-                    <label className="text-[11px] text-secondary font-medium block mb-1">{t('loanAmount')}</label>
+                    <label className="text-[12px] text-secondary font-medium block mb-1">{t('loanAmount')}</label>
                     <input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="0,00 €" className={`${inputCls} text-end font-mono`} />
                   </div>
                   <div>
-                    <label className="text-[11px] text-secondary font-medium block mb-1">{t('loanDate')}</label>
+                    <label className="text-[12px] text-secondary font-medium block mb-1">{t('loanDate')}</label>
                     <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
                   </div>
                   <div className="col-span-2">
-                    <label className="text-[11px] text-secondary font-medium block mb-1">{t('loanRate')}</label>
+                    <label className="text-[12px] text-secondary font-medium block mb-1">{t('loanRate')}</label>
                     <input inputMode="decimal" value={f.rate || ''} onChange={(e) => set({ rate: e.target.value })} placeholder="0" className={`${inputCls} font-mono`} />
                   </div>
                 </div>
@@ -10921,15 +10921,15 @@
                   <input type="checkbox" checked={f.book} onChange={(e) => set({ book: e.target.checked })} className="mt-0.5 w-4 h-4" />
                   <span className="text-[12px] text-primary leading-snug">
                     {t(borrowed ? 'loanBookIn' : 'loanBookOut', { month: pos ? `${formatMonth(pos.m, lang)} ${pos.yr}` : '' })}
-                    <span className="block text-[11px] text-tertiary">{t('loanBookHint')}</span>
+                    <span className="block text-[12px] text-tertiary">{t('loanBookHint')}</span>
                   </span>
                 </label>
                 <div className="space-y-2">
-                  <label className="text-[11px] text-secondary font-medium block">{t(borrowed ? 'loanInstallments' : 'loanBackInstallments')}</label>
+                  <label className="text-[12px] text-secondary font-medium block">{t(borrowed ? 'loanInstallments' : 'loanBackInstallments')}</label>
                   <Segmented full size="sm" options={[[0, t('loanNoPlan')], [1, '1×'], [2, '2×'], [3, '3×'], [4, '4×'], [6, '6×']]} value={f.n} onChange={(v) => set({ n: v })} />
                   {f.n > 0 && (
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-secondary shrink-0">{t('loanFirstMonth')}</span>
+                      <span className="text-[12px] text-secondary shrink-0">{t('loanFirstMonth')}</span>
                       <select value={f.start} onChange={(e) => set({ start: e.target.value })} className="flex-1 bg-subtle border border-subtle rounded-lg px-2 py-1.5 text-[12px] text-primary">
                         {TIMELINE.map(({ yr, m }) => <option key={`${yr}|${m}`} value={`${yr}|${m}`}>{formatMonth(m, lang)} {yr}</option>)}
                       </select>
@@ -10968,11 +10968,11 @@
               <Modal size="max-w-md" onClose={() => setLoanEdit(null)} title={<><span>🤝</span><span>{t('loanEditTitle')}</span></>}>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanPerson')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanPerson')}</label>
                     <input value={item.person} onChange={(e) => update({ person: e.target.value })} className={inputCls} />
                   </div>
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanAmount')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanAmount')}</label>
                     <MoneyInput value={parseFloat(item.amount) || 0} hideZero={false} className="w-full" onChange={(v) => mutate(d => {
                       const x = d.ious.find(i => i.id === item.id);
                       if (!x) return;
@@ -10982,18 +10982,18 @@
                     })} />
                   </div>
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanDate')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanDate')}</label>
                     <input value={item.date || ''} onChange={(e) => update({ date: e.target.value })} className={inputCls} />
                   </div>
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanType')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanType')}</label>
                     <select value={item.type} onChange={(e) => update({ type: e.target.value })} className={inputCls}>
                       <option value="borrowed">{t('iouOptBorrowed')}</option>
                       <option value="lent">{t('iouOptLent')}</option>
                     </select>
                   </div>
                   <div className="col-span-2">
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanRate')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanRate')}</label>
                     <input inputMode="decimal" value={item.rate ?? ''} placeholder="0"
                       onChange={(e) => { const v = e.target.value.replace(',', '.'); update({ rate: v === '' ? null : Math.max(0, Math.min(100, parseFloat(v) || 0)) }); }}
                       className={`${inputCls} font-mono`} />
@@ -11010,7 +11010,7 @@
                       {st === 'booked' && (
                         <div className="flex items-center gap-2">
                           <span className="flex-1 text-[12px] text-secondary">{t(isB ? 'loanCountedIn' : 'loanCountedOut', { amount: fmt(b.amount), item: b.cat, month: `${formatMonth(b.m, lang)} ${b.yr}` })}</span>
-                          <button onClick={() => unbookLoan(item.id)} className="px-2 py-1 rounded-lg bg-surface text-secondary text-[11px] shrink-0">{t('loanUnbook')}</button>
+                          <button onClick={() => unbookLoan(item.id)} className="px-2 py-1 rounded-lg bg-surface text-secondary text-[12px] shrink-0">{t('loanUnbook')}</button>
                         </div>
                       )}
                       {st === 'earlier' && <div className="text-[12px] text-secondary">{t('loanCountedEarlier')}</div>}
@@ -11024,7 +11024,7 @@
                             </select>
                             <button onClick={() => { const [yr, m] = (loanBookPos || timelineKey(nowPosLoan().yr, nowPosLoan().m)).split('|'); bookLoanNow(item.id, { yr: parseInt(yr), m }); }}
                               className="px-3 py-1.5 rounded-lg bg-primary text-surface text-[12px] font-semibold">{t(isB ? 'loanBookInBtn' : 'loanBookOutBtn')}</button>
-                            {st === 'unknown' && <button onClick={() => markLoanCounted(item.id)} className="px-2 py-1.5 rounded-lg bg-surface text-secondary text-[11px]">{t('loanAlreadyCounted')}</button>}
+                            {st === 'unknown' && <button onClick={() => markLoanCounted(item.id)} className="px-2 py-1.5 rounded-lg bg-surface text-secondary text-[12px]">{t('loanAlreadyCounted')}</button>}
                           </div>
                         </>
                       )}
@@ -11036,15 +11036,15 @@
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] font-semibold text-primary">{t('loanSchedule')}</span>
-                      <select value={cat || ''} onChange={(e) => update({ repayCat: e.target.value || null })} className="max-w-[55%] bg-subtle border border-subtle rounded-lg px-2 py-1 text-[11px] text-secondary">
+                      <select value={cat || ''} onChange={(e) => update({ repayCat: e.target.value || null })} className="max-w-[55%] bg-subtle border border-subtle rounded-lg px-2 py-1 text-[12px] text-secondary">
                         <option value="">{t('iouLinkRepay')}</option>
                         {data.categories[rt].map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </div>
-                    {shared && <p className="text-[11px] text-secondary">{t('loanShared', { n: sibs.length, amount: fmtCents(total) })}</p>}
+                    {shared && <p className="text-[12px] text-secondary">{t('loanShared', { n: sibs.length, amount: fmtCents(total) })}</p>}
                     {cat && (
                       <>
-                        {rows.length === 0 && <p className="text-[11px] text-tertiary">{t('loanNoSchedule')}</p>}
+                        {rows.length === 0 && <p className="text-[12px] text-tertiary">{t('loanNoSchedule')}</p>}
                         {rows.map(({ yr, m }) => {
                           const n = getNode(rt, cat, yr, m);
                           const paid = n.actual > 0;
@@ -11054,11 +11054,11 @@
                               <MoneyInput value={paid ? n.actual : n.budget} hideZero={false}
                                 onChange={(v) => updateNode(rt, cat, yr, m, paid ? 'actual' : 'budget', v)} className="w-28 bg-surface" />
                               <button type="button" onClick={() => updateNode(rt, cat, yr, m, 'actual', paid ? 0 : n.budget)} aria-pressed={paid}
-                                className={`h-7 px-2 rounded-lg text-[11px] font-medium ${paid ? 'bg-notion-green text-white' : 'border border-strong text-secondary'}`}>
+                                className={`h-7 px-2 rounded-lg text-[12px] font-medium ${paid ? 'bg-notion-green text-white' : 'border border-strong text-secondary'}`}>
                                 {paid ? `✓ ${t('loanPaid')}` : t('loanPlan')}
                               </button>
                               <button type="button" aria-label={t('iouDelete')} onClick={() => mutate(d => { const node = d.values[yr][rt][cat]?.[m]; if (node) { node.budget = 0; setActualTx(d, rt, cat, yr, m, 0); } })}
-                                className="w-7 h-7 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-[11px]"></i></button>
+                                className="w-7 h-7 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-[12px]"></i></button>
                             </div>
                           );
                         })}
@@ -11082,7 +11082,7 @@
                             <span className="text-primary">{t('loanRemaining')}</span>
                             <span className={`font-mono ${Math.abs(gap) < 0.01 ? 'text-notion-green' : 'text-notion-red'}`}>{Math.abs(gap) < 0.01 ? t('loanPlannedOk') : fmtCents(gap)}</span>
                           </div>
-                          {Math.abs(gap) >= 0.01 && <p className="text-[11px] text-secondary">{t('loanPlannedGap')}</p>}
+                          {Math.abs(gap) >= 0.01 && <p className="text-[12px] text-secondary">{t('loanPlannedGap')}</p>}
                         </div>
                       </>
                     )}
@@ -11096,13 +11096,13 @@
           {/* LOAN MODAL */}
           {loanModal && loanForm && (
             <Modal size="max-w-md" onClose={() => setLoanModal(null)} title={<><span>⚡</span><span>{t('loanModalTitle')}</span></>}>
-              <p className="text-secondary text-[11px] leading-relaxed">{t('loanModalDesc')}</p>
+              <p className="text-secondary text-[12px] leading-relaxed">{t('loanModalDesc')}</p>
               {(() => {
                 const amount = parseFloat(loanForm.incomeAmount) || 0;
                 const earlier = (data.ious || []).find(i => !i.settled && i.type === 'borrowed' && Math.abs((parseFloat(i.amount) || 0) - amount) < 0.01);
                 if (!earlier) return null;
                 return (
-                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[12px] text-amber-700 dark:text-amber-400 leading-relaxed">
                     ⚠️ {t('loanDuplicateWarn', { amount: fmt(amount), person: earlier.person, date: earlier.date })}
                     <button type="button" onClick={() => { setLoanModal(null); setLoanAddPos(''); setLoanEdit(earlier.id); }}
                       className="block mt-2 font-semibold underline underline-offset-2">✎ {t('loanEditExisting')}</button>
@@ -11114,7 +11114,7 @@
                 <span className="font-semibold text-notion-green block">{t('loanStep1', { month: formatMonth(selectedMonth, lang), year: selectedYear })}</span>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanLenderLabel')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanLenderLabel')}</label>
                     <input
                       type="text"
                       value={loanForm.lender}
@@ -11123,7 +11123,7 @@
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-secondary font-medium block mb-1">{t('loanReceivedAmountLabel')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('loanReceivedAmountLabel')}</label>
                     <MoneyInput
                       value={loanForm.incomeAmount}
                       hideZero={false}
@@ -11134,12 +11134,12 @@
                   </div>
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary block mb-0.5">{t('loanIncomeCatLabel')}</label>
+                  <label className="text-[11.5px] text-secondary block mb-0.5">{t('loanIncomeCatLabel')}</label>
                   <input
                     type="text"
                     value={loanForm.incomeName}
                     onChange={(e) => setLoanForm(p => ({ ...p, incomeName: e.target.value }))}
-                    className="w-full bg-surface border border-subtle rounded px-2.5 py-1 text-primary text-[11px] outline-none"
+                    className="w-full bg-surface border border-subtle rounded px-2.5 py-1 text-primary text-[12px] outline-none"
                   />
                 </div>
               </div>
@@ -11147,19 +11147,19 @@
               <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 space-y-2">
                 <span className="font-semibold text-notion-red block">{t('loanStep2')}</span>
                 <div>
-                  <label className="text-[10px] text-secondary block mb-0.5">{t('loanExpenseCatLabel')}</label>
+                  <label className="text-[11.5px] text-secondary block mb-0.5">{t('loanExpenseCatLabel')}</label>
                   <input
                     type="text"
                     value={loanForm.expenseName}
                     onChange={(e) => setLoanForm(p => ({ ...p, expenseName: e.target.value }))}
-                    className="w-full bg-surface border border-subtle rounded px-2.5 py-1 text-primary text-[11px] outline-none"
+                    className="w-full bg-surface border border-subtle rounded px-2.5 py-1 text-primary text-[12px] outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   {[['m1', 'a1', 'loanInst1Month'], ['m2', 'a2', 'loanInst2Month']].map(([mKey, aKey, label]) => (
                     <div key={mKey}>
-                      <label className="text-[10px] text-secondary block mb-1">{t(label)}</label>
+                      <label className="text-[11.5px] text-secondary block mb-1">{t(label)}</label>
                       <select
                         value={loanForm[mKey]}
                         onChange={(e) => setLoanForm(p => ({ ...p, [mKey]: e.target.value }))}
@@ -11196,7 +11196,7 @@
           {quickAddModal && (
             <Modal onClose={() => setQuickAddModal(null)} title={t('quickAddModalTitle')}>
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('posten')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('posten')}</label>
                 <input
                   type="text"
                   value={quickAddForm.name}
@@ -11217,7 +11217,7 @@
                 return (
                   <>
                     <div>
-                      <label className="text-[10px] text-secondary font-medium block mb-1">{t('howOften')}</label>
+                      <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('howOften')}</label>
                       <div className="grid grid-cols-2 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                         {[[false, t('recurringLabel')], [true, t('badgeOneTime')]].map(([value, label]) => (
                           <button
@@ -11226,17 +11226,17 @@
                             disabled={lockedOnce && !value}
                             aria-pressed={once === value}
                             onClick={() => setQuickAddForm(p => ({ ...p, isOneTime: value }))}
-                            className={`py-1.5 rounded text-[11px] disabled:opacity-40 ${once === value ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
+                            className={`py-1.5 rounded text-[12px] disabled:opacity-40 ${once === value ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
                           >
                             {label}
                           </button>
                         ))}
                       </div>
-                      <p className="text-[10px] text-tertiary mt-1">{once ? t('onceHelp') : t('recurringHelp')}</p>
+                      <p className="text-[11.5px] text-tertiary mt-1">{once ? t('onceHelp') : t('recurringHelp')}</p>
                     </div>
 
                     <div>
-                      <label className="text-[10px] text-secondary font-medium block mb-1">{isExpense ? t('groupLabel') : t('bracketLabel')}</label>
+                      <label className="text-[11.5px] text-secondary font-medium block mb-1">{isExpense ? t('groupLabel') : t('bracketLabel')}</label>
                       <select
                         value={quickAddForm.bracket}
                         onChange={(e) => {
@@ -11250,13 +11250,13 @@
                           ? data.groups.map(g => <option key={g.id} value={g.id}>{groupName(g)} · {kindLabel(g.kind)}</option>)
                           : data.brackets.incomes.map(b => <option key={b.id} value={b.id}>{t('brackets.' + b.id)}</option>)}
                       </select>
-                      {isExpense && !once && <p className="text-[10px] text-tertiary mt-1">{t('groupKindHelp_' + group.kind)}</p>}
+                      {isExpense && !once && <p className="text-[11.5px] text-tertiary mt-1">{t('groupKindHelp_' + group.kind)}</p>}
                     </div>
 
                     {needsAmount ? (
                       <>
                         <div>
-                          <label className="text-[10px] text-secondary font-medium block mb-1">{t('initialBudgetLabel')}</label>
+                          <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('initialBudgetLabel')}</label>
                           <MoneyInput
                             value={quickAddForm.budget}
                             onChange={(val) => setQuickAddForm(p => ({ ...p, budget: val }))}
@@ -11272,19 +11272,19 @@
                         )}
                       </>
                     ) : (
-                      <p className="text-[11px] text-secondary p-2 rounded bg-subtle/50 border border-subtle">{t('variableItemHelp')}</p>
+                      <p className="text-[12px] text-secondary p-2 rounded bg-subtle/50 border border-subtle">{t('variableItemHelp')}</p>
                     )}
 
                     {!isExpense && (
                       <div>
-                        <label className="text-[10px] text-secondary font-medium block mb-1">{t('modeLabel')}</label>
+                        <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('modeLabel')}</label>
                         <div className="grid grid-cols-2 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                           {['fixed', 'variable'].map(m => (
                             <button
                               key={m}
                               type="button"
                               onClick={() => setQuickAddForm(p => ({ ...p, mode: m }))}
-                              className={`py-1 rounded text-[11px] ${quickAddForm.mode === m ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
+                              className={`py-1 rounded text-[12px] ${quickAddForm.mode === m ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
                             >
                               {m === 'fixed' ? t('badgeFixed') : t('badgeVariable')}
                             </button>
@@ -11334,10 +11334,10 @@
                     <ItemIcon spec={iconFor(et, ec)} tint={tint} size={40} />
                     <div className="flex-1 min-w-0">
                       <div className="text-[15px] font-semibold text-primary truncate">{ec}</div>
-                      <div className="text-[11px] truncate" style={{ color: tint }}>{g ? groupName(g) : t('incomesHeader')} · {formatMonth(selectedMonth, lang)} {selectedYear}</div>
+                      <div className="text-[12px] truncate" style={{ color: tint }}>{g ? groupName(g) : t('incomesHeader')} · {formatMonth(selectedMonth, lang)} {selectedYear}</div>
                     </div>
                     <div className="text-end shrink-0">
-                      <div className="text-[10px] text-secondary">{t('planLabel')}</div>
+                      <div className="text-[11.5px] text-secondary">{t('planLabel')}</div>
                       <div className="font-mono text-[14px] font-semibold text-primary">{fmtCents(n.budget)}</div>
                     </div>
                   </div>
@@ -11345,7 +11345,7 @@
               })()}
               <div className="space-y-3">
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('posten')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('posten')}</label>
                 <input
                   type="text"
                   value={editCatForm.name}
@@ -11355,13 +11355,13 @@
               </div>
 
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('iconLabel')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('iconLabel')}</label>
                 <div className="flex items-center gap-2 mb-2">
                   <ItemIcon spec={data.icons[activeEditCat.cat] || autoIcon(editCatForm.name) || iconFor(activeEditCat.type, activeEditCat.cat)} tint={tintFor(activeEditCat.type, activeEditCat.cat)} size={36} />
                   <button type="button" onClick={() => setItemIcon(activeEditCat.cat, null)} aria-pressed={!data.icons[activeEditCat.cat]}
-                    className={`h-8 px-3 rounded-lg text-[11px] font-medium border ${!data.icons[activeEditCat.cat] ? 'border-primary text-primary' : 'border-subtle text-secondary'}`}>{t('iconAuto')}</button>
+                    className={`h-8 px-3 rounded-lg text-[12px] font-medium border ${!data.icons[activeEditCat.cat] ? 'border-primary text-primary' : 'border-subtle text-secondary'}`}>{t('iconAuto')}</button>
                   <button type="button" disabled={iconBusy} onClick={() => suggestIcons([activeEditCat.cat])}
-                    className="h-8 px-3 rounded-lg text-[11px] font-medium border border-subtle text-secondary hover:text-primary disabled:opacity-50">
+                    className="h-8 px-3 rounded-lg text-[12px] font-medium border border-subtle text-secondary hover:text-primary disabled:opacity-50">
                     {iconBusy ? t('askThinking') : `✨ ${t('iconAi')}`}
                   </button>
                 </div>
@@ -11372,9 +11372,9 @@
                   return (
                     <div className="mb-2 space-y-1.5">
                       <div className="relative flex items-center">
-                        <i className="fa-solid fa-magnifying-glass absolute text-[11px] text-tertiary pointer-events-none" style={{ insetInlineStart: 12 }}></i>
+                        <i className="fa-solid fa-magnifying-glass absolute text-[12px] text-tertiary pointer-events-none" style={{ insetInlineStart: 12 }}></i>
                         <input data-free type="search" value={iconQuery} onChange={(e) => setIconQuery(e.target.value)} placeholder={t('logoSearch')}
-                          style={{ paddingInlineStart: 32 }} className="w-full bg-subtle border border-subtle rounded-xl pe-3 py-2 text-[12.5px] text-primary outline-none focus:border-notion-blue" />
+                          style={{ paddingInlineStart: 32 }} className="w-full bg-subtle border border-subtle rounded-xl pe-3 py-2 text-[13px] text-primary outline-none focus:border-notion-blue" />
                       </div>
                       {opts.length > 0 ? (
                         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
@@ -11384,12 +11384,12 @@
                               <button key={o.label + (o.spec.logo || '')} type="button" onClick={() => setItemIcon(activeEditCat.cat, o.spec)} aria-pressed={sel}
                                 className={`shrink-0 w-16 flex flex-col items-center gap-1 rounded-xl py-1.5 border ${sel ? 'border-notion-blue bg-notion-blue/10' : 'border-transparent hover:bg-subtle'}`}>
                                 <ItemIcon spec={o.spec} size={32} />
-                                <span className="text-[10px] text-secondary w-full truncate px-1 text-center">{o.label}</span>
+                                <span className="text-[11.5px] text-secondary w-full truncate px-1 text-center">{o.label}</span>
                               </button>
                             );
                           })}
                         </div>
-                      ) : iconQuery.trim().length >= 2 && <p className="text-[11px] text-tertiary">{t('logoNone')}</p>}
+                      ) : iconQuery.trim().length >= 2 && <p className="text-[12px] text-tertiary">{t('logoNone')}</p>}
                     </div>
                   );
                 })()}
@@ -11407,7 +11407,7 @@
               </div>
 
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">
                   {activeEditCat.type === 'expenses' ? t('groupLabel') : t('bracketLabel')}
                 </label>
                 <select
@@ -11424,14 +11424,14 @@
               {!editIsShop && <div className="grid grid-cols-3 gap-2">
                 {activeEditCat.type === 'incomes' ? (
                 <div className="col-span-2">
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('modeLabel')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('modeLabel')}</label>
                   <div className="grid grid-cols-2 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                     {['fixed', 'variable'].map(m => (
                       <button
                         key={m}
                         type="button"
                         onClick={() => setEditCatForm(prev => ({ ...prev, mode: m }))}
-                        className={`py-1 rounded text-[11px] ${editCatForm.mode === m ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
+                        className={`py-1 rounded text-[12px] ${editCatForm.mode === m ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-secondary'}`}
                       >
                         {m === 'fixed' ? t('badgeFixed') : t('badgeVariable')}
                       </button>
@@ -11440,7 +11440,7 @@
                 </div>
                 ) : <div className="col-span-2"></div>}
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('paymentDayShort')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('paymentDayShort')}</label>
                   <input
                     type="number" inputMode="numeric" min="1" max="31"
                     value={editCatForm.pDay}
@@ -11457,7 +11457,7 @@
                   <label className="flex items-center justify-between gap-2 p-2 rounded bg-subtle border border-subtle cursor-pointer">
                     <div>
                       <span className="font-medium text-primary block">{t('badgeOneTime')}</span>
-                      <span className="text-[10px] text-secondary">{t('onceHelp')}</span>
+                      <span className="text-[11.5px] text-secondary">{t('onceHelp')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -11471,7 +11471,7 @@
               })()}
 
               <div className="space-y-1.5 pt-2 border-t border-subtle">
-                <div className="text-[10px] text-secondary font-medium flex items-center justify-between">
+                <div className="text-[11.5px] text-secondary font-medium flex items-center justify-between">
                   <span>{t('notesTitleMonth', { month: formatMonth(selectedMonth, lang), year: selectedYear })}</span>
                   <span>({editCatForm.notes.length})</span>
                 </div>
@@ -11506,17 +11506,17 @@
                 const missing = (data.tx || []).filter(x => x.type === activeEditCat.type && x.cat === activeEditCat.cat && !x.account).length;
                 return (
                   <div className="space-y-1.5">
-                    <label className="text-[10px] text-secondary font-medium block">{activeEditCat.type === 'incomes' ? t('payToLabel') : t('payFromLabel')}</label>
+                    <label className="text-[11.5px] text-secondary font-medium block">{activeEditCat.type === 'incomes' ? t('payToLabel') : t('payFromLabel')}</label>
                     <div className="flex flex-wrap gap-1.5">
                       <button type="button" onClick={() => setEditCatForm(p => ({ ...p, payAccount: '' }))}
-                        className={`px-2.5 py-1 rounded-full text-[11.5px] border ${!editCatForm.payAccount ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{t('payFromNone')}</button>
+                        className={`px-2.5 py-1 rounded-full text-[12.5px] border ${!editCatForm.payAccount ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{t('payFromNone')}</button>
                       {data.accounts.map(a => (
                         <button key={a.id} type="button" onClick={() => setEditCatForm(p => ({ ...p, payAccount: a.id }))}
-                          className={`px-2.5 py-1 rounded-full text-[11.5px] border ${editCatForm.payAccount === a.id ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{a.name}</button>
+                          className={`px-2.5 py-1 rounded-full text-[12.5px] border ${editCatForm.payAccount === a.id ? 'border-notion-blue bg-notion-blue/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{a.name}</button>
                       ))}
                     </div>
                     {editCatForm.payAccount && missing > 0 && (
-                      <label className="flex items-center gap-2 text-[11px] text-secondary cursor-pointer">
+                      <label className="flex items-center gap-2 text-[12px] text-secondary cursor-pointer">
                         <input type="checkbox" checked={!!editCatForm.payFill} onChange={(e) => setEditCatForm(p => ({ ...p, payFill: e.target.checked }))} className="w-3.5 h-3.5" />
                         {t('payFill', { n: missing })}
                       </label>
@@ -11526,7 +11526,7 @@
               })()}
               {!editIsShop && (
                 <div className="rounded-2xl bg-subtle/60 p-3 space-y-3">
-                  <div className="text-[12px] font-semibold text-primary"><i className="fa-solid fa-repeat me-1.5 text-[10px] text-secondary"></i>{t('edPlanCard')}</div>
+                  <div className="text-[12px] font-semibold text-primary"><i className="fa-solid fa-repeat me-1.5 text-[11.5px] text-secondary"></i>{t('edPlanCard')}</div>
                   {recurringForm.sch && (() => {
                     const sc = recurringForm.sch;
                     const lbl = (i) => `${formatMonth(TIMELINE[i].m, lang)} ${TIMELINE[i].yr}`;
@@ -11537,26 +11537,26 @@
                         {sc.firstDiffers && <> · {t('schFirst', { amount: fmtCents(sc.first) })}</>}
                         {' · '}{t(sc.every === 1 ? 'schEveryMonth' : 'schEveryN', { amount: fmtCents(sc.regular), n: sc.every })}
                         {' · '}{sc.openEnd ? t('schOpenEnd') : t('schUntil', { month: lbl(sc.lastIdx) })}
-                        {sc.odd > 0 && <span className="block text-[11px] text-tertiary">{t('schOdd', { n: sc.odd })}</span>}
+                        {sc.odd > 0 && <span className="block text-[12px] text-tertiary">{t('schOdd', { n: sc.odd })}</span>}
                       </div>
                     );
                   })()}
               <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span className="text-[11px] text-primary">{t('pmToggle')}</span>
+                <span className="text-[12px] text-primary">{t('pmToggle')}</span>
                 <input type="checkbox" checked={!!recurringForm.perMonthOn} onChange={(e) => setRecurringForm(p => ({ ...p, perMonthOn: e.target.checked, firstOn: false, perMonth: p.perMonth || {}, dirty: true }))} className="w-4 h-4 rounded" />
               </label>
               {!recurringForm.perMonthOn && <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span className="text-[11px] text-primary">{t('schFirstToggle')}</span>
+                <span className="text-[12px] text-primary">{t('schFirstToggle')}</span>
                 <input type="checkbox" checked={!!recurringForm.firstOn} onChange={(e) => setRecurringForm(p => ({ ...p, firstOn: e.target.checked, firstAmount: p.firstAmount === '' ? p.amount : p.firstAmount, dirty: true }))} className="w-4 h-4 rounded" />
               </label>}
               {recurringForm.firstOn && (
                 <div>
-                  <label className="text-[10px] text-secondary font-medium block mb-1">{t('schFirstLabel')}</label>
+                  <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('schFirstLabel')}</label>
                   <MoneyInput value={recurringForm.firstAmount} hideZero={false} onChange={(val) => setRecurringForm(p => ({ ...p, firstAmount: val, dirty: true }))} inputClass="text-primary font-semibold" />
                 </div>
               )}
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{recurringForm.perMonthOn ? t('pmDefault') : recurringForm.firstOn ? t('schThenLabel') : t('replicateAmountLabel')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{recurringForm.perMonthOn ? t('pmDefault') : recurringForm.firstOn ? t('schThenLabel') : t('replicateAmountLabel')}</label>
                 <MoneyInput
                   value={recurringForm.amount}
                   hideZero={false}
@@ -11583,11 +11583,11 @@
                 return (
                   <div className="pop-in space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-secondary font-medium">{t('pmList', { n: months.length, total: fmtCents(total) })}</span>
+                      <span className="text-[11.5px] text-secondary font-medium">{t('pmList', { n: months.length, total: fmtCents(total) })}</span>
                       {paidMonths.length > 0 && (
                         <button type="button" onClick={() => setRecurringForm(p => ({ ...p, dirty: true, perMonth: { ...(p.perMonth || {}),
                           ...Object.fromEntries(paidMonths.map(({ yr, m }) => [timelineKey(yr, m), String(Math.round(getNode(type, cat, yr, m).actual * 100) / 100)])) } }))}
-                          className="text-[11px] text-notion-blue font-medium">{t('pmUsePaid', { n: paidMonths.length })}</button>
+                          className="text-[12px] text-notion-blue font-medium">{t('pmUsePaid', { n: paidMonths.length })}</button>
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 max-h-[260px] overflow-y-auto pe-1">
@@ -11598,7 +11598,7 @@
                         const act = getNode(type, cat, yr, m).actual;
                         return (
                           <label key={k} className="flex items-center gap-1.5 rounded-lg bg-surface border border-subtle px-2 py-1">
-                            <span className="text-[11px] text-secondary shrink-0 w-[58px]">{formatMonth(m, lang)} {String(yr).slice(2)}{act > 0 && <i className="fa-solid fa-check text-notion-green text-[9px] ms-1"></i>}</span>
+                            <span className="text-[12px] text-secondary shrink-0 w-[58px]">{formatMonth(m, lang)} {String(yr).slice(2)}{act > 0 && <i className="fa-solid fa-check text-notion-green text-[10px] ms-1"></i>}</span>
                             <input value={v} onChange={(e) => setOne(k, e.target.value)} inputMode="decimal"
                               style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
                               className={`bg-transparent text-end font-mono text-[12px] outline-none ${own ? 'text-primary font-semibold' : 'text-secondary'}`} />
@@ -11606,7 +11606,7 @@
                         );
                       })}
                     </div>
-                    <p className="text-[10px] text-tertiary">{t('pmHint')}</p>
+                    <p className="text-[11.5px] text-tertiary">{t('pmHint')}</p>
                   </div>
                 );
               })()}
@@ -11614,8 +11614,8 @@
               {recurringForm.field === 'budget' && (
                 <label className="flex items-start justify-between gap-2 p-2 rounded bg-subtle/50 border border-subtle cursor-pointer">
                   <div>
-                    <span className="font-medium text-primary block text-[11px]">{t('clearOutside')}</span>
-                    <span className="text-[10px] text-tertiary">{t('clearOutsideHint')}</span>
+                    <span className="font-medium text-primary block text-[12px]">{t('clearOutside')}</span>
+                    <span className="text-[11.5px] text-tertiary">{t('clearOutsideHint')}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -11656,12 +11656,12 @@
           {recurringModal && (
             <Modal onClose={() => setRecurringModal(null)} title={<><i className="fa-solid fa-repeat"></i><span>{t('replicateTitle')}</span></>}>
               <div className="p-2 rounded bg-subtle">
-                <span className="text-secondary text-[10px] block">{t('replicateCatLabel')}</span>
+                <span className="text-secondary text-[11.5px] block">{t('replicateCatLabel')}</span>
                 <span className="font-semibold text-primary">{recurringModal.cat}</span>
               </div>
 
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('replicateFieldLabel')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('replicateFieldLabel')}</label>
                 <div className="grid grid-cols-2 gap-2">
                   {[['budget', 'replicateBudgetOption']].map(([field, label]) => (
                     <button
@@ -11677,7 +11677,7 @@
               </div>
 
               <div>
-                <label className="text-[10px] text-secondary font-medium block mb-1">{t('replicateAmountLabel')}</label>
+                <label className="text-[11.5px] text-secondary font-medium block mb-1">{t('replicateAmountLabel')}</label>
                 <MoneyInput
                   value={recurringForm.amount}
                   hideZero={false}
@@ -11697,8 +11697,8 @@
               {recurringForm.field === 'budget' && (
                 <label className="flex items-start justify-between gap-2 p-2 rounded bg-subtle/50 border border-subtle cursor-pointer">
                   <div>
-                    <span className="font-medium text-primary block text-[11px]">{t('clearOutside')}</span>
-                    <span className="text-[10px] text-tertiary">{t('clearOutsideHint')}</span>
+                    <span className="font-medium text-primary block text-[12px]">{t('clearOutside')}</span>
+                    <span className="text-[11.5px] text-tertiary">{t('clearOutsideHint')}</span>
                   </div>
                   <input
                     type="checkbox"
@@ -11733,11 +11733,11 @@
                     className="w-full text-start p-2 rounded bg-subtle hover:bg-subtle/80 border border-subtle"
                   >
                     <div className="font-semibold text-primary">{t('deleteFutureOnly')}</div>
-                    <div className="text-[10px] text-tertiary">{t('deleteFutureOnlyDesc')}</div>
+                    <div className="text-[11.5px] text-tertiary">{t('deleteFutureOnlyDesc')}</div>
                   </button>
 
                   {isFallback ? (
-                    <p className="p-2 rounded border border-subtle text-[11px] text-secondary">
+                    <p className="p-2 rounded border border-subtle text-[12px] text-secondary">
                       {t('deleteFallbackBlocked', { name: cat })}
                     </p>
                   ) : (
@@ -11746,7 +11746,7 @@
                       className="w-full text-start p-2 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20"
                     >
                       <div className="font-semibold text-notion-red">{t('deletePurgeMerge', { fallback })}</div>
-                      <div className="text-[10px] text-tertiary">{t('deletePurgeMergeDesc')}</div>
+                      <div className="text-[11.5px] text-tertiary">{t('deletePurgeMergeDesc')}</div>
                     </button>
                   )}
                 </div>
@@ -11771,14 +11771,14 @@
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] text-secondary block">{t('cloudSync')}</label>
+                    <label className="text-[11.5px] text-secondary block">{t('cloudSync')}</label>
                     {user ? (
                       <div className="p-2 rounded border border-subtle bg-subtle/50 space-y-2">
                         <div className="flex items-center gap-2">
                           <i className={`fa-solid ${syncIcon} ${syncStatus === 'error' ? 'text-notion-red' : 'text-notion-green'}`}></i>
                           <div className="min-w-0">
                             <div className="text-primary font-medium truncate">{t('signedInAs', { email: user.email || user.uid })}</div>
-                            <div className="text-[10px] text-tertiary">{t('syncStatus_' + syncStatus)}</div>
+                            <div className="text-[11.5px] text-tertiary">{t('syncStatus_' + syncStatus)}</div>
                           </div>
                         </div>
                         <button onClick={handleSignOut} className="w-full py-1 rounded border border-subtle text-secondary hover:text-primary">
@@ -11787,7 +11787,7 @@
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <p className="text-[10px] text-tertiary">{t('syncLocalOnly')}</p>
+                        <p className="text-[11.5px] text-tertiary">{t('syncLocalOnly')}</p>
                         <button
                           onClick={handleSignIn}
                           className="w-full bg-primary text-surface font-semibold py-1.5 rounded flex items-center justify-center gap-1.5"
@@ -11799,15 +11799,15 @@
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] text-secondary block">{t('householdLabel')}</label>
+                    <label className="text-[11.5px] text-secondary block">{t('householdLabel')}</label>
                     {households.length > 1 && (
                       <div className="space-y-1">
                         {households.map(h => (
                           <button key={h.id} onClick={() => switchHousehold(h.id)} aria-pressed={h.id === householdId}
                             className={`w-full flex items-center gap-2 px-2 py-1.5 rounded border text-start ${h.id === householdId ? 'border-strong bg-subtle text-primary font-semibold' : 'border-subtle text-secondary hover:text-primary'}`}>
-                            <i className={`fa-solid ${h.exists ? 'fa-house' : 'fa-plus'} text-[10px] w-3`}></i>
+                            <i className={`fa-solid ${h.exists ? 'fa-house' : 'fa-plus'} text-[11.5px] w-3`}></i>
                             <span className="flex-1 truncate">{h.id === householdId ? (data.name || (h.id === HOUSEHOLD_IDS[0] ? t('title') : t('householdUnnamed'))) : h.exists ? (h.name || (h.id === HOUSEHOLD_IDS[0] ? t('title') : t('householdUnnamed'))) : t('householdNew')}</span>
-                            {h.id === householdId && <i className="fa-solid fa-check text-[10px]"></i>}
+                            {h.id === householdId && <i className="fa-solid fa-check text-[11.5px]"></i>}
                           </button>
                         ))}
                       </div>
@@ -11821,8 +11821,8 @@
                     <button onClick={applyStarterKit} title={t('starterHint')} className="w-full py-1.5 rounded border border-dashed border-strong text-secondary hover:text-primary">
                       <i className="fa-solid fa-children me-1.5"></i>{t('starterBtn')}
                     </button>
-                    <p className="text-[10px] text-tertiary">{t('starterHint')}</p>
-                    <label className="text-[10px] text-secondary block">{t('membersLabel')}</label>
+                    <p className="text-[11.5px] text-tertiary">{t('starterHint')}</p>
+                    <label className="text-[11.5px] text-secondary block">{t('membersLabel')}</label>
                     <div className="grid grid-cols-2 gap-1.5">
                       {['me', 'partner'].map(w => (
                         <input
@@ -11837,7 +11837,7 @@
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] text-secondary block">{t('startingCapital')}</label>
+                    <label className="text-[11.5px] text-secondary block">{t('startingCapital')}</label>
                     <MoneyInput
                       value={data.startingCapital || 0}
                       onChange={(val) => mutate(d => { d.startingCapital = parseFloat(val) || 0; })}
@@ -11845,7 +11845,7 @@
                       inputClass="text-primary font-semibold"
                     />
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-secondary shrink-0">{t('startingMonthLabel')}</span>
+                      <span className="text-[11.5px] text-secondary shrink-0">{t('startingMonthLabel')}</span>
                       <select
                         value={data.startingMonth}
                         onChange={(e) => mutate(d => { d.startingMonth = e.target.value; })}
@@ -11856,14 +11856,14 @@
                         ))}
                       </select>
                     </div>
-                    <p className="text-[10px] text-tertiary leading-snug">{t('startingHint')}</p>
+                    <p className="text-[11.5px] text-tertiary leading-snug">{t('startingHint')}</p>
                   </div>
 
                   <div>
-                    <label className="text-[10px] text-secondary block mb-1">{t('themeLabel')}</label>
+                    <label className="text-[11.5px] text-secondary block mb-1">{t('themeLabel')}</label>
                     <div className="grid grid-cols-3 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                       {['light', 'dark', 'system'].map(m => (
-                        <button key={m} onClick={() => setTheme(m)} className={`py-1 rounded text-[10px] font-medium ${theme === m ? 'bg-surface text-primary shadow-sm font-semibold' : 'text-secondary'}`}>
+                        <button key={m} onClick={() => setTheme(m)} className={`py-1 rounded text-[11.5px] font-medium ${theme === m ? 'bg-surface text-primary shadow-sm font-semibold' : 'text-secondary'}`}>
                           {t(`theme${m.charAt(0).toUpperCase() + m.slice(1)}`)}
                         </button>
                       ))}
@@ -11871,10 +11871,10 @@
                   </div>
 
                   <div>
-                    <label className="text-[10px] text-secondary block mb-1">{t('motionLabel')}</label>
+                    <label className="text-[11.5px] text-secondary block mb-1">{t('motionLabel')}</label>
                     <div className="grid grid-cols-2 gap-1 bg-subtle p-0.5 rounded border border-subtle">
                       {['on', 'off'].map(m => (
-                        <button key={m} onClick={() => setMotion(m)} className={`py-1 rounded text-[10px] font-medium ${motion === m ? 'bg-surface text-primary shadow-sm font-semibold' : 'text-secondary'}`}>
+                        <button key={m} onClick={() => setMotion(m)} className={`py-1 rounded text-[11.5px] font-medium ${motion === m ? 'bg-surface text-primary shadow-sm font-semibold' : 'text-secondary'}`}>
                           {t(m === 'on' ? 'motionOn' : 'motionOff')}
                         </button>
                       ))}
@@ -11882,17 +11882,17 @@
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-secondary block mb-1">{t('labsTitle')}</label>
+                    <label className="text-[11.5px] text-secondary block mb-1">{t('labsTitle')}</label>
                     {[['nowToday', 'labsNowToday'], ['reminders', 'labsReminders'], ['importAmount', 'labsImportAmount'], ['closeMonth', 'labsCloseMonth'], ['splitUp', 'labsSplitUp']].map(([k, lbl]) => (
                       <label key={k} className="flex items-center justify-between gap-2 rounded bg-subtle/60 px-2 py-1.5 cursor-pointer">
-                        <span className="text-[11px] text-primary">{t(lbl)}</span>
+                        <span className="text-[12px] text-primary">{t(lbl)}</span>
                         <input type="checkbox" checked={!!labs[k]} onChange={(e) => setLab(k, e.target.checked)} className="w-4 h-4" />
                       </label>
                     ))}
                   </div>
 
                   <div className="space-y-1.5 pt-2 border-t border-subtle">
-                    <label className="text-[10px] text-secondary block mb-1">{t('backupSection')}</label>
+                    <label className="text-[11.5px] text-secondary block mb-1">{t('backupSection')}</label>
                     <button
                       onClick={() => { setIsBurgerOpen(false); openImport(); }}
                       className="w-full bg-primary text-surface font-semibold py-1.5 rounded flex items-center justify-center gap-1.5"
@@ -11941,11 +11941,11 @@
                   </div>
 
                   <div className="space-y-1 pt-2 border-t border-subtle">
-                    <label className="text-[10px] text-secondary block">{t('autoBackups')}</label>
+                    <label className="text-[11.5px] text-secondary block">{t('autoBackups')}</label>
                     {backups.length === 0 ? (
-                      <p className="text-[10px] text-tertiary">{t('autoBackupsEmpty')}</p>
+                      <p className="text-[11.5px] text-tertiary">{t('autoBackupsEmpty')}</p>
                     ) : backups.map(b => (
-                      <div key={b.day} className="flex items-center justify-between gap-2 text-[11px]">
+                      <div key={b.day} className="flex items-center justify-between gap-2 text-[12px]">
                         <span className="font-mono text-secondary">{b.day.split('-').reverse().join('.')}</span>
                         <button
                           onClick={() => {
@@ -11961,7 +11961,7 @@
                         </button>
                       </div>
                     ))}
-                    <p className="text-[10px] text-tertiary">{t('autoBackupsHint')}</p>
+                    <p className="text-[11.5px] text-tertiary">{t('autoBackupsHint')}</p>
                   </div>
                 </div>
 
