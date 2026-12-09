@@ -1,11 +1,14 @@
 // Turns the app's JSX (src/app.jsx) into plain JavaScript (app.js) so phones don't have to
-// translate ~8,000 lines on every start. Run `npm run compile` after editing src/app.jsx.
+// translate ~12,000 lines on every start. Run `npm run compile` after editing a file in src/parts.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 
 const Babel = createRequire(import.meta.url)("@babel/standalone");
-const src = readFileSync(new URL("./src/app.jsx", import.meta.url), "utf8");
+// The app is split into numbered files under src/parts; they are joined in order into one script.
+import { readdirSync } from "node:fs";
+const partsDir = new URL("./src/parts/", import.meta.url);
+const src = readdirSync(partsDir).filter(f => /\.(js|jsx)$/.test(f)).sort().map(f => readFileSync(new URL(f, partsDir), "utf8")).join("");
 const { code: jsx } = Babel.transform(src, { presets: ["react"], sourceType: "script", compact: true, comments: false });
 // Minified: a smaller file starts faster on phones and weak connections.
 const { minify } = await import("terser");

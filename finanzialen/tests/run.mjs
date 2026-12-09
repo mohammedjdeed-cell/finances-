@@ -1,7 +1,8 @@
 // Automatic checks for the parts that handle money and bank files. Run: npm test
 // (npm run compile runs them first, so a broken parser or sum never gets published).
-import { readFileSync } from "node:fs";
-const src = readFileSync(new URL("../src/app.jsx", import.meta.url), "utf8");
+import { readFileSync, readdirSync } from "node:fs";
+const dir = new URL("../src/parts/", import.meta.url);
+const src = readdirSync(dir).filter(f => /\.(js|jsx)$/.test(f)).sort().map(f => readFileSync(new URL(f, dir), "utf8")).join("");
 const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
 
 // Plain helpers from the top of the app (no React, no browser).

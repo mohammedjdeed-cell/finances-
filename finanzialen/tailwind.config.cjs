@@ -43,4 +43,4 @@ module.exports = Object.assign({
           }
         }
       }
-    }, { content: ['./src/app.jsx', './index.html'] });
+    }, { content: ['./src/parts/*.{js,jsx}', './index.html'] });
