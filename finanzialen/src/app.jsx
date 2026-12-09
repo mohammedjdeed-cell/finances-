@@ -879,7 +879,7 @@
         navMonth: "Monat",
         navActivity: "Aktivität",
         navPlan: "Planung",
-        navMore: "Mehr",
+        navMore: "Konten",
         prevMonth: "Vorheriger Monat",
         nextMonth: "Nächster Monat",
         todayBtn: "Heute",
@@ -936,6 +936,7 @@
         itemEntries: "Einträge in diesem Monat ({{n}})",
         itemNoEntries: "Noch nichts eingetragen.",
         edPlanCard: "Plan & Wiederholung",
+        acctImportHint: "Revolut, Wise, Sparkasse – Buchungen und Konten automatisch zuordnen",
         todayTitle: "Heute",
         todayStatus_ok: "Alles im Plan",
         todayStatus_watch: "Bitte ansehen",
@@ -1846,7 +1847,7 @@
         navMonth: "Month",
         navActivity: "Activity",
         navPlan: "Plan",
-        navMore: "More",
+        navMore: "Accounts",
         prevMonth: "Previous month",
         nextMonth: "Next month",
         todayBtn: "Today",
@@ -1903,6 +1904,7 @@
         itemEntries: "Entries this month ({{n}})",
         itemNoEntries: "Nothing entered yet.",
         edPlanCard: "Plan & repeat",
+        acctImportHint: "Revolut, Wise, Sparkasse – sorts bookings and accounts for you",
         todayTitle: "Today",
         todayStatus_ok: "On track",
         todayStatus_watch: "Needs a look",
@@ -2813,7 +2815,7 @@
         navMonth: "الشهر",
         navActivity: "النشاط",
         navPlan: "التخطيط",
-        navMore: "المزيد",
+        navMore: "الحسابات",
         prevMonth: "الشهر السابق",
         nextMonth: "الشهر التالي",
         todayBtn: "اليوم",
@@ -2870,6 +2872,7 @@
         itemEntries: "إدخالات هذا الشهر ({{n}})",
         itemNoEntries: "لا شيء مسجل بعد.",
         edPlanCard: "الخطة والتكرار",
+        acctImportHint: "Revolut وWise وSparkasse – يرتّب الحركات والحسابات تلقائيًا",
         todayTitle: "اليوم",
         todayStatus_ok: "ضمن الخطة",
         todayStatus_watch: "يحتاج نظرة",
@@ -7816,7 +7819,7 @@
         ['activity', 'fa-receipt', t('navActivity')],
         ['plan', 'fa-chart-line', t('navPlan')],
         ['health', 'fa-heart-pulse', t('healthTitle')],
-        ['more', 'fa-grip', t('navMore')]
+        ['more', 'fa-wallet', t('navMore')]
       ];
       const viewTitle = (NAV.find(n => n[0] === view) || NAV[0])[2];
       // Large title area (phones): the small title in the bar appears once the big one has scrolled away.
@@ -9858,6 +9861,11 @@
               sub: data.accounts.length ? `${t('accountsTotal')} ${fmtCents(accountsTotal)}${savingsTotal ? ` · ${t('accountSavings')} ${fmtCents(savingsTotal)}` : ''}` : null }, (
               <div className="space-y-3">
                 <p className="text-[12px] text-secondary leading-relaxed">{t('accountsIntro')}</p>
+                <button onClick={openImport} className="w-full flex items-center gap-3 rounded-xl bg-notion-blue/10 border border-notion-blue/30 px-3 py-2.5 text-start">
+                  <span className="w-8 h-8 rounded-full bg-notion-blue text-white flex items-center justify-center shrink-0"><i className="fa-solid fa-file-import text-[13px]"></i></span>
+                  <span className="flex-1 min-w-0"><span className="block text-[13.5px] font-semibold text-primary">{t('importTitle')}</span><span className="block text-[12px] text-secondary">{t('acctImportHint')}</span></span>
+                  <i className="fa-solid fa-chevron-right rtl:rotate-180 text-[11px] text-tertiary"></i>
+                </button>
                 {data.accounts.length === 0 ? (
                   <button onClick={setupAccounts} className="h-9 px-4 rounded-lg bg-primary text-surface text-xs font-semibold">{t('accountsSetup')}</button>
                 ) : (
