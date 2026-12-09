@@ -782,6 +782,7 @@
         return forwardTimeline.slice(nowIdx, nowIdx + 12).filter(r => r.endProjectedBalance != null);
       }, [forwardTimeline, nowIdx]);
       // Outlook can also show the months behind you (real month-end balances).
+      const [chartSel, setChartSel] = useState(null);
       const [forecastRange, setForecastRangeState] = useState(() => safeStorage.get('budget_forecast_range', 'next'));
       const setForecastRange = (v) => { setForecastRangeState(v); safeStorage.set('budget_forecast_range', v); };
       const forecastShown = useMemo(() => {
@@ -3535,6 +3536,11 @@
                                       <rect x={pad + i * bw + bw * 0.18} y={top} width={bw * 0.64} height={h} rx="3"
                                         fill={v < 0 ? '#e03e3e' : r === low ? '#cb912f' : isPastBar ? '#64748b' : '#0f7b6c'} opacity={r === low || r.key === nowKey ? 1 : 0.75} />
                                       {r.key === nowKey && forecastRange === 'all' && <rect x={pad + i * bw + bw * 0.1} y={1} width={bw * 0.8} height={H - 2} rx="4" fill="none" stroke="currentColor" className="text-tertiary" strokeWidth="0.8" strokeDasharray="2 2" />}
+                                      {r.key === chartSel && <rect x={pad + i * bw + bw * 0.08} y={0.5} width={bw * 0.84} height={H - 1} rx="4" fill="currentColor" className="text-notion-blue" opacity="0.12" stroke="#3b82f6" strokeWidth="1" />}
+                                      <rect x={pad + i * bw} y={0} width={bw} height={H + 16} fill="transparent" style={{ cursor: 'pointer' }}
+                                        onClick={() => { haptic(6); setChartSel(k => k === r.key ? null : r.key); }}>
+                                        <title>{`${monthLabel(r.year, r.month)}: ${fmt(v)}`}</title>
+                                      </rect>
                                       <text x={pad + i * bw + bw / 2} y={H + 13} textAnchor="middle" fontSize={labelSize} fill="currentColor" className="text-tertiary">
                                         {lang === 'ar' ? ALL_MONTHS.indexOf(r.month) + 1 : (rows.length > 14 ? formatMonth(r.month, lang).slice(0, 1) : formatMonth(r.month, lang))}
                                       </text>
@@ -3547,6 +3553,35 @@
                                   </g>
                                 ))}
                               </svg>
+                              {(() => {
+                                const i = rows.findIndex(r => r.key === chartSel);
+                                if (i === -1) return <p className="text-[12px] text-tertiary">{t('chartTapHint')}</p>;
+                                const r = rows[i], prevRow = i > 0 ? rows[i - 1] : null;
+                                const diff = prevRow ? r.endProjectedBalance - prevRow.endProjectedBalance : null;
+                                return (
+                                  <div className="pop-in rounded-xl bg-subtle/60 px-3 py-2.5 space-y-1">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <span className="text-[12.5px] text-secondary">{t('chartEnd', { month: monthLabel(r.year, r.month) })}{r.key === nowKey ? ` · ${t('chartToday')}` : ''}</span>
+                                      <span className={`font-mono text-[16px] font-semibold ${r.endProjectedBalance < 0 ? 'text-notion-red' : 'text-primary'}`}>{fmtBalance(r.endProjectedBalance)}</span>
+                                    </div>
+                                    {diff != null && <div className={`text-[12px] ${diff < 0 ? 'text-notion-red' : 'text-notion-green'}`}>{t('chartVsPrev', { diff: `${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff))}` })}</div>}
+                                    <div className="flex items-center justify-between gap-2 text-[12px] text-secondary">
+                                      <span>{t('chartInOut', { inn: fmt(r.projectedIn || 0), out: fmt(r.projectedEx || 0) })}</span>
+                                      <button onClick={() => { goMonth({ yr: r.year, m: r.month }); setView('month'); }} className="text-notion-blue font-medium">{t('chartOpen')} →</button>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+                              {endMarks.length > 0 && (
+                                <div className="space-y-0.5">
+                                  {incomeEndings.rows.filter(x => rows.some(r => r.year === x.from.yr && r.month === x.from.m)).map(x => (
+                                    <div key={x.cat} className="flex items-center gap-2 text-[12px] text-secondary">
+                                      <span className="inline-block w-3 border-t-2 border-dashed border-red-500"></span>
+                                      {t('chartEndsAfter', { item: x.cat, month: monthLabel(x.last.yr, x.last.m) })}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                               <p className={`text-[12px] ${low.endProjectedBalance < 0 ? 'text-notion-red font-medium' : 'text-secondary'}`}>
                                 {t(low.endProjectedBalance < 0 ? 'forecastNegative' : 'forecastLow', { amount: fmt(low.endProjectedBalance), month: monthLabel(low.year, low.month) })}
                               </p>
