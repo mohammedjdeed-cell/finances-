@@ -15,6 +15,7 @@
     "terser": "^5.31.6"
   },
   "scripts": {
-    "compile": "node build.mjs"
+    "test": "node tests/run.mjs",
+    "compile": "node tests/run.mjs && node build.mjs"
   }
 }
