@@ -31,6 +31,17 @@
       const n = parseFloat(str);
       return isFinite(n) ? n : null;
     };
+    // What an amount field may hold while typing or after a paste: digits and a decimal mark
+    // (comma or dot), nothing else. "1.234,50 €" pasted becomes "1234,50"; letters never get in.
+    const cleanAmount = (v, neg = false) => {
+      let s = String(v ?? '');
+      const minus = neg && /^\s*[-−]/.test(s);
+      s = s.replace(/[^\d.,]/g, '');
+      if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '') : s.replace(/,/g, '');
+      const c = s.indexOf(',');
+      if (c >= 0) s = s.slice(0, c + 1) + s.slice(c + 1).replace(/,/g, '').slice(0, 2);
+      return (minus ? '-' : '') + s.slice(0, 12);
+    };
     const parseBankDate = (v) => {
       if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${pad2(v.getMonth() + 1)}-${pad2(v.getDate())}`;
       const str = String(v || '').trim();
