@@ -10,7 +10,7 @@ const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
 const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans");
-const shops = pick("merchantLogoFor, merchantMatch");
+const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
 const eq = (name, got, want) => {
@@ -104,6 +104,12 @@ eq("no figures before the starting month", core.monthFigures({ startBal: null })
 eq("logo: Jack & Jones", shops.merchantLogoFor("jack and jones")?.logo, "web:jackjones.com");
 eq("logo: Gold's Gym", shops.merchantLogoFor("Gold's GYM krefeld")?.logo, "web:goldsgym.de");
 eq("no logo for plain words", shops.merchantLogoFor("Lebensmittel"), null);
+
+// Account labels next to a bank logo
+eq("short name: Revolut Joint", shops.shortAccountName("Revolut Joint"), "Joint");
+eq("short name: volksbank mai", shops.shortAccountName("volksbank mai"), "Mai");
+eq("short name: bank only stays", shops.shortAccountName("Sparkasse"), "Sparkasse");
+eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savings");
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
 process.exit(failed ? 1 : 0);
