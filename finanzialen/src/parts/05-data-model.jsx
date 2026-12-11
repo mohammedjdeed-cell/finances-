@@ -383,6 +383,22 @@
           }));
         });
       }
+
+      // The range of months grows with time (see 00-calendar.js). Carry open-ended plans into months
+      // added since the last save, and keep any saved year outside today's range untouched, so a
+      // phone whose clock is behind can't drop months another phone already planned.
+      if (raw?.values) {
+        const savedEndYear = parseInt(raw.calendarEnd, 10);
+        const prevEnd = savedEndYear > TIMELINE[TIMELINE.length - 1].yr ? LAST_TIMELINE_KEY // another device already looks further ahead
+          : TIMELINE.some(x => timelineKey(x.yr, x.m) === raw.calendarEnd) ? raw.calendarEnd : OLD_LAST_KEY;
+        extendOpenPlans(state, TIMELINE, TIMELINE.findIndex(x => timelineKey(x.yr, x.m) === prevEnd));
+        Object.keys(raw.values).filter(y => !YEARS.includes(+y)).forEach(y => { state.values[y] = raw.values[y]; });
+        Object.keys(state.targets).forEach(gid => Object.keys(raw.targets?.[gid] || {})
+          .filter(y => !YEARS.includes(+y)).forEach(y => { state.targets[gid][y] = raw.targets[gid][y]; }));
+      }
+      const savedEnd = typeof raw?.calendarEnd === 'string' && /^\d{4}\|/.test(raw.calendarEnd) ? raw.calendarEnd : null;
+      // Remember the furthest end any device has seen, so the next one only extends what's new.
+      state.calendarEnd = savedEnd && +savedEnd.slice(0, 4) > +LAST_TIMELINE_KEY.slice(0, 4) ? savedEnd : LAST_TIMELINE_KEY;
       return state;
     };
 
