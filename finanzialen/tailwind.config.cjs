@@ -35,6 +35,7 @@ module.exports = {
         app: cssVar('--bg-app'),
         surface: { DEFAULT: cssVar('--bg-surface'), elevated: cssVar('--bg-surface-elevated') },
         subtle: cssVar('--bg-subtle'),
+        strong: cssVar('--border-strong'), // sheet drag handle
         primary: cssVar('--text-primary')
       },
       textColor: {

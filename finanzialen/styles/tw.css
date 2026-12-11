@@ -250,9 +250,9 @@ img { -webkit-user-drag: none; }
 
 /* Pull-to-refresh indicator */
 .ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 65; width: 38px; height: 38px; border-radius: 999px;
-  display: flex; align-items: center; justify-content: center; background: rgb(var(--bg-surface-elevated)); color: #2383e2;
+  display: flex; align-items: center; justify-content: center; background: rgb(var(--bg-surface-elevated)); color: rgb(var(--accent));
   box-shadow: 0 6px 20px rgba(0,0,0,.35); transform: translate(-50%, -50px); opacity: 0; pointer-events: none; font-size: 15px; }
-.ptr.ptr-ready { background: #2383e2; color: #fff; }
+.ptr.ptr-ready { background: rgb(var(--accent)); color: #fff; }
 .ptr.ptr-spin i { animation: ptrSpin .7s linear infinite; }
 @keyframes ptrSpin { to { transform: rotate(360deg); } }
 

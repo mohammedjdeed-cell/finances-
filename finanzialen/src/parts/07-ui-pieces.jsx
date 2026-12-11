@@ -154,6 +154,7 @@
 
 
     // ---- A row you can swipe (like mail apps) and long-press for a quick menu ----
+    // The row stays see-through (keeps its parent's tint and highlight) except while an action strip is behind it.
     // right: action revealed when dragging towards the end side (→ in LTR); left: towards the start side.
     // Each action: { icon, label, color, run }. onLong: called after holding the row still for ~0.45 s.
     function SwipeRow({ right, left, onLong, className = '', children }) {
@@ -195,7 +196,7 @@
         // In Arabic the row's "end" side is on the left.
         const logical = rtl() ? -dx : dx;
         const act = logical > 0 ? right : left;
-        if (!act) { setX(dx * 0.15); return; }
+        if (!act) { setDir(0); setX(dx * 0.15); return; }
         const w = wrap.current ? wrap.current.offsetWidth : 320;
         const capped = Math.max(-w * 0.85, Math.min(w * 0.85, dx));
         s.dx = capped;
@@ -217,17 +218,19 @@
           else { setX(0, true); act.run(); }
           haptic(act.haptic || 'tick');
         } else setX(0, true);
+        // Once the row has slid back, drop the action strip so the row is see-through again.
+        setTimeout(() => setDir(0), 240);
       };
       const act = dir > 0 ? right : dir < 0 ? left : null;
       return (
         <div ref={wrap} data-noswipe className={`relative overflow-hidden ${className}`}
           onContextMenu={onLong ? (e) => { e.preventDefault(); if (!ate.current) onLong(); } : undefined}>
           {act && (
-            <div className={`absolute inset-0 flex items-center px-5 text-white text-[13px] font-semibold ${dir > 0 ? 'justify-start' : 'justify-end'}`} style={{ background: act.color }}>
+            <div className={`absolute inset-0 flex items-center px-5 text-white text-body font-semibold ${dir > 0 ? 'justify-start' : 'justify-end'}`} style={{ background: act.color }}>
               <span className="flex items-center gap-2"><i className={`fa-solid ${act.icon}`}></i>{act.label}</span>
             </div>
           )}
-          <div ref={body} className="relative bg-surface" style={{ touchAction: 'pan-y' }}
+          <div ref={body} className={`relative ${act ? 'bg-surface' : ''}`} style={{ touchAction: 'pan-y' }}
             onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}
             onClickCapture={(e) => { if (ate.current) { e.stopPropagation(); e.preventDefault(); ate.current = false; } }}>
             {children}
@@ -243,8 +246,8 @@
           <div className="space-y-1">
             {actions.filter(Boolean).map((a, i) => (
               <button key={i} onClick={() => { onClose(); haptic(a.danger ? 'warn' : 'soft'); setTimeout(a.run, 0); }}
-                className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[14px] text-start active:scale-[.99] transition ${a.danger ? 'text-notion-red hover:bg-red-500/10' : 'text-primary hover:bg-subtle'}`}>
-                <span className={`w-8 h-8 rounded-full flex items-center justify-center ${a.danger ? 'bg-red-500/10' : 'bg-subtle'}`}><i className={`fa-solid ${a.icon} text-[13px]`}></i></span>
+                className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-title text-start active:scale-[.99] transition ${a.danger ? 'text-expense hover:bg-expense/10' : 'text-primary hover:bg-subtle'}`}>
+                <span className={`w-8 h-8 rounded-full flex items-center justify-center ${a.danger ? 'bg-expense/10' : 'bg-subtle'}`}><i className={`fa-solid ${a.icon} text-body`}></i></span>
                 {a.label}
               </button>
             ))}

@@ -222,7 +222,8 @@
     // Next to a bank logo the bank's name is redundant: "Revolut Joint" -> "Joint". Unchanged when nothing else is left.
     const shortAccountName = (name) => {
       const n = String(name || '');
-      const b = BRANDS.find(([re]) => re.test(n));
+      // Same lookup order as autoIcon, so the name is shortened exactly when a logo stands next to it.
+      const b = BRANDS.find(([re]) => re.test(n)) || MERCHANT_LOGOS.find(([re]) => re.test(n));
       if (!b) return n;
       const rest = n.replace(b[0], ' ').replace(/\s+/g, ' ').trim();
       return rest ? rest[0].toUpperCase() + rest.slice(1) : n;
