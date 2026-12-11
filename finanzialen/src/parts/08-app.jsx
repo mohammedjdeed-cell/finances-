@@ -1529,6 +1529,7 @@
       const parseAmount = (v) => {
         let str = String(v ?? '').trim().replace(/\s|€/g, '');
         if (str.includes(',')) str = str.replace(/\./g, '').replace(',', '.');
+        else if ((str.match(/\./g) || []).length > 1) str = str.replace(/\./g, '');
         const n = parseFloat(str);
         return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
       };
@@ -2536,7 +2537,7 @@
               <div className="grid grid-cols-2 gap-1.5">
                 <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })}
                   className="bg-subtle border border-subtle rounded px-2 py-1 text-xs text-primary" aria-label={t('dateLabel')} />
-                <input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })}
+                <input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })}
                   className="bg-subtle border border-subtle rounded px-2 py-1 text-xs text-primary font-mono text-end" aria-label={t('replicateAmountLabel')} />
               </div>
               {showItem && (
@@ -2696,7 +2697,7 @@
                   autoFocus
                   inputMode="decimal"
                   value={addAmount}
-                  onChange={(e) => setAddAmount(e.target.value)}
+                  onChange={(e) => setAddAmount(cleanAmount(e.target.value))}
                   placeholder="0,00 €"
                   aria-label={t('addReceiptTo', { name: cat })}
                   className="flex-1 min-w-0 bg-subtle border border-strong rounded px-2 py-1 font-mono text-sm text-end text-primary outline-none"
@@ -4058,7 +4059,7 @@
             <div className="flex gap-2">
               <input data-free value={wishName} onChange={(e) => setWishName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addWish()} placeholder={t('wlNamePh')}
                 className="flex-1 min-w-0 bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-[13px] text-primary outline-none focus:border-strong" />
-              <input data-free value={wishAmount} onChange={(e) => setWishAmount(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addWish()} inputMode="decimal" placeholder="€" style={{ width: 80 }}
+              <input data-free value={wishAmount} onChange={(e) => setWishAmount(cleanAmount(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && addWish()} inputMode="decimal" placeholder="€" style={{ width: 80 }}
                 className="shrink-0 bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-[13px] text-primary text-end font-mono outline-none focus:border-strong" />
               <button onClick={addWish} aria-label={t('wlAdd')} className="w-10 rounded-lg bg-primary text-surface"><i className="fa-solid fa-plus text-xs"></i></button>
             </div>
@@ -5023,7 +5024,7 @@
             <section className="min-w-0 rounded-2xl border border-subtle bg-surface p-4 space-y-4">
               <Segmented full options={[['expenses', t('bkOut')], ['incomes', t('bkIn')], ...(data.accounts.length > 1 ? [['transfer', t('bkTransfer')]] : [])]} value={type} onChange={(v) => setB({ type: v, cat: null, q: '', all: false, kind: v === 'incomes' ? 'oneoff' : 'purchase' })} />
               <div className={`flex items-baseline gap-2 rounded-2xl px-4 py-3 ${bk.err === 'amount' ? 'bg-red-500/10' : 'bg-subtle/60'}`}>
-                <input data-free value={bk.amount} onChange={(e) => setB({ amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && (type === 'transfer' ? saveTransfer() : saveBooking())}
+                <input data-free value={bk.amount} onChange={(e) => setB({ amount: cleanAmount(e.target.value) })} onKeyDown={(e) => e.key === 'Enter' && (type === 'transfer' ? saveTransfer() : saveBooking())}
                   inputMode="decimal" placeholder="0,00" aria-label={t('bkAmount')}
                   className={`flex-1 min-w-0 bg-transparent outline-none text-[38px] leading-none font-semibold font-mono ${type === 'incomes' ? 'text-notion-green' : 'text-primary'}`} />
                 <span className="text-[22px] text-tertiary font-mono">€</span>
@@ -5419,7 +5420,7 @@
                           <option value="">{t('mergePick')}</option>
                           {data.categories.expenses.filter(c => c !== bk.cat).map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
-                        <input data-free value={p.amount} onChange={(e) => setPart(i, { amount: e.target.value })} inputMode="decimal" placeholder="0,00" style={{ width: 88, flex: '0 0 88px' }}
+                        <input data-free value={p.amount} onChange={(e) => setPart(i, { amount: cleanAmount(e.target.value) })} inputMode="decimal" placeholder="0,00" style={{ width: 88, flex: '0 0 88px' }}
                           className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-[13px] text-end font-mono text-primary outline-none focus:border-notion-blue" />
                         <button type="button" onClick={() => setB({ parts: parts.filter((_, j) => j !== i) })} aria-label={t('closeBtn')} className="w-6 h-6 shrink-0 rounded-full text-tertiary hover:text-notion-red"><i className="fa-solid fa-xmark text-[12px]"></i></button>
                       </div>
@@ -5662,7 +5663,7 @@
                                   </div>
                                   {depositFor === g.id && (
                                     <form onSubmit={(e) => { e.preventDefault(); depositGoal(g.id); }} className="flex gap-1.5">
-                                      <input autoFocus inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} placeholder="0,00 €"
+                                      <input autoFocus inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(cleanAmount(e.target.value))} placeholder="0,00 €"
                                         aria-label={t('goalDeposit')} className="flex-1 min-w-0 bg-subtle border border-strong rounded px-2 py-1 font-mono text-xs text-end text-primary outline-none" />
                                       <button type="submit" className="px-2.5 py-1 rounded bg-primary text-surface text-xs font-semibold">{t('addBtn')}</button>
                                       <button type="button" onClick={() => setDepositFor(null)} className="px-2 py-1 rounded bg-subtle text-secondary text-xs">{t('cancelBtn')}</button>
@@ -5680,6 +5681,8 @@
       );
 
       const ACCOUNT_KINDS = [['main', 'accountMain'], ['gateway', 'accountGateway'], ['cash', 'accountCash'], ['savings', 'accountSavings']];
+      const ACCOUNT_ICON = { main: 'fa-building-columns', gateway: 'fa-arrow-right-arrow-left', cash: 'fa-wallet', savings: 'fa-piggy-bank' };
+      const ACCOUNT_TINT = { main: '#3b82f6', gateway: '#8b5cf6', cash: '#16a34a', savings: '#d97706' };
       const renderMore = () => (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
           <div className="space-y-4 min-w-0">
@@ -5700,51 +5703,73 @@
                     {ACCOUNT_KINDS.map(([kind, labelKey]) => {
                       const list = data.accounts.filter(a => a.kind === kind);
                       if (!list.length) return null;
+                      const sum = round2(list.reduce((x, a) => x + (a.balance || 0), 0));
+                      const thisMonth = todayISO().slice(0, 7);
                       return (
-                        <div key={kind} className="space-y-1.5">
-                          <div className="text-[12px] font-semibold text-tertiary uppercase tracking-wide">{t(labelKey)}</div>
-                          {kind === 'savings' && <p className="text-[12px] text-tertiary leading-snug">{t('savingsHint')}</p>}
-                          {list.map(a => (<div key={a.id} className="space-y-0.5">
-                            <div className="flex items-center gap-2 rounded-xl bg-subtle/60 ps-3 pe-1 py-1.5">
-                              <input value={a.name} onChange={(e) => updateAccount(a.id, { name: e.target.value })} aria-label={t('accountName')}
-                                className="flex-1 min-w-0 bg-transparent text-[13px] text-primary outline-none" />
-                              {a.updated && <span className="hidden sm:inline text-[11.5px] text-tertiary shrink-0">{t('accountsUpdated', { day: fmtDay(a.updated) })}</span>}
-                              <MoneyInput value={a.balance} hideZero={false}
-                                onChange={(v) => updateAccount(a.id, { balance: Math.round((parseFloat(v) || 0) * 100) / 100, updated: todayISO() })}
-                                className="w-28 shrink-0 bg-surface" aria-label={a.name} />
-                              <button data-edit onClick={() => removeAccount(a.id)} aria-label={t('iouDelete')} className="w-7 h-7 shrink-0 rounded-full text-tertiary hover:text-notion-red">
-                                <i className="fa-solid fa-xmark text-[12px]"></i>
-                              </button>
-                            </div>
-                            {(() => {
+                        <section key={kind} className="space-y-2">
+                          <div className="flex items-baseline justify-between gap-2 px-1">
+                            <span className="text-[12px] font-semibold text-tertiary uppercase tracking-wide">{t(labelKey)}</span>
+                            <span className="text-[12px] font-mono tabular-nums text-secondary">{fmtCents(sum)}</span>
+                          </div>
+                          {kind === 'savings' && <p className="px-1 text-[12px] text-tertiary leading-snug">{t('savingsHint')}</p>}
+                          <div className="rounded-2xl border border-subtle bg-surface overflow-hidden divide-y divide-subtle">
+                            {list.map(a => {
+                              const fresh = a.updated && a.updated.slice(0, 7) === thisMonth;
                               const c = accountCheck.find(x => x.a.id === a.id);
-                              if (!c || !c.since || !c.since.length) return null;
                               return (
-                                <div className="flex items-center gap-2 ps-3 pe-2 text-[12px] text-tertiary">
-                                  <span className="flex-1 min-w-0">{t('acctSince', { day: fmtDay(a.updated), n: c.since.length, delta: `${c.delta >= 0 ? '+' : '−'}${fmtCents(Math.abs(c.delta))}` })}</span>
-                                  <button onClick={() => updateAccount(a.id, { balance: c.expected, updated: todayISO() })} className="shrink-0 text-notion-blue font-medium">{t('acctExpected', { amount: fmtCents(c.expected) })}</button>
+                                <div key={a.id} className="acct-row group">
+                                  <div className="flex items-center gap-3 ps-3 pe-2 py-2.5">
+                                    <ItemIcon size={38} spec={autoIcon(a.name) || { kind: 'symbol', icon: ACCOUNT_ICON[kind] }} tint={ACCOUNT_TINT[kind]} />
+                                    <div className="flex-1 min-w-0">
+                                      <input value={a.name} onChange={(e) => updateAccount(a.id, { name: e.target.value })} aria-label={t('accountName')}
+                                        className="block w-full min-w-0 bg-transparent text-[14.5px] font-semibold text-primary outline-none truncate rounded focus:bg-subtle" />
+                                      <span className="flex items-center gap-1.5 text-[11.5px] text-tertiary">
+                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${fresh ? 'bg-notion-green' : a.updated ? 'bg-notion-amber' : 'bg-current opacity-40'}`}></span>
+                                        {a.updated ? t('accountsUpdated', { day: fmtDay(a.updated) }) : t('accountsNever')}
+                                      </span>
+                                    </div>
+                                    <BalanceInput value={a.balance} fmt={fmtCents} aria-label={a.name}
+                                      onChange={(v) => updateAccount(a.id, { balance: v, updated: todayISO() })}
+                                      className={`w-32 shrink-0 text-[16px] font-semibold ${(a.balance || 0) < 0 ? 'text-notion-red' : 'text-primary'}`} />
+                                    <button data-edit onClick={() => removeAccount(a.id)} aria-label={t('iouDelete')}
+                                      className="acct-del w-7 h-7 shrink-0 rounded-full text-tertiary hover:text-notion-red hover:bg-notion-red/10 transition sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100">
+                                      <i className="fa-regular fa-trash-can text-[12px]"></i>
+                                    </button>
+                                  </div>
+                                  {c && c.since && c.since.length > 0 && (
+                                    <div className="flex items-center gap-2 mx-3 mb-2.5 -mt-0.5 rounded-lg bg-subtle/60 px-2.5 py-1.5 text-[12px] text-secondary">
+                                      <i className="fa-solid fa-circle-info text-[11px] text-tertiary"></i>
+                                      <span className="flex-1 min-w-0">{t('acctSince', { day: fmtDay(a.updated), n: c.since.length, delta: `${c.delta >= 0 ? '+' : '−'}${fmtCents(Math.abs(c.delta))}` })}</span>
+                                      <button onClick={() => updateAccount(a.id, { balance: c.expected, updated: todayISO() })} className="shrink-0 text-notion-blue font-medium">{t('acctExpected', { amount: fmtCents(c.expected) })}</button>
+                                    </div>
+                                  )}
                                 </div>
                               );
-                            })()}
-                          </div>))}
-                        </div>
+                            })}
+                          </div>
+                        </section>
                       );
                     })}
                     <div className="flex flex-wrap gap-1.5">
                       {ACCOUNT_KINDS.map(([kind, labelKey]) => (
-                        <button key={kind} onClick={() => addAccount(kind)} className="h-7 px-2.5 rounded-full border border-dashed border-strong text-[12px] text-secondary hover:text-primary">+ {t(labelKey)}</button>
+                        <button key={kind} onClick={() => addAccount(kind)} className="h-8 ps-2 pe-3 rounded-full bg-subtle/70 text-[12px] font-medium text-secondary hover:text-primary hover:bg-subtle inline-flex items-center gap-1.5">
+                          <i className={`fa-solid ${ACCOUNT_ICON[kind]} text-[11px]`} style={{ color: ACCOUNT_TINT[kind] }}></i>+ {t(labelKey)}
+                        </button>
                       ))}
                     </div>
-                    <div className="rounded-xl border border-subtle p-3 space-y-1.5 text-[13px]">
-                      <div className="flex justify-between"><span className="text-secondary">{t('accountsTotal')}</span><span className="font-mono font-semibold text-primary">{fmtCents(accountsTotal)}</span></div>
+                    <div className="rounded-2xl bg-subtle/60 p-4 space-y-2 text-[13px]">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-secondary">{t('accountsTotal')}</span>
+                        <span className="font-mono tabular-nums text-[22px] font-semibold text-primary leading-none">{fmtCents(accountsTotal)}</span>
+                      </div>
                       {appNow !== null && (
                         <>
-                          <div className="flex justify-between"><span className="text-secondary">{t('accountsAppNow')}</span><span className="font-mono text-primary">{fmtCents(appNow)}</span></div>
-                          <div className="flex justify-between border-t border-subtle pt-1.5">
+                          <div className="flex justify-between"><span className="text-secondary">{t('accountsAppNow')}</span><span className="font-mono tabular-nums text-primary">{fmtCents(appNow)}</span></div>
+                          <div className="flex justify-between border-t border-subtle pt-2">
                             <span className="text-secondary">{t('accountsDiff')}</span>
                             {Math.abs(accountsTotal - appNow) < 0.01
-                              ? <span className="text-notion-green font-medium">{t('accountsMatch')}</span>
-                              : <span className={`font-mono font-semibold ${accountsTotal - appNow < 0 ? 'text-notion-red' : 'text-notion-green'}`}>{accountsTotal - appNow > 0 ? '+' : '−'} {fmtCents(Math.abs(accountsTotal - appNow))}</span>}
+                              ? <span className="text-notion-green font-medium"><i className="fa-solid fa-check me-1"></i>{t('accountsMatch')}</span>
+                              : <span className={`font-mono tabular-nums font-semibold ${accountsTotal - appNow < 0 ? 'text-notion-red' : 'text-notion-green'}`}>{accountsTotal - appNow > 0 ? '+' : '−'} {fmtCents(Math.abs(accountsTotal - appNow))}</span>}
                           </div>
                         </>
                       )}
@@ -6327,7 +6352,7 @@
                     autoFocus
                     inputMode="decimal"
                     value={receiptAmount}
-                    onChange={(e) => { setReceiptAmount(e.target.value); setReceiptHint(false); }}
+                    onChange={(e) => { setReceiptAmount(cleanAmount(e.target.value)); setReceiptHint(false); }}
                     placeholder="0,00"
                     aria-label={t('replicateAmountLabel')}
                     className="flex-1 min-w-0 bg-transparent text-primary outline-none font-mono text-3xl font-bold text-end"
@@ -6676,7 +6701,7 @@
             return (
               <Modal size="max-w-md" onClose={() => setEntrySheet(null)} title={<><ItemIcon spec={f.cat === '__new' ? (autoIcon(f.newName) || { kind: 'symbol', icon: 'fa-plus' }) : iconFor(f.type, f.cat)} tint={tintFor(f.type, f.cat)} size={22} /><span>{t('entryTitle')}</span></>}>
                 <div className="flex items-baseline gap-2 rounded-2xl px-4 py-3 bg-subtle/60">
-                  <input data-free value={f.amount} onChange={(e) => set({ amount: e.target.value })} inputMode="decimal" aria-label={t('bkAmount')}
+                  <input data-free value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })} inputMode="decimal" aria-label={t('bkAmount')}
                     className={`flex-1 min-w-0 bg-transparent outline-none text-[34px] leading-none font-semibold font-mono ${f.type === 'incomes' ? 'text-notion-green' : 'text-primary'}`} />
                   <span className="text-[20px] text-tertiary font-mono">€</span>
                 </div>
@@ -6833,7 +6858,7 @@
                   </div>
                   <div>
                     <label className="text-[12px] text-secondary font-medium block mb-1">{t('loanAmount')}</label>
-                    <input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="0,00 €" className={`${inputCls} text-end font-mono`} />
+                    <input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })} placeholder="0,00 €" className={`${inputCls} text-end font-mono`} />
                   </div>
                   <div>
                     <label className="text-[12px] text-secondary font-medium block mb-1">{t('loanDate')}</label>
@@ -7526,7 +7551,7 @@
                         return (
                           <label key={k} className="flex items-center gap-1.5 rounded-lg bg-surface border border-subtle px-2 py-1">
                             <span className="text-[12px] text-secondary shrink-0 w-[58px]">{formatMonth(m, lang)} {String(yr).slice(2)}{act > 0 && <i className="fa-solid fa-check text-notion-green text-[10px] ms-1"></i>}</span>
-                            <input value={v} onChange={(e) => setOne(k, e.target.value)} inputMode="decimal"
+                            <input value={v} onChange={(e) => setOne(k, cleanAmount(e.target.value))} inputMode="decimal"
                               style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
                               className={`bg-transparent text-end font-mono text-[12px] outline-none ${own ? 'text-primary font-semibold' : 'text-secondary'}`} />
                           </label>
