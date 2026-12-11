@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <!-- The app has its own DE/EN switch; browser translation rewrites React's text nodes and shows stale numbers. -->
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Jdeeds' Household</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0c0d10">
@@ -211,6 +211,54 @@
         @keyframes card-in { from { opacity: .25; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
       }
     }
+
+
+    /* Page changes between tabs (View Transitions): header and tab bar stay put, the page slides */
+    .vt-page { view-transition-name: page; }
+    .oneui-tabs { view-transition-name: tabbar; }
+    ::view-transition-group(page) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+    ::view-transition-old(page) { animation: vtOut .22s cubic-bezier(.4,0,1,1) both; }
+    ::view-transition-new(page) { animation: vtIn .32s cubic-bezier(.2,.8,.2,1) both; }
+    html[data-vt=back]::view-transition-old(page) { animation-name: vtOutBack; }
+    html[data-vt=back]::view-transition-new(page) { animation-name: vtInBack; }
+    @keyframes vtOut { to { opacity: 0; transform: translateX(-28px); } }
+    @keyframes vtIn { from { opacity: 0; transform: translateX(36px); } }
+    @keyframes vtOutBack { to { opacity: 0; transform: translateX(28px); } }
+    @keyframes vtInBack { from { opacity: 0; transform: translateX(-36px); } }
+
+    /* Start-up placeholders (before the app has loaded) */
+    .sk-wrap { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 16px 120px; display: flex; flex-direction: column; gap: 14px; }
+    .sk-top { display: flex; justify-content: space-between; align-items: center; }
+    .sk { display: block; border-radius: 16px; background: linear-gradient(90deg, rgb(var(--bg-subtle)) 0%, rgb(var(--bg-surface-elevated)) 40%, rgb(var(--bg-subtle)) 80%); background-size: 300% 100%; animation: skShine 1.3s ease-in-out infinite; }
+    .sk-title { width: 120px; height: 26px; border-radius: 8px; }
+    .sk-pill { width: 96px; height: 32px; border-radius: 999px; }
+    .sk-hero { height: 150px; border-radius: 24px; }
+    .sk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .sk-card { height: 84px; }
+    .sk-block { height: 120px; }
+    .sk-list { display: flex; flex-direction: column; gap: 10px; }
+    .sk-line { height: 44px; border-radius: 12px; }
+    .sk-tabs { position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 64px; border-radius: 28px; background: rgb(var(--bg-surface)); border: 1px solid rgb(var(--border-subtle)); }
+    @keyframes skShine { 0% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
+    @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+    /* Keyboard open */
+    @media (max-width: 1023px) {
+      html[data-kb] .oneui-tabs { display: none; }
+      html[data-kb] .kb-sticky { position: sticky; bottom: 10px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+    }
+    /* Pull-to-refresh indicator */
+    .ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 65; width: 38px; height: 38px; border-radius: 999px;
+      display: flex; align-items: center; justify-content: center; background: rgb(var(--bg-surface-elevated)); color: #2383e2;
+      box-shadow: 0 6px 20px rgba(0,0,0,.35); transform: translate(-50%, -50px); opacity: 0; pointer-events: none; font-size: 15px; }
+    .ptr.ptr-ready { background: #2383e2; color: #fff; }
+    .ptr.ptr-spin i { animation: ptrSpin .7s linear infinite; }
+    @keyframes ptrSpin { to { transform: rotate(360deg); } }
+
+    /* App feel: no accidental text selection or iOS callout on long-press (fields, amounts and notes stay selectable) */
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    input, textarea, [contenteditable], .selectable, [data-selectable] { -webkit-user-select: text; user-select: text; }
+    img { -webkit-user-drag: none; }
     .scrollbar-none::-webkit-scrollbar { display: none; }
     .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -224,20 +272,36 @@
     }
     .animate-flash { animation: flashHighlight 1.5s ease-out; }
   </style>
-  <link rel="stylesheet" href="app.css?v=c9920fe1d5">
+  <link rel="stylesheet" href="app.css?v=08243cd719">
   <script>
     // Behave like an app, not a web page: no pinch-zoom or double-tap zoom.
     // (iOS Safari ignores user-scalable=no, so block its zoom gestures directly.
     // The app's own two-finger fold/unfold still works: it only reads the touches.)
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
     document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    // While typing: hide the tab bar and keep the main Save button visible above the keyboard.
+    (function () {
+      var typing = function (el) { return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|color|file|date|month)$/i.test(el.type))); };
+      document.addEventListener('focusin', function (e) { if (typing(e.target)) document.documentElement.dataset.kb = '1'; });
+      document.addEventListener('focusout', function () { setTimeout(function () { if (!typing(document.activeElement)) delete document.documentElement.dataset.kb; }, 60); });
+    })();
   </script>
 </head>
 <body class="min-h-screen">
-  <div id="root"></div>
+  <div id="root">
+    <!-- Shown while the app starts; React replaces it. -->
+    <div class="sk-wrap" aria-hidden="true">
+      <div class="sk-top"><span class="sk sk-title"></span><span class="sk sk-pill"></span></div>
+      <div class="sk sk-hero"></div>
+      <div class="sk-row"><span class="sk sk-card"></span><span class="sk sk-card"></span></div>
+      <div class="sk sk-block"></div>
+      <div class="sk-list"><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span></div>
+      <div class="sk-tabs"></div>
+    </div>
+  </div>
 
   <!-- APP:BEGIN – built from src/app.jsx by build.mjs, do not edit here -->
-  <script src="app.js?v=cfb3be1799" defer></script>
+  <script src="app.js?v=9de3751959" defer></script>
   <!-- APP:END -->
   <script>
     if ('serviceWorker' in navigator) {

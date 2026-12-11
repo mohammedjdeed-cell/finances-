@@ -92,3 +92,103 @@
       );
     }
 
+
+    // ---- A row you can swipe (like mail apps) and long-press for a quick menu ----
+    // right: action revealed when dragging towards the end side (→ in LTR); left: towards the start side.
+    // Each action: { icon, label, color, run }. onLong: called after holding the row still for ~0.45 s.
+    function SwipeRow({ right, left, onLong, className = '', children }) {
+      const wrap = useRef(null), body = useRef(null), st = useRef(null), timer = useRef(null), ate = useRef(false);
+      const [dir, setDir] = useState(0);
+      const rtl = () => document.documentElement.dir === 'rtl';
+      const clearTimer = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+      const setX = (x, anim) => {
+        const el = body.current; if (!el) return;
+        el.style.transition = anim ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none';
+        el.style.transform = x ? `translateX(${x}px)` : '';
+      };
+      const start = (e) => {
+        if (e.touches.length !== 1 || e.target.closest('input, textarea, select')) { st.current = null; return; }
+        ate.current = false;
+        st.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, mode: null, armed: false };
+        if (onLong) {
+          clearTimer();
+          timer.current = setTimeout(() => {
+            const s = st.current;
+            if (!s || s.mode) return;
+            s.mode = 'long'; ate.current = true; setTimeout(() => { ate.current = false; }, 500);
+            haptic('long');
+            if (body.current) { body.current.style.transition = 'transform .15s'; body.current.style.transform = 'scale(.97)'; setTimeout(() => setX(0, true), 160); }
+            onLong();
+          }, 450);
+        }
+      };
+      const move = (e) => {
+        const s = st.current; if (!s) return;
+        const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+        if (!s.mode) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          clearTimer();
+          if (Math.abs(dy) >= Math.abs(dx)) { st.current = null; return; }
+          s.mode = 'swipe';
+        }
+        if (s.mode !== 'swipe') return;
+        // In Arabic the row's "end" side is on the left.
+        const logical = rtl() ? -dx : dx;
+        const act = logical > 0 ? right : left;
+        if (!act) { setX(dx * 0.15); return; }
+        const w = wrap.current ? wrap.current.offsetWidth : 320;
+        const capped = Math.max(-w * 0.85, Math.min(w * 0.85, dx));
+        s.dx = capped;
+        setDir(logical > 0 ? 1 : -1);
+        setX(capped);
+        const armed = Math.abs(capped) > Math.min(110, w * 0.3);
+        if (armed !== s.armed) { s.armed = armed; haptic('soft'); }
+      };
+      const end = () => {
+        clearTimer();
+        const s = st.current; st.current = null;
+        if (!s || s.mode !== 'swipe') return;
+        ate.current = true; setTimeout(() => { ate.current = false; }, 400);
+        const logical = rtl() ? -s.dx : s.dx;
+        const act = logical > 0 ? right : left;
+        if (s.armed && act) {
+          const w = wrap.current ? wrap.current.offsetWidth : 320;
+          if (act.away) { setX(s.dx > 0 ? w : -w, true); setTimeout(() => { act.run(); }, 200); }
+          else { setX(0, true); act.run(); }
+          haptic(act.haptic || 'tick');
+        } else setX(0, true);
+      };
+      const act = dir > 0 ? right : dir < 0 ? left : null;
+      return (
+        <div ref={wrap} data-noswipe className={`relative overflow-hidden ${className}`}
+          onContextMenu={onLong ? (e) => { e.preventDefault(); if (!ate.current) onLong(); } : undefined}>
+          {act && (
+            <div className={`absolute inset-0 flex items-center px-5 text-white text-[13px] font-semibold ${dir > 0 ? 'justify-start' : 'justify-end'}`} style={{ background: act.color }}>
+              <span className="flex items-center gap-2"><i className={`fa-solid ${act.icon}`}></i>{act.label}</span>
+            </div>
+          )}
+          <div ref={body} className="relative bg-surface" style={{ touchAction: 'pan-y' }}
+            onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}
+            onClickCapture={(e) => { if (ate.current) { e.stopPropagation(); e.preventDefault(); ate.current = false; } }}>
+            {children}
+          </div>
+        </div>
+      );
+    }
+
+    // A quick-actions sheet (opened by a long press). actions: [{ icon, label, run, danger }]
+    function ActionSheet({ title, icon, actions, onClose }) {
+      return (
+        <Modal title={<span className="flex items-center gap-2.5 min-w-0">{icon}<span className="truncate">{title}</span></span>} onClose={onClose}>
+          <div className="space-y-1">
+            {actions.filter(Boolean).map((a, i) => (
+              <button key={i} onClick={() => { onClose(); haptic(a.danger ? 'warn' : 'soft'); setTimeout(a.run, 0); }}
+                className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[14px] text-start active:scale-[.99] transition ${a.danger ? 'text-notion-red hover:bg-red-500/10' : 'text-primary hover:bg-subtle'}`}>
+                <span className={`w-8 h-8 rounded-full flex items-center justify-center ${a.danger ? 'bg-red-500/10' : 'bg-subtle'}`}><i className={`fa-solid ${a.icon} text-[13px]`}></i></span>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      );
+    }
