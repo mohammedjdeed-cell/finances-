@@ -34,22 +34,3 @@
     const stateDocRef = () => db.collection('monthly_logs').doc(activeHousehold);
     // Device cache per household (the first keeps its old key).
     const cacheKey = (base) => activeHousehold === HOUSEHOLD_IDS[0] ? base : `${base}:${activeHousehold}`;
-
-    const YEARS = [2026, 2027, 2028];
-    const TYPES = ['incomes', 'expenses'];
-    const ALL_MONTHS = ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-    const getMonthsForYear = (yr) => yr === 2026 ? ["Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"] : ALL_MONTHS;
-    const TIMELINE = YEARS.flatMap(yr => getMonthsForYear(yr).map(m => ({ yr, m })));
-    const timelineIndex = (yr, m) => TIMELINE.findIndex(x => x.yr === yr && x.m === m);
-    const timelineKey = (yr, m) => `${yr}|${m}`;
-    const round2 = (n) => Math.round(n * 100) / 100;
-    const pad2 = (n) => String(n).padStart(2, '0');
-    const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
-    // "2026-10-14" → { yr: 2026, m: 'Okt' }, or null outside the app's months.
-    const dateToMonth = (iso) => {
-      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-      if (!match) return null;
-      const yr = +match[1], m = ALL_MONTHS[+match[2] - 1];
-      return m && TIMELINE.some(x => x.yr === yr && x.m === m) ? { yr, m } : null;
-    };
-    const WHO = ['me', 'partner', 'joint'];

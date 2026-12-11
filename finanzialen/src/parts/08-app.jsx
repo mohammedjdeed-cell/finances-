@@ -444,7 +444,7 @@
 
       const selectYear = (yr) => {
         setSelectedYear(yr);
-        // Keep the selected month valid (2026 starts in May).
+        // Keep the selected month valid (the first year starts in May).
         if (selectedMonth !== "AnnualOverview" && !getMonthsForYear(yr).includes(selectedMonth)) {
           setSelectedMonth(getMonthsForYear(yr)[0]);
         }
@@ -881,7 +881,7 @@
         setTimeout(() => setHighlightedCategory(null), 2500);
       };
 
-      const LAST_KEY = timelineKey(TIMELINE[TIMELINE.length - 1].yr, TIMELINE[TIMELINE.length - 1].m);
+      const LAST_KEY = LAST_TIMELINE_KEY;
       const keyIndex = (key) => TIMELINE.findIndex(x => timelineKey(x.yr, x.m) === key);
       const keyLabel = (key) => {
         const [yr, m] = key.split('|');
@@ -6274,7 +6274,7 @@
                     <summary className="cursor-pointer">{t('importSkippedList', { n: skipped.length })}</summary>
                     <div className="mt-1 space-y-0.5 max-h-40 overflow-y-auto">
                       {skipped.map(r => (
-                        <div key={r.i} className="truncate">{fmtDay(r.date)} · {r.desc} · {fmtCents(r.amount)} · {t('importSkip_' + r.skip)}</div>
+                        <div key={r.i} className="truncate">{fmtDay(r.date)} · {r.desc} · {fmtCents(r.amount)} · {t('importSkip_' + r.skip, { from: `${formatMonth(TIMELINE[0].m, lang)} ${TIMELINE[0].yr}`, until: `${formatMonth(TIMELINE[TIMELINE.length - 1].m, lang)} ${TIMELINE[TIMELINE.length - 1].yr}` })}</div>
                       ))}
                     </div>
                   </details>
