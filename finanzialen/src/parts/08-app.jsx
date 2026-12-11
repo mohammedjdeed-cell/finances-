@@ -35,8 +35,8 @@
       const [theme, setTheme] = useState(() => safeStorage.get('budget_app_theme', 'dark'));
       // New features can be switched off one by one (menu → New features), kept on this device.
       // "Who paid what" is off by default: a household that shares its money doesn't settle up.
-      const LABS_DEFAULT = { nowToday: true, reminders: true, importAmount: true, closeMonth: true, splitUp: false, newHome: true };
-      const [labs, setLabsState] = useState(() => { try { const saved = JSON.parse(safeStorage.get('budget_labs', '{}')); delete saved.splitUp; if (safeStorage.get('budget_labs_split_on', '') === '1') saved.splitUp = true; return { ...LABS_DEFAULT, ...saved }; } catch (e) { return LABS_DEFAULT; } });
+      const LABS_DEFAULT = { importAmount: true, closeMonth: true, splitUp: false };
+      const [labs, setLabsState] = useState(() => { try { const saved = JSON.parse(safeStorage.get('budget_labs', '{}')); delete saved.splitUp; delete saved.newHome; delete saved.nowToday; delete saved.reminders; if (safeStorage.get('budget_labs_split_on', '') === '1') saved.splitUp = true; return { ...LABS_DEFAULT, ...saved }; } catch (e) { return LABS_DEFAULT; } });
       const setLab = (k, v) => setLabsState(prev => { const next = { ...prev, [k]: v }; safeStorage.set('budget_labs', JSON.stringify(next)); if (k === 'splitUp') safeStorage.set('budget_labs_split_on', v ? '1' : ''); return next; });
       const [motion, setMotionState] = useState(() => safeStorage.get('budget_motion', 'on') === 'off' ? 'off' : 'on');
       const setMotion = (v) => { setMotionState(v); safeStorage.set('budget_motion', v); if (v === 'off') document.documentElement.dataset.motion = 'off'; else delete document.documentElement.dataset.motion; };
@@ -62,6 +62,7 @@
       const [groupModal, setGroupModal] = useState(null);
       const [groupForm, setGroupForm] = useState({ name: "", kind: "fixed", color: "blue", moveTo: "" });
       const [toastMsg, setToastMsg] = useState(null);
+      const [confirmDlg, setConfirmDlg] = useState(null);
       const toastTimerRef = useRef(null);
 
       const [balanceModal, setBalanceModal] = useState(false);
@@ -311,7 +312,7 @@
 
       useEffect(() => {
         if (!auth) return;
-        auth.getRedirectResult().catch(e => alert(t('signInError', { msg: e.message })));
+        auth.getRedirectResult().catch(e => showToast(t('signInError', { msg: e.message })));
         return auth.onAuthStateChanged(u => {
           userRef.current = u;
           setUser(u);
@@ -366,7 +367,7 @@
       }, [user, probeTick]);
 
       const handleSignIn = async () => {
-        if (!auth) { alert(t('signInError', { msg: 'Firebase not loaded' })); return; }
+        if (!auth) { showToast(t('signInError', { msg: 'Firebase not loaded' })); return; }
         const provider = new firebase.auth.GoogleAuthProvider();
         try {
           await auth.signInWithPopup(provider);
@@ -374,7 +375,7 @@
           if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
             auth.signInWithRedirect(provider);
           } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-            alert(t('signInError', { msg: e.message }));
+            showToast(t('signInError', { msg: e.message }));
           }
         }
       };
@@ -704,7 +705,7 @@
 
       // Reminders: bills due today, tomorrow or overdue, and planned income that should have arrived.
       const reminders = useMemo(() => {
-        if (!labs.reminders || nowIdx === -1) return [];
+        if (nowIdx === -1) return [];
         const p = TIMELINE[nowIdx], today = new Date().getDate();
         const out = dueSoon.filter(x => x.off === 0 && (x.overdue || x.day === today || x.day === today + 1))
           .map(x => ({ kind: 'bill', cat: x.cat, amount: x.amount, day: x.day, when: x.overdue ? 'overdue' : x.day === today ? 'today' : 'tomorrow' }));
@@ -713,7 +714,7 @@
           if (n.budget > 0 && n.actual < 0.005 && Number.isInteger(pd) && pd < today) out.push({ kind: 'income', cat, amount: n.budget, day: pd, when: 'late' });
         });
         return out;
-      }, [dueSoon, data, nowIdx, labs.reminders]);
+      }, [dueSoon, data, nowIdx]);
       const [notifPerm, setNotifPerm] = useState(() => { try { return window.Notification ? Notification.permission : 'unsupported'; } catch (e) { return 'unsupported'; } });
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
       const askNotif = async () => {
@@ -733,7 +734,7 @@
       };
       // One phone notification a day, when the app is opened or comes back to the front.
       useEffect(() => {
-        if (!labs.reminders || notifPerm !== 'granted' || !reminders.length) return;
+        if (notifPerm !== 'granted' || !reminders.length) return;
         const fire = async () => {
           if (document.visibilityState !== 'visible') return;
           const key = 'budget_notified_' + householdId, today = todayISO();
@@ -749,7 +750,7 @@
         fire();
         document.addEventListener('visibilitychange', fire);
         return () => document.removeEventListener('visibilitychange', fire);
-      }, [reminders, notifPerm, labs.reminders, householdId]);
+      }, [reminders, notifPerm, householdId]);
 
       // Regular incomes whose payments stop within the next 12 months (e.g. a blocked account running out).
       const incomeEndings = useMemo(() => {
@@ -898,7 +899,7 @@
         if (!val) return;
         const dup = checkDuplicate(type, val);
         if (dup) {
-          alert(t('duplicateAlert', { name: dup.name, bracket: dup.bracket }));
+          showToast(t('duplicateAlert', { name: dup.name, bracket: dup.bracket }));
           return;
         }
         const isExpense = type === 'expenses';
@@ -1052,7 +1053,7 @@
         if (newName !== oldName) {
           const dup = checkDuplicate(type, newName, oldName);
           if (dup) {
-            alert(t('duplicateAlert', { name: dup.name, bracket: dup.bracket }));
+            showToast(t('duplicateAlert', { name: dup.name, bracket: dup.bracket }));
             return;
           }
         }
@@ -1243,11 +1244,15 @@
         setOpenBrackets(prev => ({ ...prev, ...nextState }));
       };
 
+      // Longer messages stay up longer, so there is time to read them.
       const showToast = (msg, undoable = false) => {
         setToastMsg({ text: msg, undo: undoable });
         clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setToastMsg(null), undoable ? 6000 : 2800);
+        const readMs = Math.min(9000, Math.max(undoable ? 6000 : 2800, String(msg).length * 55));
+        toastTimerRef.current = setTimeout(() => setToastMsg(null), readMs);
       };
+      // In-app "Are you sure?" dialog instead of the browser's confirm() box.
+      const askConfirm = (text, onYes, yesLabel) => setConfirmDlg({ text, onYes, yesLabel: yesLabel || t('confirmYes') });
 
       // Changes that can be undone keep the state from just before them.
       const undoRef = useRef(null);
@@ -2186,12 +2191,11 @@
 
       // For entries made by mistake: removes the debt record only, not any income or repayments.
       const handleDeleteIou = (item) => {
-        if (!confirm(t('iouDeleteConfirm', { person: item.person, amount: fmt(item.amount) }))) return;
-        mutate(d => {
+        askConfirm(t('iouDeleteConfirm', { person: item.person, amount: fmt(item.amount) }), () => mutate(d => {
           const x = d.ious.find(i => i.id === item.id);
           if (x) { applyLoanMoney(d, x, -1); dropLoanPlan(d, x, false); }
           d.ious = d.ious.filter(i => i.id !== item.id);
-        });
+        }), t('deleteCategoryBtn'));
       };
 
       // Repayment months default to the two months after the selected one, across year boundaries.
@@ -2389,7 +2393,7 @@
         setLoanModal(null);
         const [y1, mo1] = loanForm.m1.split('|');
         const [y2, mo2] = loanForm.m2.split('|');
-        alert(t('loanSuccessAlert', {
+        showToast(t('loanSuccessAlert', {
           inAmount: fmt(incAmt),
           inMonth: formatMonth(selectedMonth, lang),
           a1: fmt(rep1),
@@ -3198,11 +3202,10 @@
       const nowRow = nowIdx >= 0 ? forwardTimeline[nowIdx] : null;
       // Entries dated after today (a salary ticked early, a bill booked ahead) aren't in the bank yet.
       const futureSplit = useMemo(() => {
-        if (!labs.nowToday) return { inn: 0, out: 0 };
         const today = todayISO(), prefix = today.slice(0, 8);
         const later = (data.tx || []).filter(x => x.date.startsWith(prefix) && x.date > today && x.source !== 'tick');
         return { inn: round2(later.filter(x => x.type === 'incomes').reduce((a2, x) => a2 + x.amount, 0)), out: round2(later.filter(x => x.type === 'expenses').reduce((a2, x) => a2 + x.amount, 0)) };
-      }, [data.tx, labs.nowToday]);
+      }, [data.tx]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
       // Each account: the balance you last typed in, plus what was booked to it since that day.
@@ -4471,6 +4474,9 @@
               <h2 className="text-title font-semibold text-primary">{t('todayTitle')}</h2>
               <span className={`px-2.5 py-1 rounded-full text-small font-semibold ${tone}`}>{t('todayStatus_' + status)}</span>
             </div>
+            {urgent.length > 0 && notifPerm !== 'granted' && (
+              <button onClick={askNotif} className="text-small text-accent font-medium"><i className="fa-solid fa-bell me-1.5"></i>{t('remAllow')}</button>
+            )}
             {urgent.map(r => (
               <div key={r.kind + r.cat} className="flex items-center gap-2.5 rounded-xl bg-subtle/50 px-2.5 py-2">
                 <ItemIcon spec={iconFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} tint={tintFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} size={30} />
@@ -4537,37 +4543,15 @@
           incomeEnd: () => renderIncomeEnd(true), forecast: () => renderForecast(), healthLink: () => renderHealthLink(),
           closeMonth: () => renderCloseMonth(), splitUp: () => renderSplitUp()
         };
-        // New home: a few cards up front, everything else under "More insights".
+        // A few cards up front, everything else under "More insights".
         const HOME_MAIN = ['afterBills', 'meters', 'healthLink'];
         const allShown = ovOrder.filter(k => cards[k] && !ovHidden[k]);
-        const shown = labs.newHome ? allShown.filter(k => HOME_MAIN.includes(k)) : allShown;
-        const insights = labs.newHome ? allShown.filter(k => !HOME_MAIN.includes(k)) : [];
+        const shown = allShown.filter(k => HOME_MAIN.includes(k));
+        const insights = allShown.filter(k => !HOME_MAIN.includes(k));
         const col = (rest) => shown.filter((_, i) => i % 2 === rest).map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>);
         return (
           <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
             <div className="space-y-4 min-w-0">
-              {!labs.newHome && labs.reminders && reminders.length > 0 && (
-                <section className="rounded-card border border-warning/40 bg-warning/10 p-3.5 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <i className="fa-solid fa-bell text-warning text-body"></i>
-                    <span className="flex-1 text-body font-semibold text-primary">{t('remTitle', { n: reminders.length })}</span>
-                    {notifPerm !== 'granted' && <button onClick={askNotif} className="text-small text-accent font-medium">{t('remAllow')}</button>}
-                  </div>
-                  {reminders.map(r => (
-                    <div key={r.kind + r.cat} className="flex items-center gap-2.5 rounded-xl bg-surface/80 px-2.5 py-2">
-                      <ItemIcon spec={iconFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} tint={tintFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} size={26} />
-                      <button onClick={() => showItem(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="flex-1 min-w-0 text-start">
-                        <span className="block text-body text-primary truncate">{r.cat}</span>
-                        <span className={`block text-small ${r.when === 'overdue' || r.when === 'late' ? 'text-expense' : 'text-secondary'}`}>{t('rem_' + r.when)}{r.day ? ` · ${t('kDueDay', { d: r.day })}` : ''}</span>
-                      </button>
-                      <span className="font-mono text-body text-primary">{fmtCents(r.amount)}</span>
-                      <button onClick={() => toggleDone(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="shrink-0 px-2.5 py-1 rounded-full bg-accent text-white text-small font-semibold">
-                        {t(r.kind === 'bill' ? 'itemMarkPaid' : 'itemMarkReceived')}
-                      </button>
-                    </div>
-                  ))}
-                </section>
-              )}
               {noAccess && (
                 <section className="rounded-card border border-warning/40 bg-warning/10 p-4 space-y-2">
                   <div className="text-title font-semibold text-primary"><i className="fa-solid fa-lock me-2 text-warning"></i>{t('noAccessTitle')}</div>
@@ -4661,7 +4645,7 @@
                 </div>
               </section>
 
-              {labs.newHome && renderToday()}
+              {renderToday()}
               <div className="grid grid-cols-4 gap-2">
                 {quick.map(([icon, label, fn]) => (
                   <button key={label} onClick={fn} className="card py-3 flex flex-col items-center gap-1.5 hover:bg-subtle active:scale-[.98] transition">
@@ -6056,16 +6040,27 @@
           {toastMsg && (
             <div
               role="status"
-              className="fixed z-[60] left-1/2 -translate-x-1/2 bg-primary text-surface text-small rounded-lg ps-3.5 pe-2 py-2 shadow-lg max-w-[calc(100%-32px)] flex items-center gap-3"
+              className="fixed z-[80] left-1/2 -translate-x-1/2 bg-primary text-surface text-small rounded-lg ps-3.5 pe-2 py-2 shadow-lg max-w-[calc(100%-32px)] flex items-center gap-3"
               style={{ bottom: 'calc(150px + env(safe-area-inset-bottom, 0px))' }}
             >
-              <span className="py-0.5">{toastMsg.text}</span>
+              <span className="py-0.5 whitespace-pre-line">{toastMsg.text}</span>
               {toastMsg.undo && (
                 <button onClick={handleUndo} className="shrink-0 px-2 py-1 rounded font-semibold underline underline-offset-2">
                   {t('undoBtn')}
                 </button>
               )}
             </div>
+          )}
+
+          {confirmDlg && (
+            <Modal layer="z-[75]" onClose={() => setConfirmDlg(null)} title={<><i className="fa-solid fa-circle-question text-secondary"></i><span>{t('confirmTitle')}</span></>}>
+              <p className="text-body text-primary leading-relaxed whitespace-pre-line">{confirmDlg.text}</p>
+              <div className="flex gap-2 pt-2 border-t border-subtle">
+                <button autoFocus onClick={() => setConfirmDlg(null)} className="flex-1 py-2 bg-subtle text-secondary rounded-lg hover:text-primary">{t('cancelBtn')}</button>
+                <button onClick={() => { const fn = confirmDlg.onYes; setConfirmDlg(null); fn(); }}
+                  className="flex-1 py-2 rounded-lg bg-expense text-white font-semibold">{confirmDlg.yesLabel}</button>
+              </div>
+            </Modal>
           )}
 
           {/* SAVINGS GOAL DIALOG */}
@@ -6099,9 +6094,11 @@
                 {goalModal.id && (
                   <button
                     onClick={() => {
-                      if (!confirm(t('goalDeleteConfirm', { name: goalModal.name }))) return;
-                      mutate(d => { d.goals = d.goals.filter(x => x.id !== goalModal.id); });
-                      setGoalModal(null);
+                      const id = goalModal.id;
+                      askConfirm(t('goalDeleteConfirm', { name: goalModal.name }), () => {
+                        mutate(d => { d.goals = d.goals.filter(x => x.id !== id); });
+                        setGoalModal(null);
+                      }, t('deleteCategoryBtn'));
                     }}
                     className="px-3 py-1.5 rounded bg-expense/10 border border-expense/20 text-expense"
                   >🗑</button>
@@ -7587,7 +7584,7 @@
                   <span className="text-small text-primary shrink-0">{t('mergeLabel')}</span>
                   <select data-free value="" onChange={(e) => {
                       const to = e.target.value; const { type, cat } = activeEditCat;
-                      if (to && window.confirm(t('mergeConfirm', { from: cat, to }))) { mergeItems(type, cat, to); setActiveEditCat(null); }
+                      if (to) askConfirm(t('mergeConfirm', { from: cat, to }), () => { mergeItems(type, cat, to); setActiveEditCat(null); }, t('mergeBtn'));
                     }}
                     className="flex-1 min-w-0 bg-surface border border-subtle rounded-lg px-2 py-1.5 text-small text-primary">
                     <option value="">{t('mergePick')}</option>
@@ -7835,7 +7832,7 @@
 
                   <div className="space-y-1">
                     <label className="text-small text-secondary block mb-1">{t('labsTitle')}</label>
-                    {[['newHome', 'labsNewHome'], ['nowToday', 'labsNowToday'], ['reminders', 'labsReminders'], ['importAmount', 'labsImportAmount'], ['closeMonth', 'labsCloseMonth'], ['splitUp', 'labsSplitUp']].map(([k, lbl]) => (
+                    {[['importAmount', 'labsImportAmount'], ['closeMonth', 'labsCloseMonth'], ['splitUp', 'labsSplitUp']].map(([k, lbl]) => (
                       <label key={k} className="flex items-center justify-between gap-2 rounded bg-subtle/60 px-2 py-1.5 cursor-pointer">
                         <span className="text-small text-primary">{t(lbl)}</span>
                         <input type="checkbox" checked={!!labs[k]} onChange={(e) => setLab(k, e.target.checked)} className="w-4 h-4" />
@@ -7881,10 +7878,12 @@
                         const r = new FileReader();
                         r.onload = (ev) => {
                           try {
-                            replaceState(normalizeState(JSON.parse(ev.target.result)));
-                            alert(t('importSuccess'));
+                            const next = normalizeState(JSON.parse(ev.target.result));
+                            undoRef.current = dataRef.current;
+                            replaceState(next);
+                            showToast(t('importSuccess'), true);
                             setIsBurgerOpen(false);
-                          } catch(err) { alert(t('importError')); }
+                          } catch(err) { showToast(t('importError')); }
                         };
                         r.readAsText(f);
                       }}
@@ -7901,11 +7900,12 @@
                         <span className="font-mono text-secondary">{b.day.split('-').reverse().join('.')}</span>
                         <button
                           onClick={() => {
-                            if (!confirm(t('autoBackupConfirm', { day: b.day.split('-').reverse().join('.') }))) return;
-                            undoRef.current = dataRef.current;
-                            replaceState(normalizeState(b.data));
-                            setIsBurgerOpen(false);
-                            showToast(t('autoBackupRestored'), true);
+                            askConfirm(t('autoBackupConfirm', { day: b.day.split('-').reverse().join('.') }), () => {
+                              undoRef.current = dataRef.current;
+                              replaceState(normalizeState(b.data));
+                              setIsBurgerOpen(false);
+                              showToast(t('autoBackupRestored'), true);
+                            }, t('autoBackupRestore'));
                           }}
                           className="text-accent hover:underline"
                         >
@@ -7920,10 +7920,10 @@
                 <div className="pt-3 border-t border-subtle">
                   <button
                     onClick={() => {
-                      if (confirm(t('confirmClear'))) {
+                      askConfirm(t('confirmClear'), () => {
                         replaceState(activeHousehold === HOUSEHOLD_IDS[0] ? normalizeState(null) : freshHousehold());
                         setIsBurgerOpen(false);
-                      }
+                      }, t('clearAll'));
                     }}
                     className="text-small text-expense underline text-center"
                   >

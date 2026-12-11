@@ -402,7 +402,7 @@
       return state;
     };
 
-    function Modal({ title, onClose, children, size = 'max-w-sm', titleClass = 'text-primary', inline = false }) {
+    function Modal({ title, onClose, children, size = 'max-w-sm', titleClass = 'text-primary', inline = false, layer = 'z-[70]' }) {
       useEffect(() => {
         if (inline) return;
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -415,7 +415,7 @@
         return <section className="card p-4 space-y-3 text-small">{children}</section>;
       }
       return (
-        <div className="backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-end sm:items-center justify-center sm:p-4"
+        <div className={`backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm ${layer} flex items-end sm:items-center justify-center sm:p-4`}
           onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
           <div role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-small max-h-[92vh] overflow-y-auto`}>
             <div className="sm:hidden mx-auto -mt-1 mb-1 h-1 w-10 rounded-full bg-subtle"></div>
