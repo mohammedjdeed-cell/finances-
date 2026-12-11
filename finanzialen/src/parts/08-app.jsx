@@ -3523,10 +3523,6 @@
         return <div className="min-w-0">{body}</div>;
       };
 
-      const ACCOUNT_KINDS = [['main', 'accountMain'], ['gateway', 'accountGateway'], ['cash', 'accountCash'], ['savings', 'accountSavings']];
-      const ACCOUNT_ICON = { main: 'fa-building-columns', gateway: 'fa-arrow-right-arrow-left', cash: 'fa-wallet', savings: 'fa-piggy-bank' };
-      const ACCOUNT_TINT = { main: COLOR.accent, gateway: '#8b5cf6', cash: '#16a34a', savings: '#d97706' };
-
       // Everything the screens (09-15) read from MainApp.
       const app = {
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
@@ -4302,7 +4298,6 @@
             const f = entrySheet;
             const set = (patch) => setEntrySheet(prev => ({ ...prev, ...patch }));
             const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
-            const chip = (on) => `px-3 py-1.5 rounded-full text-small border transition ${on ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle bg-subtle/60 text-secondary'}`;
             const ok = parseAmount(f.amount) !== null;
             return (
               <Modal size="max-w-md" onClose={() => setEntrySheet(null)} title={<><ItemIcon spec={f.cat === '__new' ? (autoIcon(f.newName) || { kind: 'symbol', icon: 'fa-plus' }) : iconFor(f.type, f.cat)} tint={tintFor(f.type, f.cat)} size={22} /><span>{t('entryTitle')}</span></>}>
@@ -4397,15 +4392,12 @@
                 {data.accounts.length > 0 && (
                   <div className="space-y-1">
                     <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkAccount')}</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => set({ account: '' })} className={chip(!f.account)}>{t('bkNoAccount')}</button>
-                      {data.accounts.map(a => <button key={a.id} type="button" onClick={() => set({ account: a.id })} className={chip(f.account === a.id)}>{a.name}</button>)}
-                    </div>
+                    <AccountGrid accounts={data.accounts} value={f.account} onPick={(id) => set({ account: id })} noneLabel={t('bkNoAccount')} />
                   </div>
                 )}
                 <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWho')}</span>
-                  <div className="flex flex-wrap gap-1.5">{WHO.map(w => <button key={w} type="button" onClick={() => set({ who: w })} className={chip(f.who === w)}>{whoLabel(w)}</button>)}</div>
+                  <div className="grid grid-cols-3 gap-1.5">{WHO.map(w => <button key={w} type="button" onClick={() => set({ who: w })} className={`px-2 py-2 rounded-xl text-small truncate ${optionCls(f.who === w)}`}>{whoLabel(w)}</button>)}</div>
                 </div>
                 <input data-free value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder={t('bkNote')}
                   className="w-full bg-subtle border border-subtle rounded-xl px-3 py-2.5 text-body text-primary outline-none" />

@@ -1,3 +1,34 @@
+    // One look for every option you pick in a form: a soft tile, outlined in accent when chosen.
+    const optionCls = (on) => `border transition active:scale-95 ${on ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-transparent bg-subtle/60 text-secondary hover:bg-subtle hover:text-primary'}`;
+
+    // Account kinds, in the order the Accounts tab lists them.
+    const ACCOUNT_KINDS = [['main', 'accountMain'], ['gateway', 'accountGateway'], ['cash', 'accountCash'], ['savings', 'accountSavings']];
+    const ACCOUNT_ICON = { main: 'fa-building-columns', gateway: 'fa-arrow-right-arrow-left', cash: 'fa-wallet', savings: 'fa-piggy-bank' };
+    const ACCOUNT_TINT = { main: COLOR.accent, gateway: '#8b5cf6', cash: '#16a34a', savings: '#d97706' };
+
+    // Accounts as an even grid of tiles with their bank logos, ordered like the Accounts tab.
+    function AccountGrid({ accounts, value, onPick, noneLabel, disabledId }) {
+      const order = ACCOUNT_KINDS.map(k => k[0]);
+      const list = [...accounts].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+      const tile = (on) => `flex items-center gap-2 min-w-0 ps-1.5 pe-2.5 py-1.5 rounded-xl text-small text-start disabled:opacity-30 ${optionCls(on)}`;
+      return (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          {noneLabel && (
+            <button type="button" onClick={() => onPick('')} className={tile(!value)}>
+              <span className="w-6 h-6 shrink-0 rounded-[9px] bg-subtle flex items-center justify-center text-tertiary"><i className="fa-solid fa-ban text-micro"></i></span>
+              <span className="truncate">{noneLabel}</span>
+            </button>
+          )}
+          {list.map(a => (
+            <button key={a.id} type="button" onClick={() => onPick(a.id)} disabled={a.id === disabledId} className={tile(value === a.id)}>
+              <ItemIcon size={24} spec={autoIcon(a.name) || { kind: 'symbol', icon: ACCOUNT_ICON[a.kind] }} tint={ACCOUNT_TINT[a.kind]} />
+              <span className="truncate">{a.name}</span>
+            </button>
+          ))}
+        </div>
+      );
+    }
+
     function ItemIcon({ spec, tint = COLOR.muted, size = 28 }) {
       const box = { width: size, height: size, minWidth: size };
       const [failed, setFailed] = useState(false);

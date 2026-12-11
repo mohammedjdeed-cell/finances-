@@ -177,7 +177,6 @@
       if (bk.cat && bk.cat !== '__new' && !shown.includes(bk.cat) && items.includes(bk.cat)) shown = [bk.cat, ...shown.slice(0, 10)];
       const isoOf = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
       const yesterday = (() => { const dt = new Date(); dt.setDate(dt.getDate() - 1); return isoOf(dt); })();
-      const chip = (on) => `px-3 py-1.5 rounded-full text-small border transition ${on ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle bg-subtle/60 text-secondary hover:text-primary'}`;
       const label = (txt) => <div className="text-small font-semibold uppercase tracking-wide text-tertiary">{txt}</div>;
       const amountOk = parseAmount(bk.amount) !== null;
 
@@ -234,14 +233,7 @@
 
             {type === 'transfer' && (() => {
               const pick = (key) => (
-                <div className="flex flex-wrap gap-1.5">
-                  {data.accounts.map(a => (
-                    <button key={a.id} type="button" onClick={() => setB({ [key]: a.id })} disabled={key === 'to' && bk.from === a.id}
-                      className={`${chip(bk[key] === a.id)} disabled:opacity-30`}>
-                      <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-small me-1.5 opacity-60`}></i>{a.name}
-                    </button>
-                  ))}
-                </div>
+                <AccountGrid accounts={data.accounts} value={bk[key]} onPick={(id) => setB({ [key]: id })} disabledId={key === 'to' ? bk.from : null} />
               );
               return (
                 <div className={`space-y-3 ${bk.err === 'accounts' ? 'rounded-xl ring-2 ring-expense/40 p-2' : ''}`}>
@@ -268,9 +260,9 @@
                       <button key={id} type="button"
                         onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill' || bk.date <= todayIso,
                           ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false })}
-                        className={`flex flex-col items-center gap-1 rounded-xl py-2 border transition active:scale-95 ${curKind === id ? 'border-accent bg-accent/10 text-primary' : 'border-subtle bg-subtle/50 text-secondary'}`}>
+                        className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${optionCls(curKind === id)}`}>
                         <i className={`fa-solid ${ic} text-title`}></i>
-                        <span className="text-small leading-tight text-center font-medium">{lbl}</span>
+                        <span className="text-small leading-tight text-center">{lbl}</span>
                       </button>
                     ))}
                   </div>
@@ -302,9 +294,9 @@
                   return (
                     <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
                       setB({ cat: c, shop: '', kind: kindOf(c), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
-                      className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border transition active:scale-95 ${on ? 'border-accent bg-accent/10' : 'border-transparent bg-subtle/50 hover:bg-subtle'}`}>
+                      className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
                       <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
-                      <span className={`w-full text-center text-small leading-tight truncate ${on ? 'text-primary font-semibold' : 'text-secondary'}`}>{c}</span>
+                      <span className="w-full text-center text-small leading-tight truncate">{c}</span>
                     </button>
                   );
                 })}
@@ -508,50 +500,43 @@
               })()}
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                {label(t('bkWhen'))}
-                <span className="text-small font-medium text-primary">{new Date(bk.date + 'T12:00').toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-              </div>
-              {/* The last 7 days as tappable days, newest first; any other date through the calendar button. */}
-              <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-                {(() => {
-                  const older = (() => { const dt = new Date(); dt.setDate(dt.getDate() - 6); return bk.date < isoOf(dt) || bk.date > todayIso; })();
-                  return (
-                    <label className={`relative shrink-0 w-[54px] rounded-xl py-1.5 flex flex-col items-center justify-center gap-0.5 border cursor-pointer transition active:scale-95 ${older ? 'border-accent bg-accent text-white' : 'border-dashed border-strong text-secondary'}`}>
-                      <i className="fa-regular fa-calendar text-title"></i>
-                      <span className="text-micro leading-none">{older ? new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short' }).format(new Date(bk.date + 'T12:00')) : t('bkOther')}</span>
+            {(() => {
+              // The last 7 days as one even row, oldest to today; any other date through the date button above it.
+              const days = Array.from({ length: 7 }, (_, i) => { const dt = new Date(); dt.setDate(dt.getDate() - 6 + i); return dt; });
+              const older = !days.some(dt => isoOf(dt) === bk.date);
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    {label(t('bkWhen'))}
+                    <label className={`relative flex items-center gap-1.5 px-2.5 py-1 rounded-full text-small cursor-pointer ${optionCls(older)}`}>
+                      <i className="fa-regular fa-calendar text-micro"></i>
+                      <span>{new Date(bk.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short', ...(bk.date.slice(0, 4) !== todayIso.slice(0, 4) ? { year: 'numeric' } : {}) })}</span>
+                      <i className="fa-solid fa-chevron-down text-micro opacity-60"></i>
                       <input data-free type="date" value={bk.date} onChange={(e) => e.target.value && setB({ date: e.target.value })}
                         onClick={(e) => { try { e.currentTarget.showPicker(); } catch (err) {} }}
                         aria-label={t('bkOther')} className="absolute inset-0 opacity-0 cursor-pointer" />
                     </label>
-                  );
-                })()}
-                {Array.from({ length: 7 }, (_, i) => {
-                  const dt = new Date(); dt.setDate(dt.getDate() - i);
-                  const iso = isoOf(dt), on = bk.date === iso;
-                  return (
-                    <button key={iso} type="button" onClick={() => setB({ date: iso })}
-                      className={`shrink-0 w-[54px] rounded-xl py-1.5 flex flex-col items-center gap-0.5 border transition active:scale-95 ${on ? 'border-accent bg-accent text-white' : 'border-subtle bg-subtle/60 text-secondary hover:text-primary'}`}>
-                      <span className="text-micro leading-none max-w-full truncate px-0.5">{i === 0 ? t('bkToday') : i === 1 ? t('bkYesterday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
-                      <span className="text-title leading-none font-semibold">{dt.getDate()}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {days.map((dt, i) => {
+                      const iso = isoOf(dt);
+                      return (
+                        <button key={iso} type="button" onClick={() => setB({ date: iso })} aria-pressed={bk.date === iso}
+                          className={`min-w-0 rounded-xl py-1.5 flex flex-col items-center gap-0.5 ${optionCls(bk.date === iso)}`}>
+                          <span className="text-micro leading-none">{i === 6 ? t('bkToday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
+                          <span className="text-title leading-none font-semibold">{dt.getDate()}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {data.accounts.length > 0 && type !== 'transfer' && (
               <div className="space-y-2">
                 {label(t('bkAccount'))}
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => setB({ account: '' })} className={chip(!bk.account)}>{t('bkNoAccount')}</button>
-                  {data.accounts.map(a => (
-                    <button key={a.id} type="button" onClick={() => setB({ account: a.id })} className={chip(bk.account === a.id)}>
-                      <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-small me-1.5 opacity-60`}></i>{a.name}
-                    </button>
-                  ))}
-                </div>
+                <AccountGrid accounts={data.accounts} value={bk.account} onPick={(id) => setB({ account: id })} noneLabel={t('bkNoAccount')} />
               </div>
             )}
 
@@ -598,8 +583,8 @@
 
             <div className={`space-y-2 ${type === 'transfer' ? 'hidden' : ''}`}>
               {label(t('bkWho'))}
-              <div className="flex flex-wrap gap-1.5">
-                {WHO.map(w => <button key={w} type="button" onClick={() => setB({ who: w })} className={chip(bk.who === w)}>{whoLabel(w)}</button>)}
+              <div className="grid grid-cols-3 gap-1.5">
+                {WHO.map(w => <button key={w} type="button" onClick={() => setB({ who: w })} className={`px-2 py-2 rounded-xl text-small truncate ${optionCls(bk.who === w)}`}>{whoLabel(w)}</button>)}
               </div>
             </div>
 
