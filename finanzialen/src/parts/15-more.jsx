@@ -112,21 +112,21 @@
                               const c = accountCheck.find(x => x.a.id === a.id);
                               return (
                                 <div key={a.id} className="acct-row group">
-                                  <div className="flex items-center gap-3 ps-3 pe-2 py-2.5">
+                                  <div className="flex items-center gap-3 ps-3 pe-1.5 py-2.5">
                                     <ItemIcon size={38} spec={autoIcon(a.name) || { kind: 'symbol', icon: ACCOUNT_ICON[kind] }} tint={ACCOUNT_TINT[kind]} />
                                     <div className="flex-1 min-w-0">
-                                      <input value={a.name} onChange={(e) => updateAccount(a.id, { name: e.target.value })} aria-label={t('accountName')}
+                                      <AccountNameInput value={a.name} onChange={(v) => updateAccount(a.id, { name: v })} aria-label={t('accountName')}
                                         className="block w-full min-w-0 bg-transparent text-title font-semibold text-primary outline-none truncate rounded focus:bg-subtle" />
-                                      <span className="flex items-center gap-1.5 text-small text-tertiary">
+                                      <span className="flex items-center gap-1.5 text-small text-tertiary whitespace-nowrap min-w-0">
                                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${fresh ? 'bg-income' : a.updated ? 'bg-warning' : 'bg-current opacity-40'}`}></span>
-                                        {a.updated ? t('accountsUpdated', { day: fmtDay(a.updated) }) : t('accountsNever')}
+                                        <span className="truncate">{a.updated ? t('accountsUpdated', { day: fmtDay(a.updated) }) : t('accountsNever')}</span>
                                       </span>
                                     </div>
                                     <BalanceInput value={a.balance} fmt={fmtCents} aria-label={a.name}
                                       onChange={(v) => updateAccount(a.id, { balance: v, updated: todayISO() })}
-                                      className={`w-32 shrink-0 text-title font-semibold ${(a.balance || 0) < 0 ? 'text-expense' : 'text-primary'}`} />
+                                      className={`w-28 shrink-0 -me-1 text-title font-semibold ${(a.balance || 0) < 0 ? 'text-expense' : 'text-primary'}`} />
                                     <button data-edit onClick={() => removeAccount(a.id)} aria-label={t('iouDelete')}
-                                      className="acct-del w-7 h-7 shrink-0 rounded-full text-tertiary hover:text-expense hover:bg-expense/10 transition sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100">
+                                      className="acct-del w-7 h-7 shrink-0 rounded-full text-tertiary hover:text-expense hover:bg-expense/10 transition-all overflow-hidden sm:w-0 sm:-ms-3 sm:opacity-0 sm:group-hover:w-7 sm:group-hover:ms-0 sm:group-hover:opacity-100 focus:w-7 focus:ms-0 focus:opacity-100">
                                       <i className="fa-regular fa-trash-can text-small"></i>
                                     </button>
                                   </div>

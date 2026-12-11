@@ -114,6 +114,17 @@
       );
     }
 
+    // An account name: next to its bank logo only the owner part shows ("Revolut Joint" -> "Joint"); tap to edit the full name.
+    function AccountNameInput({ value, onChange, className = '', ...rest }) {
+      const [editing, setEditing] = useState(false);
+      return (
+        <input {...rest} value={editing ? value : shortAccountName(value)} title={value}
+          onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          onChange={(e) => onChange(e.target.value)} className={className} />
+      );
+    }
+
     // An account balance shown as a figure; tap to type. Only digits, a decimal mark and a leading minus get in.
     function BalanceInput({ value, onChange, fmt, className = '', ...rest }) {
       const [draft, setDraft] = useState(null);
