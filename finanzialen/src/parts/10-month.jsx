@@ -1,0 +1,465 @@
+    // Month: income, expenses and calendar of the selected month.
+    // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
+    function MonthScreen() {
+      const {
+        lang, t, data, selectedYear, selectedMonth, setView, monthPane, setMonthPane, setShowEmpty,
+        showEmpty, cuSpread, setCuSpread, dismissed, setOpenBrackets, expFilter, setExpFilter, openItem,
+        setOpenItem, addingTo, setAddingTo, addAmount, setAddAmount, highlightedCategory,
+        setSmartDeleteModal, mutate, fmtCents, fmt, monthLabel, getNode, getMeta, getTarget, payday,
+        isReceiptItem, isForNextItem, periodSpent, groupName, getNotes, updateNode, forwardTimeline,
+        groupView, fmtBalance, prevMonthOf, handleCreateCategory, handleOpenEditCategory, isGroupOpen,
+        anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
+        groupForKind, addFor, showItem, toggleDone, openGroupModal, renderTxRow, iconFor, tintFor,
+        KIND_PILL, kindLabel, dismiss, MB, renderCalendar,
+      } = useContext(AppContext);
+
+      const toggleBracket = (id) => setOpenBrackets(prev => ({ ...prev, [id]: !isGroupOpen(id) }));
+      const toggleAllBrackets = () => {
+        const nextState = {};
+        data.groups.forEach(g => { nextState[g.id] = anyGroupClosed; });
+        setOpenBrackets(prev => ({ ...prev, ...nextState }));
+      };
+      // Receipts of one item inside the budget month (payday of the month before → day before payday).
+      const periodTx = (cat) => {
+        const idx = timelineIndex(selectedYear, selectedMonth);
+        const prev = idx > 0 ? TIMELINE[idx - 1] : null;
+        const iso = (yr, m, day) => `${yr}-${pad2(ALL_MONTHS.indexOf(m) + 1)}-${pad2(day)}`;
+        const from = prev ? iso(prev.yr, prev.m, payday) : '0000';
+        const until = iso(selectedYear, selectedMonth, payday);
+        return (data.tx || [])
+          .filter(x => x.type === 'expenses' && x.cat === cat && x.date >= from && x.date < until)
+          .sort((a, b) => a.date < b.date ? 1 : -1);
+      };
+      const submitInlineReceipt = (cat) => {
+        const amount = parseAmount(addAmount);
+        if (amount === null) return;
+        addReceipt(cat, amount);
+        setAddingTo(null);
+        setAddAmount("");
+      };
+      // "+ Add item" anywhere opens the one Add screen with a new item started.
+      const startNewItem = (type, gid = null) => {
+        const status = monthStatus(selectedYear, selectedMonth);
+        const date = status === 'current' ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01`;
+        const kind = type === 'incomes' ? 'regular' : gid ? kindForGroup(type, gid) : 'purchase';
+        setB({ type, cat: '__new', newName: '', newGroup: gid || (type === 'expenses' ? groupForKind(kind) : ''), kind, every: 1, payDay: '', paidNow: kind === 'purchase' || kind === 'bill' || kind === 'sub', date, q: '', amount: '', shop: '', parts: [] });
+        setView('book');
+      };
+      // A variable group's target applies from the selected month onward.
+      const setGroupTarget = (gid, value) => {
+        const amount = parseFloat(value);
+        const startIdx = timelineIndex(selectedYear, selectedMonth);
+        mutate(d => {
+          if (!d.targets[gid]) d.targets[gid] = {};
+          TIMELINE.forEach(({ yr, m }, idx) => {
+            if (idx < startIdx) return;
+            if (!d.targets[gid][yr]) d.targets[gid][yr] = {};
+            d.targets[gid][yr][m] = isNaN(amount) ? 0 : amount;
+          });
+        });
+      };
+      const renderItemRow = (type, cat, kind) => {
+        const key = `${type}:${cat}`;
+        const node = getNode(type, cat, selectedYear, selectedMonth);
+        const meta = getMeta(type, cat);
+        const notes = getNotes(type, cat);
+        const isVar = kind === 'variable' && !meta.oneTime;
+        const done = !isVar && node.actual > 0;
+        const isOpen = openItem === key;
+        const isFresh = highlightedCategory === cat;
+        const shown = isVar ? periodSpent(cat, selectedYear, selectedMonth) : knownAmount(node);
+        let sub;
+        const entries = isVar && payday ? periodTx(cat) : monthTx(type, cat);
+        if (isVar) {
+          const count = entries.length + (node.receipts || 0);
+          sub = count > 1 ? t('receiptsCount', { n: count })
+            : count === 1 ? t('receiptsOne')
+            : node.actual > 0 ? '' : t('nothingYet');
+        } else if (done) {
+          sub = (type === 'incomes' ? t('receivedLabel') : t('paidLabel')) +
+            (node.budget > 0 && node.actual !== node.budget ? ` · ${t('planLabel')} ${fmtCents(node.budget)}` : '');
+        } else if (node.budget > 0) {
+          sub = type === 'incomes' ? t('expectedLabel') : meta.payDay ? t('dueOn', { day: meta.payDay }) : t('notPaidYet');
+        } else {
+          sub = t('groupNothingPlanned');
+        }
+        if (meta.oneTime && kind !== 'oneoff') sub = `${t('badgeOneTime')}${sub ? ' · ' + sub : ''}`;
+        if (isForNextItem(type, cat)) {
+          const nxt = TIMELINE[timelineIndex(selectedYear, selectedMonth) + 1];
+          if (nxt) sub = `${t('forNextBadge', { month: formatMonth(nxt.m, lang) })}${sub ? ' · ' + sub : ''}`;
+        }
+        const toggleOpen = () => setOpenItem(isOpen ? null : key);
+
+        return (
+          <div key={key} className={`rounded-md ${isFresh ? 'animate-flash ring-1 ring-accent' : ''}`}>
+            <div className="grid grid-cols-[28px_30px_minmax(0,1fr)_auto] items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-subtle/60">
+              {isVar ? (
+                <button
+                  onClick={() => addFor(type, cat)}
+                  aria-label={t('addReceiptTo', { name: cat })}
+                  className="w-7 h-7 rounded-md border border-subtle bg-surface-elevated text-secondary hover:text-primary hover:border-strong text-title leading-none"
+                >
+                  +
+                </button>
+              ) : (
+                <button
+                  onClick={() => toggleDone(type, cat)}
+                  aria-pressed={done}
+                  aria-label={t(type === 'incomes' ? 'markReceivedAria' : 'markPaidAria', { name: cat })}
+                  className={`w-[22px] h-[22px] rounded-full border-[1.5px] flex items-center justify-center text-small leading-none transition ${
+                    done ? 'bg-income border-income text-white' : 'border-strong text-transparent hover:border-income'
+                  }`}
+                >
+                  ✓
+                </button>
+              )}
+              <button onClick={() => handleOpenEditCategory(type, cat)} aria-label={t('iconLabel')} className="rounded-[9px]">
+                <ItemIcon spec={iconFor(type, cat)} tint={tintFor(type, cat)} size={30} />
+              </button>
+              <button onClick={() => showItem(type, cat)} className="text-start min-w-0">
+                <span className={`block truncate text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}>{cat}</span>
+                <span className="block truncate text-small text-tertiary">
+                  {sub}{notes.length > 0 ? `${sub ? ' · ' : ''}✎ ${notes.length}` : ''}
+                </span>
+              </button>
+              <button
+                onClick={() => showItem(type, cat)}
+                className={`font-mono text-small text-end ${done ? 'text-tertiary' : type === 'incomes' ? 'text-income' : 'text-primary'}`}
+              >
+                {fmtCents(shown)}
+              </button>
+            </div>
+
+            {isVar && addingTo === key && (
+              <form onSubmit={(e) => { e.preventDefault(); submitInlineReceipt(cat); }} className="flex gap-1.5 ps-[5.25rem] pe-2 pb-2">
+                <input
+                  autoFocus
+                  inputMode="decimal"
+                  value={addAmount}
+                  onChange={(e) => setAddAmount(cleanAmount(e.target.value))}
+                  placeholder="0,00 €"
+                  aria-label={t('addReceiptTo', { name: cat })}
+                  className="flex-1 min-w-0 bg-subtle border border-strong rounded px-2 py-1 font-mono text-title text-end text-primary outline-none"
+                />
+                <button type="submit" className="px-3 py-1 rounded bg-primary text-surface font-semibold text-small">{t('addBtn')}</button>
+                <button type="button" onClick={() => setAddingTo(null)} className="px-2 py-1 rounded bg-subtle text-secondary text-small">{t('cancelBtn')}</button>
+              </form>
+            )}
+
+            {isOpen && (
+              <div className="mx-2 mb-2 p-2 rounded-md bg-subtle/60 space-y-2">
+                <div className={`grid ${isVar ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
+                  {!isVar && (
+                    <label className="block">
+                      <span className="text-small text-secondary block mb-0.5">{t('planLabel')}</span>
+                      <MoneyInput
+                        value={node.budget}
+                        onChange={(v) => updateNode(type, cat, selectedYear, selectedMonth, 'budget', v)}
+                        className="bg-surface"
+                      />
+                    </label>
+                  )}
+                  <div className="block">
+                    <span className="text-small text-secondary block mb-0.5">
+                      {isVar ? t('spentTotalLabel', { month: formatMonth(selectedMonth, lang) }) : type === 'incomes' ? t('receivedLabel') : t('paidLabel')}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`flex-1 rounded px-2 py-1 bg-surface/60 text-end font-mono text-small font-semibold ${type === 'incomes' ? 'text-income' : 'text-primary'}`}>{fmtCents(node.actual)}</span>
+                      <button onClick={() => addFor(type, cat)} title={t('otAdd')} aria-label={t('otAdd')} className="w-7 h-7 rounded-lg bg-accent text-white shrink-0"><i className="fa-solid fa-plus text-small"></i></button>
+                    </div>
+                  </div>
+                </div>
+                {notes.length > 0 && (
+                  <ul className="text-small text-secondary space-y-0.5 ps-1">
+                    {notes.map((n, i) => <li key={i}>• {n}</li>)}
+                  </ul>
+                )}
+                {entries.length > 0 && (
+                  <div className="space-y-0.5">
+                    <div className="text-small text-secondary">{t('entriesLabel', { n: entries.length })}</div>
+                    {entries.map(x => renderTxRow(x, false))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1.5 text-small">
+                  <button onClick={() => handleOpenEditCategory(type, cat)}
+                    className="px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 active:scale-95 transition"
+                    style={{ background: tintFor(type, cat) + '22', color: tintFor(type, cat), border: `1px solid ${tintFor(type, cat)}55` }}>
+                    <i className="fa-solid fa-sliders text-small"></i>{t('actEditAll')}
+                  </button>
+                  <button onClick={() => setSmartDeleteModal({ type, cat })} className="px-3 py-1.5 rounded-lg border border-expense/30 bg-expense/10 text-expense flex items-center gap-1.5 active:scale-95 transition">
+                    <i className="fa-solid fa-trash-can text-small"></i>{t('deleteCategoryBtn')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+      // A clear "add" button in the group's own colour (instead of a small blue link).
+      const addPill = (label, color, onClick) => (
+        <button onClick={() => { haptic(8); onClick(); }}
+          className="flex-1 min-w-0 h-10 rounded-xl border border-dashed flex items-center justify-center gap-2 text-body font-semibold active:scale-[.97] hover:brightness-110 transition"
+          style={{ borderColor: color + '66', background: color + '14', color }}>
+          <span className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-white shadow-sm" style={{ background: color }}><i className="fa-solid fa-plus text-micro"></i></span>
+          <span className="truncate">{label}</span>
+        </button>
+      );
+      const renderGroup = (gv) => {
+        const { g } = gv;
+        const hex = GROUP_HEX[g.color] || GROUP_HEX.gray;
+        const open = isGroupOpen(g.id);
+        const isVar = g.kind === 'variable';
+        // Shops count only when something was spent this month (an old plan amount on a shop means nothing);
+        // bills count when planned or paid.
+        const hasAmount = (i) => isVar ? i.node.actual > 0 : (i.node.budget > 0 || i.node.actual > 0);
+        // Only items with a plan or an amount this month are shown; the rest is one tap away.
+        const revealed = !!showEmpty[g.id];
+        const emptyItems = gv.items.filter(i => !hasAmount(i) && !i.once);
+        const visible = gv.items.filter(i => hasAmount(i) || (revealed && !i.once));
+        const hidden = emptyItems.length;
+        let amount, sub, fill, over = false;
+        if (isVar) {
+          amount = fmtCents(gv.spent);
+          over = gv.target > 0 && gv.spent > gv.target;
+          sub = gv.target <= 0 ? t('groupNoTarget')
+            : over ? t('groupOverSub', { amount: fmtCents(gv.spent - gv.target), target: fmt(gv.target) })
+            : t('groupTargetSub', { target: fmt(gv.target), left: fmtCents(gv.target - gv.spent) });
+          fill = gv.target > 0 ? Math.min(100, (gv.spent / gv.target) * 100) : 0;
+        } else {
+          amount = fmtCents(gv.total);
+          sub = gv.n === 0 ? t('groupNothingPlanned')
+            : gv.open > 0 ? t('groupPaidSub', { n: gv.nPaid, m: gv.n, amount: fmtCents(gv.open) })
+            : t('groupAllPaid');
+          fill = gv.total > 0 ? Math.min(100, (gv.paid / gv.total) * 100) : 0;
+        }
+
+        return (
+          <section key={g.id} className="card overflow-hidden">
+            <div className="flex items-start gap-1 pe-2">
+              <button
+                onClick={() => toggleBracket(g.id)}
+                aria-expanded={open}
+                className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-3 items-center text-start ps-3.5 pt-3 pb-2"
+              >
+                <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: hex }}></span>
+                <span className="flex items-center gap-1.5 flex-wrap min-w-0">
+                  <span className="text-title font-semibold text-primary break-words min-w-0">{groupName(g)}</span>
+                  <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
+                  <span className="text-small text-tertiary">{t('itemsCount', { n: gv.items.length })}</span>
+                  <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                </span>
+                <span className="text-end">
+                  <span className="block font-mono text-title font-semibold text-primary">{amount}</span>
+                  <span className={`block text-small ${over ? 'text-expense' : 'text-secondary'}`}>{sub}</span>
+                </span>
+              </button>
+              <button
+                onClick={() => openGroupModal(g)}
+                aria-label={t('groupDialogEdit')}
+                title={t('groupDialogEdit')}
+                className="mt-3 w-7 h-7 rounded text-tertiary hover:text-primary hover:bg-subtle shrink-0 leading-none"
+              >
+                ⋯
+              </button>
+            </div>
+            <div className="pe-3.5 pb-3 ps-9">
+              <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
+                <div className="h-full rounded-full transition-all" style={{ width: `${fill}%`, background: over ? COLOR.expense : hex }}></div>
+              </div>
+            </div>
+
+            <div className={`fold ${open ? '' : 'closed'}`} aria-hidden={!open}><div>
+              <div className="border-t border-subtle p-1.5 space-y-0.5">
+                {isVar && (
+                  <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+                    <div className="min-w-0">
+                      <span className="text-small font-medium text-primary block" title={t('monthlyTargetHint', { month: monthLabel(selectedYear, selectedMonth) })}>{t('monthlyTarget')}</span>
+                    </div>
+                    <MoneyInput
+                      value={gv.target}
+                      onChange={(v) => setGroupTarget(g.id, v)}
+                      className="w-28 shrink-0"
+                      aria-label={`${groupName(g)} ${t('monthlyTarget')}`}
+                    />
+                  </div>
+                )}
+                {isVar && (() => {
+                  // Over budget last month? Preview taking it back from this month's target (or spread over 2–3 months).
+                  const prev = prevMonthOf(selectedYear, selectedMonth);
+                  if (!prev || monthStatus(selectedYear, selectedMonth) === 'past') return null;
+                  const prevSpent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + getNode('expenses', c, prev.yr, prev.m).actual, 0);
+                  const prevTarget = getTarget(g.id, prev.yr, prev.m);
+                  const over = round2(prevSpent - prevTarget);
+                  const key = `cu_${g.id}_${prev.yr}_${prev.m}`;
+                  if (prevTarget <= 0 || over < 1 || dismissed[key]) return null;
+                  const n = cuSpread[g.id] || 1;
+                  const cut = round2(over / n);
+                  const newTarget = Math.max(0, round2(gv.target - cut));
+                  const effect = round2(Math.max(gv.spent, gv.target) - Math.max(gv.spent, newTarget));
+                  const row = forwardTimeline[timelineIndex(selectedYear, selectedMonth)];
+                  const end = row?.endProjectedBalance;
+                  const apply = () => {
+                    const i0 = timelineIndex(selectedYear, selectedMonth);
+                    mutateWithUndo(d => {
+                      for (let k = 0; k < n; k++) {
+                        const p = TIMELINE[i0 + k]; if (!p) break;
+                        if (!d.targets[g.id]) d.targets[g.id] = {};
+                        if (!d.targets[g.id][p.yr]) d.targets[g.id][p.yr] = {};
+                        const cur = getTarget(g.id, p.yr, p.m);
+                        d.targets[g.id][p.yr][p.m] = Math.max(0, round2(cur - cut));
+                      }
+                    }, t('cuApplied', { group: groupName(g), amount: fmt(over) }));
+                    dismiss(key);
+                  };
+                  return (
+                    <div className="mx-1 my-1 rounded-xl border border-warning/40 bg-warning/10 p-2.5 space-y-2">
+                      <div className="text-small text-primary leading-snug">
+                        <i className="fa-solid fa-scale-balanced text-warning me-1.5"></i>
+                        {t('cuOver', { month: formatMonth(prev.m, lang), amount: fmt(over), target: fmt(prevTarget) })}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-small">
+                        <span className="text-secondary">{t('cuSpread')}</span>
+                        {[1, 2, 3].map(k => (
+                          <button key={k} onClick={() => setCuSpread(sp => ({ ...sp, [g.id]: k }))}
+                            className={`px-2 py-0.5 rounded-full border ${n === k ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{k === 1 ? t('cuOneMonth') : t('cuMonths', { n: k })}</button>
+                        ))}
+                      </div>
+                      <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-small space-y-1">
+                        <div className="flex justify-between"><span className="text-secondary">{t('cuTarget', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmt(gv.target)} → <b>{fmt(newTarget)}</b>{n > 1 ? ` · ${t('cuPerMonth', { n })}` : ''}</span></div>
+                        <div className="flex justify-between"><span className="text-secondary">{t('cuLeft')}</span><span className={`font-mono ${newTarget - gv.spent < 0 ? 'text-expense' : 'text-primary'}`}>{fmt(newTarget - gv.spent)}</span></div>
+                        {end != null && <div className="flex justify-between"><span className="text-secondary">{t('cuEnd', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmtBalance(end)} → <b className="text-income">{fmtBalance(end + effect)}</b></span></div>}
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={apply} className="flex-1 py-1.5 rounded-lg bg-accent text-white text-small font-semibold">{t('cuApply')}</button>
+                        <button onClick={() => dismiss(key)} className="px-3 py-1.5 rounded-lg bg-subtle text-secondary text-small">{t('cuSkip')}</button>
+                      </div>
+                    </div>
+                  );
+                })()}
+                {visible.map(i => renderItemRow('expenses', i.cat, g.kind))}
+                {visible.length === 0 && hidden === 0 && <p className="px-2 py-1.5 text-small text-tertiary">{t('groupNothingPlanned')}</p>}
+                {isVar && revealed && (() => {
+                  const existing = new Set(data.categories.expenses.map(c => c.toLowerCase()));
+                  const ideas = (STORE_SUGGESTIONS[g.id] || []).filter(n => !existing.has(n.toLowerCase()));
+                  if (!ideas.length) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
+                      <span className="text-small text-tertiary">{t('quickStores')}</span>
+                      {ideas.map(n => (
+                        <button
+                          key={n}
+                          onClick={() => handleCreateCategory('expenses', n, g.id, 'variable', 0, false, timelineKey(selectedYear, selectedMonth))}
+                          className="px-2 py-0.5 rounded-full border border-dashed border-strong text-small text-secondary hover:text-primary hover:border-primary"
+                        >
+                          + {n}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+                <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+                  {hidden > 0 && (
+                    <button onClick={() => setShowEmpty(prev => ({ ...prev, [g.id]: !revealed }))}
+                      className="shrink-0 h-10 px-3 rounded-xl bg-subtle/70 hover:bg-subtle text-small text-secondary flex items-center gap-1.5 active:scale-[.97] transition">
+                      <i className={`fa-solid ${revealed ? 'fa-eye-slash' : 'fa-eye'} text-small`}></i>{revealed ? t('hideEmpty') : t('emptyItems', { n: hidden })}
+                    </button>
+                  )}
+                  {addPill(t('addToGroup', { group: groupName(g) }), hex, () => startNewItem('expenses', g.id))}
+                </div>
+              </div>
+            </div></div>
+          </section>
+        );
+      };
+
+      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups } = MB;
+      const incomeCard = (
+        <section className="card p-1.5">
+          <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5">
+            <h2 className="text-body font-semibold text-primary">{t('incomesHeader')}</h2>
+            <span className="text-body font-mono font-semibold text-income">{fmt(cm.projectedIn)}</span>
+          </div>
+          {visibleIncomes.map(cat => renderItemRow('incomes', cat, 'income'))}
+          {visibleIncomes.length === 0 && <p className="px-2.5 py-2 text-small text-tertiary">{t('groupNothingPlanned')}</p>}
+          <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+            {hiddenIncomes > 0 && (
+              <button onClick={() => setShowEmpty(p => ({ ...p, __incomes: !p.__incomes }))}
+                className="shrink-0 h-10 px-3 rounded-xl bg-subtle/70 hover:bg-subtle text-small text-secondary flex items-center gap-1.5 active:scale-[.97] transition">
+                <i className={`fa-solid ${showEmpty.__incomes ? 'fa-eye-slash' : 'fa-eye'} text-small`}></i>
+                {showEmpty.__incomes ? t('hideEmpty') : t('emptyItems', { n: hiddenIncomes })}
+              </button>
+            )}
+            {addPill(t('addIncomeItem'), COLOR.income, () => startNewItem('incomes'))}
+          </div>
+        </section>
+      );
+      const iconBtn = 'h-8 w-8 rounded-lg border border-subtle bg-surface text-secondary hover:text-primary hover:bg-subtle';
+      return (
+        <div className="space-y-4">
+          {!dismissed.gestureTip && (
+            <div className="lg:hidden flex items-center gap-3 card px-3.5 py-2.5">
+              <i className="fa-solid fa-hand-pointer text-accent"></i>
+              <span className="flex-1 text-small text-secondary leading-snug">{t('gestureTip')}</span>
+              <button onClick={() => dismiss('gestureTip')} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle"><i className="fa-solid fa-xmark text-small"></i></button>
+            </div>
+          )}
+          {renderCalendar(true)}
+          <div className="lg:hidden">
+            <Segmented full options={[['expenses', t('expensesHeader'), fmt(cm.projectedEx)], ['incomes', t('incomesHeader'), fmt(cm.projectedIn)]]} value={monthPane} onChange={setMonthPane} />
+          </div>
+          <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] items-start">
+            <div className={`${monthPane === 'incomes' ? '' : 'hidden'} lg:block lg:sticky lg:top-20 min-w-0`}>{incomeCard}</div>
+            <div className={`${monthPane === 'expenses' ? '' : 'hidden'} lg:block space-y-3 min-w-0`}>
+              <div className="hidden lg:flex items-center justify-between">
+                <h2 className="text-body font-semibold text-primary">{t('expensesHeader')}</h2>
+                <span className="text-body font-mono font-semibold text-expense">{fmt(cm.projectedEx)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Segmented size="sm" options={[['all', t('filterAll')], ['fixed', t('filterFixed')], ['variable', t('filterVariable')]]} value={expFilter} onChange={setExpFilter} />
+                <div className="flex items-center gap-1.5">
+                  <button onClick={() => startNewItem('expenses')} className="h-8 px-3 rounded-lg bg-primary text-surface text-small font-semibold">{t('addItemBtn')}</button>
+                  <button onClick={() => openGroupModal()} title={t('newGroup')} aria-label={t('newGroup')} className={iconBtn}><i className="fa-solid fa-folder-plus text-small"></i></button>
+                  <button onClick={toggleAllBrackets} title={anyGroupClosed ? t('expandAll') : t('collapseAll')} aria-label={anyGroupClosed ? t('expandAll') : t('collapseAll')} className={iconBtn}><i className="fa-solid fa-up-down text-small"></i></button>
+                </div>
+              </div>
+              {(() => {
+                // Subtotal for the chosen filter: what's expected this month, what's really gone out, what's left.
+                const list = groupView.filter(gv => expFilter === 'all' || (expFilter === 'fixed' ? gv.g.kind === 'fixed' : gv.g.kind !== 'fixed'));
+                const expected = round2(list.reduce((sum, gv) => sum + (gv.expected || 0), 0));
+                const real = round2(list.reduce((sum, gv) => sum + gv.items.reduce((a2, i) => a2 + (i.node.actual || 0), 0), 0));
+                if (expected <= 0 && real <= 0) return null;
+                const left = round2(expected - real), over = left < 0;
+                const label = expFilter === 'fixed' ? t('filterFixed') : expFilter === 'variable' ? t('filterVariable') : t('filterAll');
+                return (
+                  <div className="card px-4 py-3 space-y-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-small font-semibold text-secondary">{label} · {formatMonth(selectedMonth, lang)}</span>
+                      <span className="text-small text-tertiary">{t('stExpected')} <b className="font-mono text-primary">{fmt(expected)}</b></span>
+                    </div>
+                    <div className="h-2 rounded-full bg-subtle overflow-hidden">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${expected > 0 ? Math.min(100, real / expected * 100) : 100}%`, background: over ? COLOR.expense : COLOR.accent }}></div>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 text-body">
+                      <span className="text-secondary">{t('stReal')} <b className="font-mono text-primary">{fmt(real)}</b></span>
+                      <span className={over ? 'text-expense font-semibold' : 'text-income font-semibold'}>{over ? t('stOver', { amount: fmt(-left) }) : t('stLeft', { amount: fmt(left) })}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+              {activeGroups.map(renderGroup)}
+              {emptyGroups.length > 0 && (
+                <div className="rounded-2xl border border-dashed border-strong/60 p-3">
+                  <button onClick={() => setShowEmpty(p => ({ ...p, __groups: !p.__groups }))} aria-expanded={!!showEmpty.__groups}
+                    className="w-full flex items-center justify-between text-small text-secondary hover:text-primary">
+                    <span>{t('emptyGroups', { n: emptyGroups.length })}</span>
+                    <i className={`fa-solid fa-chevron-down text-small transition-transform ${showEmpty.__groups ? '' : '-rotate-90'}`}></i>
+                  </button>
+                  {showEmpty.__groups && <div className="mt-3 space-y-3">{emptyGroups.map(renderGroup)}</div>}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
