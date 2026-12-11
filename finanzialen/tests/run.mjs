@@ -1,14 +1,16 @@
 // Automatic checks for the parts that handle money and bank files. Run: npm test
 // (npm run compile runs them first, so a broken parser or sum never gets published).
-import { readFileSync, readdirSync } from "node:fs";
-const dir = new URL("../src/parts/", import.meta.url);
-const src = readdirSync(dir).filter(f => /\.(js|jsx)$/.test(f)).sort().map(f => readFileSync(new URL(f, dir), "utf8")).join("");
-const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
-// Plain helpers from the top of the app (no React, no browser).
-const core = new Function(slice("    const YEARS = ", "    const getPalette = ") +
-  "; return { cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, monthFigures };")();
-const shops = new Function(slice("    const BRANDS = ", "    const autoIcon = (name)").replace(/const MERCHANT_INFO = \{.*\};/, "") + "; return { merchantLogoFor, merchantMatch };")();
+// The plain parts of the app (no React, Firebase or browser) run here whole, exactly as the
+// browser gets them: each file in one shared scope, like the joined app.js.
+const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js", "06-icons-shops.js"];
+const app = vm.createContext({});
+for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
+const pick = (names) => vm.runInContext(`({ ${names} })`, app);
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans");
+const shops = pick("merchantLogoFor, merchantMatch");
 
 let failed = 0, passed = 0;
 const eq = (name, got, want) => {
@@ -46,6 +48,47 @@ eq("PDF lines (Sparkasse)", core.readPdfStatement(["17.08.2026 elektr. Überweis
 eq("known amount: paid wins over plan", core.knownAmount({ budget: 50, actual: 49.99 }), 49.99);
 eq("known amount: plan when unpaid", core.knownAmount({ budget: 50, actual: 0 }), 50);
 eq("month of a date", core.dateToMonth("2026-12-09"), { yr: 2026, m: "Dez" });
+
+// The app's months: start fixed in May 2026, end rolls to December two years ahead, forever
+const cal = (iso) => { const c = core.buildCalendar(new Date(iso)); const l = c.timeline[c.timeline.length - 1]; return [c.timeline[0], `${l.yr}|${l.m}`, c.years.length]; };
+eq("calendar in 2026 ends Dec 2028", cal("2026-12-11"), [{ yr: 2026, m: "Mai" }, "2028|Dez", 3]);
+eq("calendar in 2027 ends Dec 2029", cal("2027-01-01"), [{ yr: 2026, m: "Mai" }, "2029|Dez", 4]);
+eq("calendar in 2031 ends Dec 2033", cal("2031-06-15"), [{ yr: 2026, m: "Mai" }, "2033|Dez", 8]);
+eq("calendar in 2060 ends Dec 2062 (no last year)", cal("2060-02-01"), [{ yr: 2026, m: "Mai" }, "2062|Dez", 37]);
+eq("first year starts in May", core.buildCalendar(new Date("2027-01-01")).monthsFor(2026)[0], "Mai");
+eq("live calendar reaches 2 years past today", core.YEARS[core.YEARS.length - 1] >= new Date().getFullYear() + 2, true);
+eq("dates outside the months are refused", core.dateToMonth("2026-04-30"), null);
+
+// A new year rolls in: open-ended plans and targets carry on, ended ones don't
+{
+  const c = core.buildCalendar(new Date("2027-01-01")), tl = c.timeline;
+  const oldEnd = tl.findIndex(p => p.yr === 2028 && p.m === "Dez");
+  const values = {}, targets = { groceries: {} };
+  c.years.forEach(yr => { values[yr] = { incomes: {}, expenses: {} }; targets.groceries[yr] = {};
+    ["Miete", "Rundfunk", "Kurs", "Kaution", "Gehalt"].forEach(cat => { values[yr][cat === "Gehalt" ? "incomes" : "expenses"][cat] = {}; });
+    c.monthsFor(yr).forEach(m => { ["Miete", "Rundfunk", "Kurs", "Kaution"].forEach(cat => { values[yr].expenses[cat][m] = { budget: 0, actual: 0 }; });
+      values[yr].incomes.Gehalt[m] = { budget: 0, actual: 0 }; targets.groceries[yr][m] = 0; }); });
+  tl.forEach((p, i) => { if (i > oldEnd) return;
+    values[p.yr].expenses.Miete[p.m].budget = i === 0 ? 900 : 800;              // monthly, different first payment
+    if (i % 3 === 0) values[p.yr].expenses.Rundfunk[p.m].budget = 55.08;      // quarterly
+    if (p.yr === 2027) values[p.yr].expenses.Kurs[p.m].budget = 100;          // ended in 2027
+    values[p.yr].incomes.Gehalt[p.m].budget = 2000;
+    targets.groceries[p.yr][p.m] = i === oldEnd ? 450 : 400; });
+  values[2028].expenses.Kaution.Dez.budget = 1500;                            // one-time
+  values[2029].expenses.Miete.Mrz.budget = 850;                               // already planned: kept
+  const s = core.extendOpenPlans({ values, targets, meta: { expenses: { Kaution: { oneTime: true } }, incomes: {} } }, tl, oldEnd);
+  const year = (type, cat) => c.monthsFor(2029).map(m => s.values[2029][type][cat][m].budget);
+  eq("monthly plan carries into the new year", year("expenses", "Miete"), [800, 800, 850, 800, 800, 800, 800, 800, 800, 800, 800, 800]);
+  eq("quarterly plan keeps its rhythm", year("expenses", "Rundfunk"), [0, 55.08, 0, 0, 55.08, 0, 0, 55.08, 0, 0, 55.08, 0]);
+  eq("income carries on too", year("incomes", "Gehalt")[11], 2000);
+  eq("a plan that ended stays ended", year("expenses", "Kurs"), Array(12).fill(0));
+  eq("one-time items are not repeated", year("expenses", "Kaution"), Array(12).fill(0));
+  eq("group target carries on from the last month", c.monthsFor(2029).map(m => s.targets.groceries[2029][m]), Array(12).fill(450));
+  eq("old months are untouched", s.values[2028].expenses.Miete.Nov.budget, 800);
+  const again = JSON.stringify(s);
+  core.extendOpenPlans(s, tl, tl.length - 1);
+  eq("nothing to do when the range didn't grow", JSON.stringify(s) === again, true);
+}
 
 // The shared month figures: Now and month end always agree
 const row = { startBal: 645, actualIn: 3354, actualEx: 2982, projectedIn: 3354, projectedEx: 3026, endProjectedBalance: 973 };

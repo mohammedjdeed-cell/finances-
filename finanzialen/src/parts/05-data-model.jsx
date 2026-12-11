@@ -383,6 +383,22 @@
           }));
         });
       }
+
+      // The range of months grows with time (see 00-calendar.js). Carry open-ended plans into months
+      // added since the last save, and keep any saved year outside today's range untouched, so a
+      // phone whose clock is behind can't drop months another phone already planned.
+      if (raw?.values) {
+        const savedEndYear = parseInt(raw.calendarEnd, 10);
+        const prevEnd = savedEndYear > TIMELINE[TIMELINE.length - 1].yr ? LAST_TIMELINE_KEY // another device already looks further ahead
+          : TIMELINE.some(x => timelineKey(x.yr, x.m) === raw.calendarEnd) ? raw.calendarEnd : OLD_LAST_KEY;
+        extendOpenPlans(state, TIMELINE, TIMELINE.findIndex(x => timelineKey(x.yr, x.m) === prevEnd));
+        Object.keys(raw.values).filter(y => !YEARS.includes(+y)).forEach(y => { state.values[y] = raw.values[y]; });
+        Object.keys(state.targets).forEach(gid => Object.keys(raw.targets?.[gid] || {})
+          .filter(y => !YEARS.includes(+y)).forEach(y => { state.targets[gid][y] = raw.targets[gid][y]; }));
+      }
+      const savedEnd = typeof raw?.calendarEnd === 'string' && /^\d{4}\|/.test(raw.calendarEnd) ? raw.calendarEnd : null;
+      // Remember the furthest end any device has seen, so the next one only extends what's new.
+      state.calendarEnd = savedEnd && +savedEnd.slice(0, 4) > +LAST_TIMELINE_KEY.slice(0, 4) ? savedEnd : LAST_TIMELINE_KEY;
       return state;
     };
 
@@ -396,12 +412,12 @@
 
       // Inline: the same content as a panel inside a page (Activity tab).
       if (inline) {
-        return <section className="rounded-2xl border border-subtle bg-surface p-4 space-y-3 text-xs">{children}</section>;
+        return <section className="card p-4 space-y-3 text-small">{children}</section>;
       }
       return (
         <div className={`backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm ${layer} flex items-end sm:items-center justify-center sm:p-4`}
           onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-          <div role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-xs max-h-[92vh] overflow-y-auto`}>
+          <div role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-small max-h-[92vh] overflow-y-auto`}>
             <div className="sm:hidden mx-auto -mt-1 mb-1 h-1 w-10 rounded-full bg-subtle"></div>
             <div className="flex justify-between items-center gap-2 border-b border-subtle pb-2">
               <h3 className={`font-semibold flex items-center gap-1.5 ${titleClass}`}>{title}</h3>

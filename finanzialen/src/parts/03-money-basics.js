@@ -56,6 +56,13 @@
     // fixed and one-time items have a planned amount you tick off as paid; variable
     // items collect receipts, and their group carries one monthly target.
     const GROUP_KINDS = ['fixed', 'variable', 'oneoff'];
+    // Semantic colours for charts, SVG and inline styles (where Tailwind classes can't reach).
+    // Same values as the CSS variables in styles/tw.css: change both together.
+    const COLOR = {
+      income: '#10b981', expense: '#ef4444', warning: '#f59e0b', accent: '#3b82f6',
+      wants: '#ec4899', muted: '#64748b', faint: '#94a3b8',
+      axisLight: '#787774', axisDark: '#9b9a97'
+    };
     const GROUP_HEX = {
       blue: '#2383e2', teal: '#0f7b6c', purple: '#8a5cb5', brown: '#9f6b53',
       amber: '#cb912f', orange: '#d9730d', pink: '#c14c8a', indigo: '#5b5bd6', gray: '#787774'
@@ -123,16 +130,16 @@
     };
 
     const BRACKET_PALETTES = {
-      housing: { tag: 'bg-notion-tagBlue text-blue-600 dark:text-blue-400' },
-      subscriptions: { tag: 'bg-notion-tagPurple text-purple-600 dark:text-purple-400' },
-      living: { tag: 'bg-notion-tagAmber text-amber-700 dark:text-amber-400' },
-      professional: { tag: 'bg-notion-tagGreen text-teal-700 dark:text-teal-400' },
+      housing: { tag: 'bg-accent/10 text-blue-600 dark:text-blue-400' },
+      subscriptions: { tag: 'bg-purple-500/10 text-purple-600 dark:text-purple-400' },
+      living: { tag: 'bg-warning/15 text-warning-ink' },
+      professional: { tag: 'bg-income/10 text-teal-700 dark:text-teal-400' },
       leisure: { tag: 'bg-pink-500/10 text-pink-600 dark:text-pink-400' },
-      other: { tag: 'bg-notion-tagGray text-stone-600 dark:text-stone-300' },
-      fixed_in: { tag: 'bg-notion-tagGreen text-emerald-700 dark:text-emerald-400' },
+      other: { tag: 'bg-stone-500/15 text-stone-600 dark:text-stone-300' },
+      fixed_in: { tag: 'bg-income/10 text-emerald-700 dark:text-emerald-400' },
       variable_in: { tag: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400' },
-      g_fixed: { tag: 'bg-notion-tagBlue text-blue-600 dark:text-blue-400' },
-      g_flex: { tag: 'bg-notion-tagAmber text-amber-700 dark:text-amber-400' }
+      g_fixed: { tag: 'bg-accent/10 text-blue-600 dark:text-blue-400' },
+      g_flex: { tag: 'bg-warning/15 text-warning-ink' }
     };
 
     const getPalette = (bracketId) => BRACKET_PALETTES[bracketId] || BRACKET_PALETTES.other;
