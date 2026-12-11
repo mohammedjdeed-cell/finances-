@@ -83,6 +83,24 @@
       );
     }
 
+    // An account balance shown as a figure; tap to type. Only digits, a decimal mark and a leading minus get in.
+    function BalanceInput({ value, onChange, fmt, className = '', ...rest }) {
+      const [draft, setDraft] = useState(null);
+      const ref = useRef(null), justFocused = useRef(false);
+      // Select the figure right after it turns editable, before the next key arrives.
+      React.useLayoutEffect(() => { if (justFocused.current && ref.current) { justFocused.current = false; ref.current.select(); } }, [draft]);
+      const toNum = (v) => { const n = parseFloat(v.replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+      return (
+        <input ref={ref} inputMode="decimal" {...rest}
+          value={draft ?? fmt(value || 0)}
+          onFocus={() => { justFocused.current = true; setDraft(value ? String(value).replace('.', fmt(1.5).includes(',') ? ',' : '.') : ''); }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          onChange={(e) => { const v = cleanAmount(e.target.value, true); setDraft(v); onChange(toNum(v)); }}
+          className={`acct-balance bg-transparent outline-none text-end font-mono tabular-nums rounded-lg px-2 py-1 transition focus:bg-subtle ${className}`} />
+      );
+    }
+
     function ProgressBar({ value, total, className }) {
       const pct = total > 0 ? Math.min(100, Math.max(0, (value / total) * 100)) : 0;
       return (

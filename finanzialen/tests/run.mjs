@@ -7,7 +7,7 @@ const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
 
 // Plain helpers from the top of the app (no React, no browser).
 const core = new Function(slice("    const YEARS = ", "    const getPalette = ") +
-  "; return { parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, monthFigures };")();
+  "; return { cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, monthFigures };")();
 const shops = new Function(slice("    const BRANDS = ", "    const autoIcon = (name)").replace(/const MERCHANT_INFO = \{.*\};/, "") + "; return { merchantLogoFor, merchantMatch };")();
 
 let failed = 0, passed = 0;
@@ -23,6 +23,14 @@ eq("number -€1,000.00", core.parseBankNumber("-€1,000.00"), -1000);
 eq("date 02-11-2026 (Wise)", core.parseBankDate("02-11-2026"), "2026-11-02");
 eq("date Aug 5, 2026 (Revolut)", core.parseBankDate("Aug 5, 2026"), "2026-08-05");
 eq("date 5. Okt. 2026", core.parseBankDate("5. Okt. 2026"), "2026-10-05");
+
+// Amount fields: only digits and one decimal mark get in
+eq("amount letters dropped", core.cleanAmount("12abc,5x"), "12,5");
+eq("amount paste 1.234,50 €", core.cleanAmount("1.234,50 €"), "1234,50");
+eq("amount paste 1,234.50", core.cleanAmount("1,234.50"), "1234.50");
+eq("amount one comma, 2 decimals", core.cleanAmount("3,456,7"), "3,45");
+eq("amount no minus by default", core.cleanAmount("-20"), "20");
+eq("balance keeps minus", core.cleanAmount("-20,5", true), "-20,5");
 
 // Statement layouts
 eq("Revolut classic (EN)", rows("Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\nCARD_PAYMENT,Current,2026-11-25 10:00:00,2026-11-25 11:00:00,Netto,-12.50,0.00,EUR,COMPLETED,100\n"), [["2026-11-25", "Netto", -12.5]]);
