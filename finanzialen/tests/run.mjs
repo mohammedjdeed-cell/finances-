@@ -41,12 +41,12 @@ eq("known amount: paid wins over plan", core.knownAmount({ budget: 50, actual: 4
 eq("known amount: plan when unpaid", core.knownAmount({ budget: 50, actual: 0 }), 50);
 eq("month of a date", core.dateToMonth("2026-12-09"), { yr: 2026, m: "Dez" });
 
-// The app's months: start fixed in May 2026, end rolls to December two years ahead
+// The app's months: start fixed in May 2026, end rolls to December two years ahead, forever
 const cal = (iso) => { const c = core.buildCalendar(new Date(iso)); const l = c.timeline[c.timeline.length - 1]; return [c.timeline[0], `${l.yr}|${l.m}`, c.years.length]; };
 eq("calendar in 2026 ends Dec 2028", cal("2026-12-11"), [{ yr: 2026, m: "Mai" }, "2028|Dez", 3]);
 eq("calendar in 2027 ends Dec 2029", cal("2027-01-01"), [{ yr: 2026, m: "Mai" }, "2029|Dez", 4]);
 eq("calendar in 2031 ends Dec 2033", cal("2031-06-15"), [{ yr: 2026, m: "Mai" }, "2033|Dez", 8]);
-eq("clock behind: never shorter than Dec 2028", cal("2024-03-01"), [{ yr: 2026, m: "Mai" }, "2028|Dez", 3]);
+eq("calendar in 2060 ends Dec 2062 (no last year)", cal("2060-02-01"), [{ yr: 2026, m: "Mai" }, "2062|Dez", 37]);
 eq("first year starts in May", core.buildCalendar(new Date("2027-01-01")).monthsFor(2026)[0], "Mai");
 eq("live calendar reaches 2 years past today", core.YEARS[core.YEARS.length - 1] >= new Date().getFullYear() + 2, true);
 eq("dates outside the months are refused", core.dateToMonth("2026-04-30"), null);

@@ -2,18 +2,16 @@
     // Plain helpers with no React, Firebase or browser: tests/run.mjs loads this file as it is.
     //
     // The months start in May 2026, the first month this household tracked; that start is fixed
-    // because saved data is keyed by it. The end rolls forward: always through December of the
-    // year two after today's, and never earlier than December 2028 (where it used to stop), so a
-    // phone with a wrong clock can't cut the range short. The range only ever grows.
+    // because saved data is keyed by it. There is no last year: the end rolls forward with time,
+    // always through December of the year two after today's, so the plan never runs out.
     const TYPES = ['incomes', 'expenses'];
     const ALL_MONTHS = ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
     const FIRST_MONTH = { yr: 2026, m: 'Mai' };
     const YEARS_AHEAD = 2;
-    const MIN_LAST_YEAR = 2028;
-    const OLD_LAST_KEY = '2028|Dez'; // where the range ended before it rolled; data saved then has no calendarEnd
+    const OLD_LAST_KEY = '2028|Dez'; // where the range ended in builds before it rolled; data saved by them has no calendarEnd
 
     const buildCalendar = (today = new Date()) => {
-      const lastYear = Math.max(MIN_LAST_YEAR, today.getFullYear() + YEARS_AHEAD);
+      const lastYear = Math.max(FIRST_MONTH.yr, today.getFullYear() + YEARS_AHEAD);
       const years = [];
       for (let yr = FIRST_MONTH.yr; yr <= lastYear; yr++) years.push(yr);
       const monthsFor = (yr) => yr === FIRST_MONTH.yr ? ALL_MONTHS.slice(ALL_MONTHS.indexOf(FIRST_MONTH.m)) : ALL_MONTHS;
