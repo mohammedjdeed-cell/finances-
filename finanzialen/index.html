@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <!-- The app has its own DE/EN switch; browser translation rewrites React's text nodes and shows stale numbers. -->
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Jdeeds' Household</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0c0d10">
@@ -214,7 +214,7 @@
     .scrollbar-none::-webkit-scrollbar { display: none; }
     .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 
-    button, input, select {
+    html, body, button, input, select, textarea {
       touch-action: manipulation;
     }
 
@@ -225,6 +225,13 @@
     .animate-flash { animation: flashHighlight 1.5s ease-out; }
   </style>
   <link rel="stylesheet" href="app.css?v=c9920fe1d5">
+  <script>
+    // Behave like an app, not a web page: no pinch-zoom or double-tap zoom.
+    // (iOS Safari ignores user-scalable=no, so block its zoom gestures directly.
+    // The app's own two-finger fold/unfold still works: it only reads the touches.)
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  </script>
 </head>
 <body class="min-h-screen">
   <div id="root"></div>
