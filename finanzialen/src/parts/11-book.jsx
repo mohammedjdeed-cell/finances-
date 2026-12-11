@@ -331,7 +331,7 @@
                         const on = bk.cat === '__new' && bk.newName === name;
                         return (
                           <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
-                            className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full border transition active:scale-95 ${on ? 'border-accent bg-accent/10' : 'border-subtle bg-subtle/50 hover:bg-subtle'}`}>
+                            className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full ${optionCls(on)}`}>
                             <ItemIcon spec={spec} tint={type === 'incomes' ? COLOR.income : GROUP_HEX[g.color] || COLOR.muted} size={22} />
                             <span className="text-small text-primary">{name}</span>
                             <span className="text-small text-tertiary">{type === 'incomes' ? t('bkIn') : groupName(g)}</span>

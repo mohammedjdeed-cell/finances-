@@ -403,27 +403,37 @@
     };
 
     // ---- Phone Back button: closes the open window (or goes back to Overview) instead of leaving the app ----
-    // Each open layer adds one history step; Back removes the top layer. Closing a layer some other way
-    // (the X, a tap outside) takes its history step back out again.
+    // While any layer is open, one extra history step sits on top. Back removes it: the top layer closes,
+    // and the step is put back if more layers are still open. Closing the last layer another way (the X,
+    // a tap outside) takes the step back out. All history changes go through sync(), which waits for our
+    // own Back to finish first, so opening a window right after closing one can't lose its step.
     const backLayers = [];
-    let skipPops = 0;
+    const backNav = { step: false, waiting: false };
+    const syncBack = () => {
+      if (backNav.waiting) return;
+      const want = backLayers.length > 0;
+      if (want && !backNav.step) { try { history.pushState({ layer: 1 }, ''); backNav.step = true; } catch (e) {} }
+      else if (!want && backNav.step) { backNav.waiting = true; try { history.back(); } catch (e) { backNav.waiting = false; } }
+    };
     window.addEventListener('popstate', () => {
-      if (skipPops > 0) { skipPops--; return; }
-      const top = backLayers[backLayers.length - 1];
-      if (top) { top.popped = true; top.close(); }
+      backNav.step = false;
+      if (backNav.waiting) { backNav.waiting = false; syncBack(); return; }
+      const top = backLayers.pop();
+      if (top) top.close();
+      syncBack();
     });
     const useBackClose = (active, onClose) => {
       const ref = useRef(onClose);
       ref.current = onClose;
       useEffect(() => {
         if (!active) return;
-        const layer = { close: () => ref.current && ref.current(), popped: false };
+        const layer = { close: () => ref.current && ref.current() };
         backLayers.push(layer);
-        try { history.pushState({ layer: backLayers.length }, ''); } catch (e) {}
+        syncBack();
         return () => {
           const i = backLayers.indexOf(layer);
           if (i >= 0) backLayers.splice(i, 1);
-          if (!layer.popped) { skipPops++; try { history.back(); } catch (e) { skipPops--; } }
+          syncBack();
         };
       }, [active]);
     };
@@ -474,6 +484,61 @@
       return { sheet, back, handlers: { onTouchStart: start, onTouchMove: move, onTouchEnd: end, onTouchCancel: end } };
     };
 
+    // Pull down at the top of a page to refresh. indicator: ref to the round arrow (.ptr); onRefresh may be async.
+    const usePullToRefresh = (indicator, onRefresh) => {
+      const refreshRef = useRef(onRefresh);
+      refreshRef.current = onRefresh;
+      useEffect(() => {
+        let st = null, busy = false;
+        const el = () => indicator.current;
+        const show = (dist, ready) => {
+          const e = el(); if (!e) return;
+          e.style.transition = 'none';
+          e.style.transform = `translate(-50%, ${Math.min(dist, 90) - 50}px) rotate(${dist * 3}deg)`;
+          e.style.opacity = String(Math.min(1, dist / 50));
+          e.classList.toggle('ptr-ready', ready);
+        };
+        const hide = () => { const e = el(); if (!e) return; e.style.transition = 'transform .25s, opacity .25s'; e.style.transform = 'translate(-50%, -50px)'; e.style.opacity = '0'; e.classList.remove('ptr-ready', 'ptr-spin'); };
+        const start = (e) => {
+          st = null;
+          if (busy || e.touches.length !== 1 || window.scrollY > 0) return;
+          if (e.target.closest('[role=dialog], .backdrop-in, input, textarea, select, .overflow-y-auto, nav, header')) return;
+          st = { y: e.touches[0].clientY, x: e.touches[0].clientX, dist: 0, ready: false, on: false };
+        };
+        const move = (e) => {
+          if (!st) return;
+          const dy = e.touches[0].clientY - st.y, dx = e.touches[0].clientX - st.x;
+          if (!st.on) {
+            if (Math.abs(dx) > Math.abs(dy) || dy < 0 || window.scrollY > 0) { st = null; return; }
+            if (dy < 12) return;
+            st.on = true;
+          }
+          st.dist = Math.max(0, (dy - 12) * 0.5);
+          const ready = st.dist > 62;
+          if (ready !== st.ready) { st.ready = ready; if (ready) haptic('soft'); }
+          show(st.dist, ready);
+        };
+        const end = async () => {
+          const s = st; st = null;
+          if (!s || !s.on) return;
+          if (!s.ready) { hide(); return; }
+          busy = true;
+          const e = el();
+          if (e) { e.style.transition = 'transform .2s'; e.style.transform = 'translate(-50%, 24px)'; e.classList.add('ptr-spin'); }
+          haptic('tick');
+          try { await refreshRef.current(); } finally { busy = false; hide(); }
+        };
+        window.addEventListener('touchstart', start, { passive: true });
+        window.addEventListener('touchmove', move, { passive: true });
+        window.addEventListener('touchend', end);
+        window.addEventListener('touchcancel', end);
+        return () => {
+          window.removeEventListener('touchstart', start); window.removeEventListener('touchmove', move);
+          window.removeEventListener('touchend', end); window.removeEventListener('touchcancel', end);
+        };
+      }, []);
+    };
+
     function Modal({ title, onClose, children, size = 'max-w-sm', titleClass = 'text-primary', inline = false, layer = 'z-[70]' }) {
       useBackClose(!inline, onClose);
       const dc = useDragClose(!inline, onClose);
@@ -492,7 +557,7 @@
         <div ref={dc.back} data-noswipe className={`backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm ${layer} flex items-end sm:items-center justify-center sm:p-4`}
           onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
           <div ref={dc.sheet} {...dc.handlers} role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-small max-h-[92dvh] overflow-y-auto overscroll-contain`}>
-            <div data-handle className="sm:hidden -mx-4 -mt-4 pt-2.5 pb-2 mb-0 flex justify-center cursor-grab"><span className="h-1.5 w-10 rounded-full bg-strong/60"></span></div>
+            <div data-handle className="sm:hidden -mx-4 -mt-4 pt-2.5 pb-2 mb-0 flex justify-center cursor-grab"><span className="h-1.5 w-10 rounded-full bg-strong"></span></div>
             <div className="flex justify-between items-center gap-2 border-b border-subtle pb-2">
               <h3 className={`font-semibold flex items-center gap-1.5 ${titleClass}`}>{title}</h3>
               <button onClick={onClose} aria-label="Close" className="text-secondary hover:text-primary p-1">
@@ -508,7 +573,7 @@
     // A short buzz on Android phones; iPhones ignore it. Named patterns feel different for different actions.
     const HAPTICS = { soft: 6, tick: 12, success: [10, 50, 16], delete: [16, 40, 30], warn: [30, 60, 30], error: [40, 50, 40, 50, 40], long: 22 };
     const haptic = (ms = 8) => {
-      try { if (document.documentElement.dataset.haptics === 'off') return; if (navigator.vibrate) navigator.vibrate(HAPTICS[ms] ?? ms); } catch (e) {}
+      try { if (navigator.vibrate) navigator.vibrate(HAPTICS[ms] ?? ms); } catch (e) {}
     };
 
     // Counts smoothly to a new value instead of jumping.

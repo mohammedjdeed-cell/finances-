@@ -323,7 +323,7 @@
                         <span className="text-secondary">{t('cuSpread')}</span>
                         {[1, 2, 3].map(k => (
                           <button key={k} onClick={() => setCuSpread(sp => ({ ...sp, [g.id]: k }))}
-                            className={`px-2 py-0.5 rounded-full border ${n === k ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{k === 1 ? t('cuOneMonth') : t('cuMonths', { n: k })}</button>
+                            className={`px-2 py-0.5 rounded-full ${optionCls(n === k)}`}>{k === 1 ? t('cuOneMonth') : t('cuMonths', { n: k })}</button>
                         ))}
                       </div>
                       <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-small space-y-1">

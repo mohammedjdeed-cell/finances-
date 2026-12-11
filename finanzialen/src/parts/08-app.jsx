@@ -19,13 +19,14 @@
       });
       const [anim, setAnim] = useState('view');
       const TAB_ORDER = ['overview', 'month', 'book', 'activity', 'plan', 'health', 'more'];
-      const setView = (v) => {
+      // instant: no slide (for calls from start-up code, where React can't flush synchronously).
+      const setView = (v, instant = false) => {
         if (v === view) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} return; }
         haptic(6);
         const apply = (a) => { setAnim(a); setViewState(v); setMonthPicker(false); safeStorage.set('budget_view', v); try { window.scrollTo({ top: 0 }); } catch (e) {} };
         // Smooth page change: the old page slides out while the new one slides in (where the browser supports it).
         const root = document.documentElement;
-        if (document.startViewTransition && root.dataset.motion !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (!instant && document.startViewTransition && root.dataset.motion !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
           const fwd = TAB_ORDER.indexOf(v) > TAB_ORDER.indexOf(view);
           root.dataset.vt = (fwd !== (root.dir === 'rtl')) ? 'fwd' : 'back';
           try {
@@ -377,9 +378,15 @@
         if (!db || !user) { await new Promise(r => setTimeout(r, 500)); showToast(t('refreshed')); return; }
         if (navigator.onLine === false) { showToast(t('refreshOffline')); return; }
         try {
-          if (saveTimerRef.current) flushSave();
+          // Unsaved or still-uploading changes here are the newest copy: send them and don't read back over them.
+          if (saveTimerRef.current || syncStatus === 'pending') {
+            if (saveTimerRef.current) flushSave();
+            haptic('success'); showToast(t('refreshed')); return;
+          }
+          const before = dataRef.current;
           const doc = await stateDocRef().get({ source: 'server' });
-          if (doc.exists && !saveTimerRef.current) {
+          // Skip if anything changed on this device while the cloud copy was loading.
+          if (doc.exists && !saveTimerRef.current && dataRef.current === before) {
             const next = normalizeState(doc.data().payload);
             applyState(next);
             IDB.set(cacheKey('app_state'), next);
@@ -392,57 +399,7 @@
           showToast(t('refreshOffline'));
         }
       };
-      const refreshRef = useRef(refreshNow);
-      refreshRef.current = refreshNow;
-      useEffect(() => {
-        let st = null, busy = false;
-        const el = () => pullRef.current;
-        const show = (dist, ready) => {
-          const e = el(); if (!e) return;
-          e.style.transition = 'none';
-          e.style.transform = `translate(-50%, ${Math.min(dist, 90) - 50}px) rotate(${dist * 3}deg)`;
-          e.style.opacity = String(Math.min(1, dist / 50));
-          e.classList.toggle('ptr-ready', ready);
-        };
-        const hide = () => { const e = el(); if (!e) return; e.style.transition = 'transform .25s, opacity .25s'; e.style.transform = 'translate(-50%, -50px)'; e.style.opacity = '0'; e.classList.remove('ptr-ready', 'ptr-spin'); };
-        const start = (e) => {
-          st = null;
-          if (busy || e.touches.length !== 1 || window.scrollY > 0) return;
-          if (e.target.closest('[role=dialog], input, textarea, select, .overflow-y-auto, nav, header')) return;
-          st = { y: e.touches[0].clientY, x: e.touches[0].clientX, dist: 0, ready: false, on: false };
-        };
-        const move = (e) => {
-          if (!st) return;
-          const dy = e.touches[0].clientY - st.y, dx = e.touches[0].clientX - st.x;
-          if (!st.on) {
-            if (Math.abs(dx) > Math.abs(dy) || dy < 0 || window.scrollY > 0) { st = null; return; }
-            if (dy < 12) return;
-            st.on = true;
-          }
-          st.dist = Math.max(0, (dy - 12) * 0.5);
-          const ready = st.dist > 62;
-          if (ready !== st.ready) { st.ready = ready; if (ready) haptic('soft'); }
-          show(st.dist, ready);
-        };
-        const end = async () => {
-          const s = st; st = null;
-          if (!s || !s.on) return;
-          if (!s.ready) { hide(); return; }
-          busy = true;
-          const e = el();
-          if (e) { e.style.transition = 'transform .2s'; e.style.transform = 'translate(-50%, 24px)'; e.classList.add('ptr-spin'); }
-          haptic('tick');
-          try { await refreshRef.current(); } finally { busy = false; hide(); }
-        };
-        window.addEventListener('touchstart', start, { passive: true });
-        window.addEventListener('touchmove', move, { passive: true });
-        window.addEventListener('touchend', end);
-        window.addEventListener('touchcancel', end);
-        return () => {
-          window.removeEventListener('touchstart', start); window.removeEventListener('touchmove', move);
-          window.removeEventListener('touchend', end); window.removeEventListener('touchcancel', end);
-        };
-      }, []);
+      usePullToRefresh(pullRef, refreshNow);
 
       // Which households this account may open (decided by the Firestore rules).
       useEffect(() => {
@@ -1757,7 +1714,7 @@
         if (!act && !shared) return;
         try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
         if (act === 'search') setSearch({ q: '', yr: 'all' });
-        if (act === 'import') { setView('more'); openImport(); }
+        if (act === 'import') { setView('more', true); openImport(); }
         if (shared && window.caches) {
           caches.open('budget-share').then(box => box.match('./shared-file').then(async res => {
             if (!res) return;
@@ -1765,7 +1722,7 @@
             const blob = await res.blob();
             await box.delete('./shared-file');
             setSharedFile(new File([blob], name, { type: blob.type }));
-            setView('more'); openImport();
+            setView('more', true); openImport();
             showToast(t('sharedFileOpen'));
           })).catch(() => {});
         }
@@ -1803,11 +1760,11 @@
         const node = getNode(type, cat, selectedYear, selectedMonth);
         const isVar = kind === 'variable' && !getMeta(type, cat).oneTime;
         const right = isVar
-          ? { icon: 'fa-plus', label: t('itemAdd'), color: '#2383e2', run: () => addFor(type, cat) }
+          ? { icon: 'fa-plus', label: t('itemAdd'), color: COLOR.accent, run: () => addFor(type, cat) }
           : node.actual > 0
-            ? { icon: 'fa-rotate-left', label: t('qaUnpaid'), color: '#64748b', run: () => toggleDone(type, cat) }
-            : node.budget > 0 ? { icon: 'fa-check', label: t(type === 'incomes' ? 'itemReceived' : 'itemPaid'), color: '#10b981', haptic: 'success', run: () => toggleDone(type, cat) } : null;
-        const left = { icon: 'fa-ellipsis', label: t('qaMore'), color: '#6b7280', run: () => itemQuick(type, cat, kind) };
+            ? { icon: 'fa-rotate-left', label: t('qaUnpaid'), color: COLOR.muted, run: () => toggleDone(type, cat) }
+            : node.budget > 0 ? { icon: 'fa-check', label: t(type === 'incomes' ? 'itemReceived' : 'itemPaid'), color: COLOR.income, haptic: 'success', run: () => toggleDone(type, cat) } : null;
+        const left = { icon: 'fa-ellipsis', label: t('qaMore'), color: COLOR.muted, run: () => itemQuick(type, cat, kind) };
         return { right, left, onLong: () => itemQuick(type, cat, kind) };
       };
       const entryQuick = (x) => setQuick({
@@ -1820,8 +1777,8 @@
         ]
       });
       const entrySwipe = (x) => ({
-        right: { icon: 'fa-pen', label: t('actEdit'), color: '#2383e2', run: () => openEntry(x.id) },
-        left: { icon: 'fa-trash-can', label: t('deleteCategoryBtn'), color: '#e03e3e', away: true, haptic: 'delete', run: () => deleteTx(x.id) },
+        right: { icon: 'fa-pen', label: t('actEdit'), color: COLOR.accent, run: () => openEntry(x.id) },
+        left: { icon: 'fa-trash-can', label: t('deleteCategoryBtn'), color: COLOR.expense, away: true, haptic: 'delete', run: () => deleteTx(x.id) },
         onLong: () => entryQuick(x)
       });
       // Move several entries to another (or a new) item at once.
@@ -3698,8 +3655,7 @@
         return <div className="min-w-0">{body}</div>;
       };
 
-      // Everything the screens (09-15) read from MainApp.
-      // ---- Share the month: a picture card (where the phone allows) plus a short text ----
+      // Share the month: totals and the biggest groups, drawn as a picture card (16-share-card.js).
       const shareMonth = async () => {
         haptic('soft');
         const cm = MB && MB.cm;
@@ -3713,47 +3669,16 @@
           if (n.actual > 0) { const gid = getMeta('expenses', c).bracket; byGroup[gid] = (byGroup[gid] || 0) + n.actual; }
         });
         const top = Object.entries(byGroup).sort((a2, b2) => b2[1] - a2[1]).slice(0, 4)
-          .map(([gid, v]) => { const g = data.groups.find(x => x.id === gid); return { name: g ? groupName(g) : gid, v, color: GROUP_HEX[g?.color] || '#64748b' }; });
-        const text = [`${house} · ${title}`, `${t('shareIn')}: ${fmtCents(cm.actualIn)}`, `${t('shareOut')}: ${fmtCents(cm.actualEx)}`, `${t('shareLeft')}: ${fmtCents(left)}`,
-          top.length ? `${t('shareTop')}: ${top.map(x => `${x.name} ${fmtCents(x.v)}`).join(', ')}` : ''].filter(Boolean).join('\n');
-        let file = null;
-        try {
-          const W = 1080, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-          const g = cv.getContext('2d'), rtl = lang === 'ar';
-          g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = rtl ? 'right' : 'left';
-          const X = rtl ? W - 80 : 80, font = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-          const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#111318'); bg.addColorStop(1, '#0b1a2e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-          g.fillStyle = '#8b93a5'; g.font = font(600, 34); g.fillText(house, X, 120);
-          g.fillStyle = '#ffffff'; g.font = font(800, 76); g.fillText(title, X, 210);
-          [[t('shareIn'), cm.actualIn, '#34d399'], [t('shareOut'), cm.actualEx, '#f1f3f7'], [t('shareLeft'), left, left >= 0 ? '#60a5fa' : '#f87171']].forEach(([lab, v, col], i) => {
-            const y = 330 + i * 120;
-            g.fillStyle = '#8b93a5'; g.font = font(500, 32); g.fillText(lab, X, y);
-            g.fillStyle = col; g.font = font(800, 60); g.fillText(fmtCents(v), X, y + 66);
-          });
-          if (top.length) {
-            const max = top[0].v;
-            g.fillStyle = '#8b93a5'; g.font = font(600, 30); g.fillText(t('shareTop'), X, 740);
-            top.forEach((x, i) => {
-              const y = 780 + i * 70, bw = Math.max(16, (W - 160) * 0.55 * (x.v / max));
-              g.fillStyle = x.color; g.beginPath();
-              const bx = rtl ? W - 80 - bw : 80;
-              if (g.roundRect) g.roundRect(bx, y, bw, 22, 11); else g.rect(bx, y, bw, 22);
-              g.fill();
-              g.fillStyle = '#e5e7eb'; g.font = font(500, 28);
-              const tx = rtl ? W - 80 - bw - 20 : 80 + bw + 20;
-              g.fillText(`${x.name} · ${fmtCents(x.v)}`, tx, y + 21);
-            });
-          }
-          const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-          if (blob) file = new File([blob], `${title.replace(/\s+/g, '-')}.png`, { type: 'image/png' });
-        } catch (e) {}
-        try {
-          if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title }); return; }
-          if (navigator.share) { await navigator.share({ text, title }); return; }
-        } catch (e) { if (e && e.name === 'AbortError') return; }
-        try { await navigator.clipboard.writeText(text); showToast(t('shareCopied')); } catch (e) { showToast(text); }
+          .map(([gid, v]) => { const g = data.groups.find(x => x.id === gid); return { name: g ? groupName(g) : gid, v, color: GROUP_HEX[g?.color] || COLOR.muted }; });
+        const res = await shareMonthCard({
+          title, house, rtl: lang === 'ar', fmt: fmtCents, top, topLabel: t('shareTop'),
+          rows: [[t('shareIn'), cm.actualIn, 'in'], [t('shareOut'), cm.actualEx, 'out'], [t('shareLeft'), left, left >= 0 ? 'left' : 'over']]
+        });
+        if (res === 'copied') showToast(t('shareCopied'));
+        else if (res && !['shared', 'cancelled'].includes(res)) showToast(res);
       };
 
+      // Everything the screens (09-15) read from MainApp.
       const app = {
         itemSwipe, entrySwipe, shareMonth,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
@@ -3987,10 +3912,10 @@
                   </div>
                   {sharedFile && (
                     <button onClick={() => { const f = sharedFile; setSharedFile(null); handleStatementFile(f); }}
-                      className="w-full flex items-center gap-3 p-3 rounded-xl bg-notion-blue text-white text-start active:scale-[.99] transition">
+                      className="w-full flex items-center gap-3 p-3 rounded-xl bg-accent text-white text-start active:scale-[.99] transition">
                       <span className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0"><i className="fa-solid fa-file-arrow-down"></i></span>
-                      <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold truncate">{sharedFile.name}</span><span className="block text-[12px] opacity-80">{t('importChoose')}</span></span>
-                      <i className="fa-solid fa-chevron-right rtl:rotate-180 text-[12px]"></i>
+                      <span className="min-w-0 flex-1"><span className="block text-body font-semibold truncate">{sharedFile.name}</span><span className="block text-small opacity-80">{t('importChoose')}</span></span>
+                      <i className="fa-solid fa-chevron-right rtl:rotate-180 text-small"></i>
                     </button>
                   )}
                   <label className="block p-4 rounded-lg border-2 border-dashed border-strong text-center cursor-pointer hover:border-primary text-primary font-medium">
@@ -4398,7 +4323,7 @@
                 <div className="flex flex-wrap gap-1.5">
                   {['all', ...years].map(y => (
                     <button key={y} onClick={() => setSearch(p => ({ ...p, yr: y }))}
-                      className={`px-3 py-1 rounded-full text-small border ${search.yr === y ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{y === 'all' ? t('srchAll') : y}</button>
+                      className={`px-3 py-1 rounded-full text-small ${optionCls(search.yr === y)}`}>{y === 'all' ? t('srchAll') : y}</button>
                   ))}
                 </div>
                 {ql.length >= 2 && (
@@ -4584,7 +4509,7 @@
                         <div className="grid grid-cols-3 gap-1.5 max-h-[220px] overflow-y-auto stagger">
                           {list.map(c => (
                             <button key={c} type="button" onClick={() => set({ cat: c, pick: false, q: '' })}
-                              className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 border ${f.cat === c ? 'border-accent bg-accent/10' : 'border-transparent bg-subtle/50 hover:bg-subtle'}`}>
+                              className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${optionCls(f.cat === c)}`}>
                               <ItemIcon spec={iconFor(f.type, c)} tint={tintFor(f.type, c)} size={26} />
                               <span className="w-full text-center text-small leading-tight truncate text-secondary">{c}</span>
                             </button>
@@ -5181,7 +5106,7 @@
                             const sel = !!cur && cur.kind === 'brand' && (cur.logo ? cur.logo === o.spec.logo : cur.text === o.spec.text && cur.bg === o.spec.bg);
                             return (
                               <button key={o.label + (o.spec.logo || '')} type="button" onClick={() => setItemIcon(activeEditCat.cat, o.spec)} aria-pressed={sel}
-                                className={`shrink-0 w-16 flex flex-col items-center gap-1 rounded-xl py-1.5 border ${sel ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-subtle'}`}>
+                                className={`shrink-0 w-16 flex flex-col items-center gap-1 rounded-xl py-1.5 ${optionCls(sel)}`}>
                                 <ItemIcon spec={o.spec} size={32} />
                                 <span className="text-small text-secondary w-full truncate px-1 text-center">{o.label}</span>
                               </button>
@@ -5306,14 +5231,8 @@
                 return (
                   <div className="space-y-1.5">
                     <label className="text-small text-secondary font-medium block">{activeEditCat.type === 'incomes' ? t('payToLabel') : t('payFromLabel')}</label>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => setEditCatForm(p => ({ ...p, payAccount: '' }))}
-                        className={`px-2.5 py-1 rounded-full text-small border ${!editCatForm.payAccount ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{t('payFromNone')}</button>
-                      {data.accounts.map(a => (
-                        <button key={a.id} type="button" onClick={() => setEditCatForm(p => ({ ...p, payAccount: a.id }))}
-                          className={`px-2.5 py-1 rounded-full text-small border ${editCatForm.payAccount === a.id ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle text-secondary'}`}>{a.name}</button>
-                      ))}
-                    </div>
+                    <AccountGrid accounts={data.accounts} value={editCatForm.payAccount || ''} noneLabel={t('payFromNone')}
+                      onPick={(id) => setEditCatForm(p => ({ ...p, payAccount: id }))} />
                     {editCatForm.payAccount && missing > 0 && (
                       <label className="flex items-center gap-2 text-small text-secondary cursor-pointer">
                         <input type="checkbox" checked={!!editCatForm.payFill} onChange={(e) => setEditCatForm(p => ({ ...p, payFill: e.target.checked }))} className="w-3.5 h-3.5" />

@@ -109,6 +109,9 @@ eq("no logo for plain words", shops.merchantLogoFor("Lebensmittel"), null);
 eq("short name: Revolut Joint", shops.shortAccountName("Revolut Joint"), "Joint");
 eq("short name: volksbank mai", shops.shortAccountName("volksbank mai"), "Mai");
 eq("short name: bank only stays", shops.shortAccountName("Sparkasse"), "Sparkasse");
+eq("short name: ING Tagesgeld", shops.shortAccountName("ING Tagesgeld"), "Tagesgeld");
+eq("short name: Mai Postbank", shops.shortAccountName("Mai Postbank"), "Mai");
+eq("short name: Deutsche Bank Mai", shops.shortAccountName("Deutsche Bank Mai"), "Mai");
 eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savings");
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
