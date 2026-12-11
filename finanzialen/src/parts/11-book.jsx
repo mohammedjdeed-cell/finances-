@@ -1,0 +1,653 @@
+    // Book: the form for adding or editing an entry.
+    // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
+    function BookScreen() {
+      const {
+        lang, t, data, fmtCents, fmt, getNode, getMeta, getTarget, isReceiptItem, groupName, showToast,
+        mutateWithUndo, applyTx, newTxId, whoLabel, setLastWho, bk, setBk, setB, setCalDay, infoLang,
+        setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, kindForGroup,
+        groupForKind, iconFor, tintFor, SAVINGS_RE, renderCalendar,
+      } = useContext(AppContext);
+
+      const shrinkImage = (file) => new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(img.src);
+          resolve(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+      const readReceiptPhoto = async (file) => {
+        if (!file) return;
+        if (!auth?.currentUser) { showToast(t('askNeedSignIn')); return; }
+        setReceiptBusy(true);
+        try {
+          const image = await shrinkImage(file);
+          const token = await auth.currentUser.getIdToken();
+          const resp = await fetch('/api/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ mode: 'receipt', image, mediaType: 'image/jpeg', items: data.categories.expenses })
+          });
+          const r = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const key = { not_configured: 'askErrSetup', bad_api_key: 'askErrSetup', not_allowed: 'askErrNotAllowed', not_signed_in: 'askNeedSignIn', rate_limited: 'askErrBusy' }[r.error] || 'askErrGeneric';
+            showToast(t(key)); return;
+          }
+          if (!r.amount) { showToast(t('rcNone')); return; }
+          const patch = { type: 'expenses', amount: String(r.amount).replace('.', lang === 'en' ? '.' : ','), note: r.note || '', q: '' };
+          if (r.date && dateToMonth(r.date)) patch.date = r.date;
+          const own = data.categories.expenses.find(c => c.toLowerCase() === (r.shop || '').toLowerCase());
+          if (own) patch.cat = own;
+          else if (r.category) patch.cat = r.category;
+          else if (r.shop) {
+            const dir = MERCHANTS.find(e => e[0].toLowerCase() === r.shop.toLowerCase());
+            Object.assign(patch, { cat: '__new', newName: dir ? dir[0] : r.shop, newGroup: resolveGroup(data.groups, dir ? dir[1] : 'groceries').id });
+          }
+          if (patch.cat && patch.cat !== '__new' && r.shop && patch.cat.toLowerCase() !== r.shop.toLowerCase()) patch.note = [r.shop, r.note].filter(Boolean).join(' · ');
+          setB(patch);
+          haptic(12);
+          showToast(t('rcRead', { amount: fmtCents(r.amount), shop: r.shop || '' }));
+        } catch (e) {
+          console.error(e);
+          showToast(t(navigator.onLine ? 'askErrGeneric' : 'askErrOffline'));
+        } finally {
+          setReceiptBusy(false);
+        }
+      };
+      const saveTransfer = () => {
+        const amount = parseAmount(bk.amount);
+        if (amount === null) { setBk(prev => ({ ...prev, err: 'amount' })); return; }
+        if (!bk.from || !bk.to || bk.from === bk.to) { setBk(prev => ({ ...prev, err: 'accounts' })); return; }
+        if (!dateToMonth(bk.date)) { setBk(prev => ({ ...prev, err: 'date' })); return; }
+        const tr = { id: 'tr' + Date.now().toString(36), date: bk.date, amount, from: bk.from, to: bk.to, note: bk.note.trim(), moved: bk.moveBal !== false };
+        const name = (id) => data.accounts.find(a => a.id === id)?.name || '';
+        mutateWithUndo(d => {
+          bookSavingsMove(d, tr);
+          d.transfers.push(tr);
+          if (tr.moved) {
+            const a = d.accounts.find(x => x.id === tr.from), b2 = d.accounts.find(x => x.id === tr.to);
+            if (a) a.balance = round2((a.balance || 0) - amount);
+            if (b2) b2.balance = round2((b2.balance || 0) + amount);
+          }
+        }, t('trSaved', { amount: fmtCents(amount), from: name(tr.from), to: name(tr.to) }));
+        haptic(12);
+        setCalDay(bk.date);
+        setBk(prev => ({ ...prev, amount: '', note: '', saved: prev.saved + 1, err: '' }));
+      };
+      // The savings item for moves into a savings account (expense) and back out (income).
+      const ensureSavingsItem = (d, type) => {
+        const existing = d.categories[type].find(c => SAVINGS_RE.test(c));
+        if (existing) return existing;
+        const name = type === 'expenses' ? t('savingsOutItem') : t('savingsInItem');
+        d.categories[type].push(name);
+        d.meta[type][name] = type === 'expenses' ? metaForGroup(d.groups, resolveGroup(d.groups, 'savings|oneoff').id, null, false)
+          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null };
+        TIMELINE.forEach(({ yr, m }) => { const byCat = d.values[yr][type][name] || (d.values[yr][type][name] = {}); if (!byCat[m]) byCat[m] = emptyNode(); });
+        return name;
+      };
+      const bookSavingsMove = (d, tr) => {
+        const from = d.accounts.find(x => x.id === tr.from), to = d.accounts.find(x => x.id === tr.to);
+        const intoSav = to?.kind === 'savings' && from?.kind !== 'savings', outOfSav = from?.kind === 'savings' && to?.kind !== 'savings';
+        if (!intoSav && !outOfSav) return;
+        const type = intoSav ? 'expenses' : 'incomes';
+        const cat = ensureSavingsItem(d, type);
+        const acct = intoSav ? from : to;
+        const tx = { id: newTxId(), date: tr.date, type, cat, amount: tr.amount, who: acctWho(acct), note: (intoSav ? to : from).name, source: 'manual', account: acct?.id || null };
+        d.tx.push(tx); applyTx(d, tx, +1); tr.txId = tx.id;
+      };
+      const saveBooking = () => {
+        const amount = parseAmount(bk.amount);
+        if (amount === null) { setBk(prev => ({ ...prev, err: 'amount' })); return; }
+        if (!bk.cat || (bk.cat === '__new' && !bk.newName.trim())) { setBk(prev => ({ ...prev, err: 'cat' })); return; }
+        if (!dateToMonth(bk.date)) { setBk(prev => ({ ...prev, err: 'date' })); return; }
+        const type = bk.type;
+        let cat = bk.cat;
+        if (cat === '__new') cat = data.categories[type].find(c => c.toLowerCase() === bk.newName.trim().toLowerCase()) || bk.newName.trim().slice(0, 60);
+        const isNew = !data.categories[type].includes(cat);
+        const kind = isNew ? (bk.kind || (type === 'incomes' ? 'oneoff' : 'purchase')) : null;
+        const repeating = kind === 'bill' || kind === 'sub' || kind === 'regular';
+        const planned = repeating || kind === 'onebill';
+        const gid = bk.newGroup || (type === 'expenses' ? groupForKind(kind || 'purchase') : '');
+        const payDayNew = planned ? (parseInt(bk.payDay) >= 1 && parseInt(bk.payDay) <= 31 ? parseInt(bk.payDay) : +bk.date.slice(8, 10)) : null;
+        // A planned item that isn't paid yet gets its plan only, no entry.
+        const book = !planned || bk.paidNow !== false;
+        // Split: the other parts go to their items, the rest stays on the main item.
+        const parts = type === 'expenses' ? (bk.parts || []).map(p => ({ cat: p.cat, amount: parseAmount(p.amount) })).filter(p => p.cat && p.amount > 0) : [];
+        const partSum = Math.round(parts.reduce((a2, p) => a2 + p.amount, 0) * 100) / 100;
+        if (parts.length && partSum >= amount - 0.004) { setBk(prev => ({ ...prev, err: 'split' })); return; }
+        const mainAmount = Math.round((amount - partSum) * 100) / 100;
+        // Bought at a shop that sells everything: the shop goes into the note.
+        const shop = (bk.shop || '').trim();
+        const note = [shop && !bk.note.toLowerCase().includes(shop.toLowerCase()) ? shop : '', bk.note.trim()].filter(Boolean).join(' · ');
+        const base = { date: bk.date, type, who: WHO.includes(bk.who) ? bk.who : null, note, source: 'manual', account: bk.account || null };
+        const tx = { id: newTxId(), cat, amount: mainAmount, ...base };
+        const partTx = parts.map((p, i) => ({ id: newTxId() + '_' + i, cat: p.cat, amount: p.amount, ...base }));
+        mutateWithUndo(d => {
+          if (isNew) {
+            const dir = MERCHANTS.find(([nm]) => nm.toLowerCase() === cat.toLowerCase());
+            if (dir && dir[2] && !autoIcon(cat) && !d.icons[cat]) d.icons[cat] = { kind: 'brand', text: cat.replace(/[^A-Za-z0-9ÄÖÜäöü]/g, '').slice(0, 2), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dir[2] };
+            d.categories[type].push(cat);
+            d.meta[type][cat] = type === 'expenses' ? metaForGroup(d.groups, gid, payDayNew, kind === 'onebill')
+              : repeating ? { bracket: (d.brackets.incomes.find(b => /fix|regular|fest/i.test(b.id)) || d.brackets.incomes[0]).id, mode: 'fixed', oneTime: false, payDay: payDayNew }
+              : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null };
+            TIMELINE.forEach(({ yr, m }) => {
+              const byCat = d.values[yr][type][cat] || (d.values[yr][type][cat] = {});
+              if (!byCat[m]) byCat[m] = emptyNode();
+            });
+            // The plan: every N months from this month on, or just this month for a one-time bill.
+            if (planned) {
+              const p0 = dateToMonth(bk.date), i0 = timelineIndex(p0.yr, p0.m), every = Math.max(1, parseInt(bk.every) || 1);
+              TIMELINE.forEach(({ yr, m }, idx) => {
+                if (idx < i0 || (kind === 'onebill' ? idx !== i0 : (idx - i0) % every !== 0)) return;
+                d.values[yr][type][cat][m].budget = amount;
+              });
+            }
+          }
+          if (book) {
+            d.tx.push(tx);
+            applyTx(d, tx, +1);
+          }
+          partTx.forEach(x => { if (d.categories[type].includes(x.cat)) { d.tx.push(x); applyTx(d, x, +1); } });
+        }, t('bkSaved', { amount: fmtCents(amount), name: parts.length ? [cat, ...parts.map(p => p.cat)].join(' + ') : cat, date: new Date(bk.date + 'T12:00').toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE', { day: 'numeric', month: 'short' }) }));
+        haptic(12);
+        setLastWho(bk.who);
+        safeStorage.set('budget_last_account', bk.account || '');
+        setCalDay(bk.date);
+        if (!book) showToast(t('bkPlanned', { name: cat }));
+        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true }));
+      };
+
+      const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
+      const type = bk.type;
+      const items = (data.categories[type] || []).slice().sort((a, b) => (bkUsage[type + '|' + b] || 0) - (bkUsage[type + '|' + a] || 0) || a.localeCompare(b));
+      const q = bk.q.trim().toLowerCase();
+      const matchRank = (c) => { const n = c.toLowerCase(); return n === q ? 3 : n.startsWith(q) ? 2 : n.split(/[\s/()&-]+/).some(w => w.startsWith(q)) ? 1 : 0; };
+      const kindOf = (c) => type === 'incomes'
+        ? (getMeta('incomes', c).mode === 'fixed' || /fix/.test(getMeta('incomes', c).bracket || '') ? 'regular' : 'oneoff')
+        : getMeta('expenses', c).oneTime ? 'onebill' : kindForGroup('expenses', getMeta('expenses', c).bracket);
+      const curKind = bk.kind || (type === 'incomes' ? 'oneoff' : 'purchase');
+      const filtered = q ? items.filter(c => c.toLowerCase().includes(q)).sort((a, b) => matchRank(b) - matchRank(a)) : items.filter(c => kindOf(c) === curKind);
+      let shown = q || bk.all ? filtered : filtered.slice(0, 11);
+      // An item picked from elsewhere (e.g. "+" in Month) is always visible and selected.
+      if (bk.cat && bk.cat !== '__new' && !shown.includes(bk.cat) && items.includes(bk.cat)) shown = [bk.cat, ...shown.slice(0, 10)];
+      const isoOf = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+      const yesterday = (() => { const dt = new Date(); dt.setDate(dt.getDate() - 1); return isoOf(dt); })();
+      const chip = (on) => `px-3 py-1.5 rounded-full text-small border transition ${on ? 'border-accent bg-accent/10 text-primary font-semibold' : 'border-subtle bg-subtle/60 text-secondary hover:text-primary'}`;
+      const label = (txt) => <div className="text-small font-semibold uppercase tracking-wide text-tertiary">{txt}</div>;
+      const amountOk = parseAmount(bk.amount) !== null;
+
+      const todayIso = todayISO();
+
+      return (
+        <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
+          <section className="min-w-0 card p-4 space-y-4">
+            <Segmented full options={[['expenses', t('bkOut')], ['incomes', t('bkIn')], ...(data.accounts.length > 1 ? [['transfer', t('bkTransfer')]] : [])]} value={type} onChange={(v) => setB({ type: v, cat: null, q: '', all: false, kind: v === 'incomes' ? 'oneoff' : 'purchase' })} />
+            <div className={`flex items-baseline gap-2 rounded-2xl px-4 py-3 ${bk.err === 'amount' ? 'bg-expense/10' : 'bg-subtle/60'}`}>
+              <input data-free value={bk.amount} onChange={(e) => setB({ amount: cleanAmount(e.target.value) })} onKeyDown={(e) => e.key === 'Enter' && (type === 'transfer' ? saveTransfer() : saveBooking())}
+                inputMode="decimal" placeholder="0,00" aria-label={t('bkAmount')}
+                className={`flex-1 min-w-0 bg-transparent outline-none text-display leading-none font-semibold font-mono ${type === 'incomes' ? 'text-income' : 'text-primary'}`} />
+              <span className="text-heading text-tertiary font-mono">€</span>
+              {type === 'expenses' && (
+                <label className={`relative shrink-0 self-center w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer transition active:scale-95 ${receiptBusy ? 'bg-accent/20 text-accent' : 'bg-surface text-secondary hover:text-primary border border-subtle'}`}
+                  title={t('rcPhoto')} aria-label={t('rcPhoto')}>
+                  <i className={`fa-solid ${receiptBusy ? 'fa-spinner fa-spin' : 'fa-camera'} text-title`}></i>
+                  <input data-free type="file" accept="image/*" capture="environment" disabled={receiptBusy} className="absolute inset-0 opacity-0 cursor-pointer"
+                    onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; readReceiptPhoto(f); }} />
+                </label>
+              )}
+            </div>
+            {type === 'expenses' && !bk.amount && <div className="-mt-2 text-small text-tertiary">{receiptBusy ? t('rcBusy') : t('rcHint')}</div>}
+
+            {(() => {
+              // Repeat a recent entry with one tap (amount, item, account and person; the date stays).
+              if (type === 'transfer') return null;
+              const seen = new Set(), recent = [];
+              [...(data.tx || [])].reverse().forEach(x => {
+                const k = x.type + '|' + x.cat + '|' + x.amount;
+                if (x.type !== type || seen.has(k) || recent.length >= 4 || !data.categories[x.type].includes(x.cat)) return;
+                seen.add(k); recent.push(x);
+              });
+              if (!recent.length) return null;
+              return (
+                <div className="space-y-1.5">
+                  {label(t('bkRepeat'))}
+                  <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
+                    {recent.map(x => (
+                      <button key={x.id} type="button" onClick={() => setB({ amount: String(x.amount).replace('.', ','), cat: x.cat, account: x.account || '', who: x.who || bk.who, note: x.note || '' })}
+                        className="shrink-0 flex items-center gap-2 ps-1.5 pe-3 py-1.5 rounded-card border border-transparent bg-subtle/50 hover:bg-subtle active:scale-95 transition">
+                        <ItemIcon spec={iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={24} />
+                        <span className="text-start leading-tight">
+                          <span className="block text-small text-primary max-w-[110px] truncate">{x.cat}</span>
+                          <span className="block text-small font-mono text-secondary">{fmtCents(x.amount)}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {type === 'transfer' && (() => {
+              const pick = (key) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {data.accounts.map(a => (
+                    <button key={a.id} type="button" onClick={() => setB({ [key]: a.id })} disabled={key === 'to' && bk.from === a.id}
+                      className={`${chip(bk[key] === a.id)} disabled:opacity-30`}>
+                      <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-small me-1.5 opacity-60`}></i>{a.name}
+                    </button>
+                  ))}
+                </div>
+              );
+              return (
+                <div className={`space-y-3 ${bk.err === 'accounts' ? 'rounded-xl ring-2 ring-expense/40 p-2' : ''}`}>
+                  <div className="space-y-2">{label(t('trFrom'))}{pick('from')}</div>
+                  <div className="flex justify-center text-tertiary"><i className="fa-solid fa-arrow-down"></i></div>
+                  <div className="space-y-2">{label(t('trTo'))}{pick('to')}</div>
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-subtle/60 cursor-pointer">
+                    <input data-free type="checkbox" checked={bk.moveBal !== false} onChange={(e) => setB({ moveBal: e.target.checked })} className="mt-0.5 w-4 h-4" />
+                    <span className="text-small text-primary leading-snug">{t('trMove')}<span className="block text-small text-tertiary">{t('trMoveHint')}</span></span>
+                  </label>
+                </div>
+              );
+            })()}
+
+            {type !== 'transfer' && (() => {
+              const kinds = type === 'incomes'
+                ? [['oneoff', 'fa-coins', t('kOneoffIn')], ['regular', 'fa-repeat', t('kRegularIn')]]
+                : [['purchase', 'fa-bag-shopping', t('kPurchase')], ['bill', 'fa-file-invoice', t('kBill')], ['sub', 'fa-rotate', t('kSub')], ['onebill', 'fa-calendar-day', t('kOnebill')]];
+              return (
+                <div className="space-y-2">
+                  {label(t('kWhatKind'))}
+                  <div className={`grid gap-1.5 ${kinds.length === 4 ? 'grid-cols-4' : 'grid-cols-2'}`}>
+                    {kinds.map(([id, ic, lbl]) => (
+                      <button key={id} type="button"
+                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill' || bk.date <= todayIso,
+                          ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false })}
+                        className={`flex flex-col items-center gap-1 rounded-xl py-2 border transition active:scale-95 ${curKind === id ? 'border-accent bg-accent/10 text-primary' : 'border-subtle bg-subtle/50 text-secondary'}`}>
+                        <i className={`fa-solid ${ic} text-title`}></i>
+                        <span className="text-small leading-tight text-center font-medium">{lbl}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className={`space-y-2 ${type === 'transfer' ? 'hidden' : ''}`}>
+              {label(type === 'incomes' ? t('bkWhereIn') : t('bkWhere'))}
+              {/* Big search field: full width, easy to reach with the thumb, with a clear button. */}
+              <div className={`flex items-center gap-2.5 rounded-card border-2 px-3.5 transition-colors ${bk.q ? 'border-accent bg-accent/5' : 'border-subtle bg-subtle/60 focus-within:border-accent'}`} style={{ height: 50 }}>
+                <i className={`fa-solid fa-magnifying-glass text-title ${bk.q ? 'text-accent' : 'text-tertiary'}`}></i>
+                <input data-free type="search" enterKeyHint="search" autoComplete="off" value={bk.q}
+                  onChange={(e) => setB({ q: e.target.value, moreSugg: false })}
+                  onFocus={(e) => { const el = e.currentTarget.parentElement; setTimeout(() => { try { const top = el.getBoundingClientRect().top + window.scrollY - 76; window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (err) {} }, 250); }}
+                  placeholder={t('bkSearchBig')}
+                  className="flex-1 min-w-0 bg-transparent outline-none text-title text-primary placeholder:text-tertiary" />
+                {bk.q && (
+                  <button type="button" onClick={() => setB({ q: '', moreSugg: false })} aria-label={t('closeBtn')}
+                    className="pop-in w-8 h-8 shrink-0 rounded-full bg-subtle text-secondary hover:text-primary flex items-center justify-center active:scale-90">
+                    <i className="fa-solid fa-xmark text-body"></i>
+                  </button>
+                )}
+              </div>
+              {q && <div className="text-small text-tertiary">{t('bkFound', { n: filtered.length })}</div>}
+              <div className={`grid grid-cols-3 sm:grid-cols-4 gap-1.5 ${bk.err === 'cat' ? 'rounded-xl ring-2 ring-expense/40 p-1' : ''}`}>
+                {shown.map(c => {
+                  const on = bk.cat === c;
+                  return (
+                    <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
+                      setB({ cat: c, shop: '', kind: kindOf(c), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
+                      className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border transition active:scale-95 ${on ? 'border-accent bg-accent/10' : 'border-transparent bg-subtle/50 hover:bg-subtle'}`}>
+                      <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
+                      <span className={`w-full text-center text-small leading-tight truncate ${on ? 'text-primary font-semibold' : 'text-secondary'}`}>{c}</span>
+                    </button>
+                  );
+                })}
+                <button type="button" onClick={() => setB({ cat: '__new', newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' || bk.date <= todayIso })}
+                  className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-accent bg-accent/10' : 'border-strong'}`}>
+                  <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-small"></i></span>
+                  <span className="text-small text-secondary">{t('bkNew')}</span>
+                </button>
+              </div>
+              {q.length >= 2 && (() => {
+                // Groups this household spends in most rank their suggestions higher.
+                const gUse = {};
+                data.categories.expenses.forEach(c => { const gid = getMeta('expenses', c).bracket; gUse[gid] = (gUse[gid] || 0) + (bkUsage['expenses|' + c] || 0); });
+                const score = (e) => {
+                  const n = e[0].toLowerCase();
+                  const m = n.startsWith(q) ? 30 : n.split(/[\s/()&-]+/).some(w => w.startsWith(q)) ? 20 : (e[3] || []).some(a => a.toLowerCase().startsWith(q)) ? 12 : 0;
+                  // Everyday shopping (supermarkets, drugstores) is what people add most.
+                  return m + Math.min(8, gUse[resolveGroup(data.groups, e[1]).id] || 0) + (e[1] === 'groceries' ? 4 : 0);
+                };
+                const all = merchantMatch(bk.q, data.categories[type] || [], type).sort((a, b) => score(b) - score(a) || MERCHANTS.indexOf(a) - MERCHANTS.indexOf(b));
+                // With your own items already matching, keep the extra ideas short.
+                const limit = bk.moreSugg ? 20 : filtered.length ? 3 : 6;
+                const sugg = all.slice(0, limit);
+                if (!sugg.length) return null;
+                return (
+                  <div className="space-y-1.5 pop-in">
+                    <div className="text-small text-tertiary">{t('bkSuggest')}</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sugg.map(([name, gid, dom]) => {
+                        const g = resolveGroup(data.groups, gid);
+                        const spec = autoIcon(name) || (dom ? { kind: 'brand', text: name.slice(0, 2), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dom } : null) || { kind: 'symbol', icon: GROUP_ICONS[g.id] || 'fa-tag' };
+                        const on = bk.cat === '__new' && bk.newName === name;
+                        return (
+                          <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
+                            className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full border transition active:scale-95 ${on ? 'border-accent bg-accent/10' : 'border-subtle bg-subtle/50 hover:bg-subtle'}`}>
+                            <ItemIcon spec={spec} tint={type === 'incomes' ? COLOR.income : GROUP_HEX[g.color] || COLOR.muted} size={22} />
+                            <span className="text-small text-primary">{name}</span>
+                            <span className="text-small text-tertiary">{type === 'incomes' ? t('bkIn') : groupName(g)}</span>
+                          </button>
+                        );
+                      })}
+                      {all.length > sugg.length && (
+                        <button type="button" onClick={() => setB({ moreSugg: true })} className="px-3 py-1 rounded-full text-small text-accent hover:underline">{t('bkMoreSugg', { n: all.length - sugg.length })}</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+              {!q && filtered.length > 11 && (
+                <button onClick={() => setB({ all: !bk.all })} className="text-small text-accent hover:underline">{bk.all ? t('bkLess') : t('bkAll', { n: filtered.length })}</button>
+              )}
+              {bk.cat === '__new' && (() => {
+                const dir = MERCHANTS.find(e => e[0] === bk.newName);
+                if (!dir) return null;
+                const L = infoLang || lang;
+                const li = L === 'de' ? 0 : L === 'ar' ? 2 : 1;
+                const own = MERCHANT_INFO[dir[0]];
+                const gkey = dir[1].split('|')[0];
+                const text = own ? own[li] : (GROUP_INFO[gkey] || GROUP_INFO.oneoff)[li];
+                return (
+                  <div className="pop-in rounded-xl border border-accent/30 bg-accent/5 p-3 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <i className="fa-solid fa-circle-info text-accent text-body"></i>
+                      <span className="flex-1 text-body font-semibold text-primary">{dir[0]}</span>
+                      <div className="flex gap-0.5">
+                        {[['ar', 'ع'], ['en', 'EN'], ['de', 'DE']].map(([k, l]) => (
+                          <button key={k} type="button" onClick={() => setInfoLang(k)}
+                            className={`px-1.5 py-0.5 rounded text-small font-semibold ${L === k ? 'bg-accent text-white' : 'text-tertiary hover:text-primary'}`}>{l}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <p dir={L === 'ar' ? 'rtl' : 'ltr'} className={`text-body leading-relaxed text-secondary ${L === 'ar' ? 'text-right' : 'text-left'}`}>{text}</p>
+                    {dir[2] && <div className="text-small text-tertiary"><i className="fa-solid fa-globe me-1"></i>{dir[2]}</div>}
+                  </div>
+                );
+              })()}
+              {bk.cat === '__new' && (() => {
+                const kinds = type === 'incomes'
+                  ? [['oneoff', 'fa-coins', t('kOneoffIn')], ['regular', 'fa-repeat', t('kRegularIn')]]
+                  : [['purchase', 'fa-bag-shopping', t('kPurchase')], ['bill', 'fa-file-invoice', t('kBill')], ['sub', 'fa-rotate', t('kSub')], ['onebill', 'fa-calendar-day', t('kOnebill')]];
+                const k = bk.kind || kinds[0][0];
+                const planned = ['bill', 'sub', 'regular', 'onebill'].includes(k);
+                const due = parseInt(bk.payDay) || +bk.date.slice(8, 10);
+                return (
+                  <div className="pop-in space-y-2.5">
+                    {planned && (
+                      <div className="rounded-xl bg-subtle/60 p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2 text-body text-primary">
+                          {k === 'onebill' ? (
+                            <span><i className="fa-regular fa-calendar me-1.5 text-secondary"></i>{t('kDueOn', { date: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'long' }) })}</span>
+                          ) : (<>
+                            <span>{t('kEvery')}</span>
+                            <select data-free value={bk.every || 1} onChange={(e) => setB({ every: +e.target.value })} className="bg-surface border border-subtle rounded-lg px-2 py-1 text-body">
+                              {[1, 2, 3, 6, 12].map(n => <option key={n} value={n}>{n === 1 ? t('kMonth1') : t('kMonthsN', { n })}</option>)}
+                            </select>
+                            <span>{type === 'incomes' ? t('kOnDayIn') : t('kOnDay')}</span>
+                            <input data-free inputMode="numeric" value={bk.payDay || String(due)} onChange={(e) => setB({ payDay: e.target.value.replace(/\D/g, '').slice(0, 2) })}
+                              style={{ width: 52 }} className="bg-surface border border-subtle rounded-lg px-2 py-1 text-center font-mono" />
+                          </>)}
+                        </div>
+                        <label className="flex items-center justify-between gap-2 cursor-pointer">
+                          <span className="text-body text-primary">{type === 'incomes' ? t('kReceivedNow') : t('kPaidNow')}</span>
+                          <input data-free type="checkbox" checked={bk.paidNow !== false} onChange={(e) => setB({ paidNow: e.target.checked })} className="w-4 h-4" />
+                        </label>
+                        <div className="text-small text-tertiary leading-snug">
+                          {k === 'onebill' ? (bk.paidNow !== false ? t('kHintOnebillPaid') : t('kHintOnebillLater'))
+                            : bk.paidNow !== false ? t('kHintRepeatPaid', { every: bk.every > 1 ? t('kMonthsN', { n: bk.every }) : t('kMonth1') }) : t('kHintRepeatLater')}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+              {type !== 'transfer' && bk.cat && bk.cat !== '__new' && !isReceiptItem(bk.cat) && dateToMonth(bk.date) && (() => {
+                // An existing bill or regular income: what's planned this month and whether it's paid.
+                const pos = dateToMonth(bk.date);
+                const n0 = getNode(type, bk.cat, pos.yr, pos.m);
+                if (!(n0.budget > 0)) return null;
+                const pd = getMeta(type, bk.cat).payDay;
+                const paid = n0.actual >= n0.budget - 0.004;
+                return (
+                  <div className={`pop-in flex items-center gap-2.5 rounded-xl px-3 py-2.5 border ${paid ? 'border-warning/40 bg-warning/10' : 'border-subtle bg-subtle/60'}`}>
+                    <i className={`fa-solid ${paid ? 'fa-circle-exclamation text-warning' : 'fa-file-invoice text-secondary'} text-title`}></i>
+                    <span className="flex-1 min-w-0 text-body text-primary leading-snug">
+                      {t('kBillCard', { month: formatMonth(pos.m, lang), plan: fmtCents(n0.budget) })}{Number.isInteger(pd) ? ` · ${t('kDueDay', { d: pd })}` : ''}
+                      {paid ? <span className="block text-small text-warning-ink">{t('kAlreadyPaid', { amount: fmtCents(n0.actual) })}</span>
+                        : n0.actual > 0 ? <span className="block text-small text-tertiary">{t('kPartPaid', { amount: fmtCents(n0.actual) })}</span> : null}
+                    </span>
+                    {!paid && parseAmount(bk.amount) !== n0.budget && (
+                      <button type="button" onClick={() => setB({ amount: String(Math.max(0, n0.budget - n0.actual)).replace('.', lang === 'en' ? '.' : ',') })}
+                        className="shrink-0 px-2.5 py-1 rounded-full bg-accent text-white text-small font-semibold">{fmtCents(Math.max(0, n0.budget - n0.actual))}</button>
+                    )}
+                  </div>
+                );
+              })()}
+              {bk.cat === '__new' && (
+                <div className="pop-in grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input data-free autoFocus value={bk.newName} onChange={(e) => setB({ newName: e.target.value })} placeholder={t('bkNewName')}
+                    className="bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-body text-primary outline-none focus:border-strong" />
+                  {type === 'expenses' && (
+                    <select data-free value={bk.newGroup || (data.groups.find(g => g.kind === 'variable') || data.groups[0]).id} onChange={(e) => setB({ newGroup: e.target.value })}
+                      className="bg-subtle border border-subtle rounded-lg px-2 py-2 text-body text-primary">
+                      {data.groups.map(g => <option key={g.id} value={g.id}>{groupName(g)}</option>)}
+                    </select>
+                  )}
+                </div>
+              )}
+              {type === 'expenses' && (() => {
+                // Shops that sell everything: ask what was bought, and keep the shop in the note.
+                const shopName = bk.shop || (bk.cat === '__new' ? (MULTI_SHOP_RE.test(bk.newName) ? bk.newName.trim() : '') : bk.cat && MULTI_SHOP_RE.test(bk.cat) ? bk.cat : '');
+                if (!shopName) return null;
+                if (bk.shop) {
+                  if (bk.cat === '__new') return (
+                    <div className="pop-in flex items-center gap-2 rounded-xl bg-accent/10 border border-accent/30 px-3 py-2 text-body">
+                      <ItemIcon spec={autoIcon(bk.shop) || { kind: 'symbol', icon: 'fa-store' }} size={22} />
+                      <span className="flex-1 min-w-0 text-primary truncate">{t('shopBoughtAt', { shop: bk.shop, item: bk.newName || t('bkNew') })}</span>
+                      <button type="button" onClick={() => setB({ shop: '' })} aria-label={t('closeBtn')} className="w-6 h-6 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-small"></i></button>
+                    </div>
+                  );
+                  return (
+                    <div className="pop-in flex items-center gap-2 rounded-xl bg-accent/10 border border-accent/30 px-3 py-2 text-body">
+                      <ItemIcon spec={autoIcon(bk.shop) || { kind: 'symbol', icon: 'fa-store' }} size={22} />
+                      <span className="flex-1 min-w-0 text-primary truncate">{t('shopBoughtAt', { shop: bk.shop, item: bk.cat })}</span>
+                      <button type="button" onClick={() => setB({ shop: '' })} aria-label={t('closeBtn')} className="w-6 h-6 rounded-full text-tertiary hover:text-primary"><i className="fa-solid fa-xmark text-small"></i></button>
+                    </div>
+                  );
+                }
+                // Things, not shops: no brand logo, no market/bakery, not a fixed bill.
+                const isShop = (c) => MULTI_SHOP_RE.test(c) || autoIcon(c)?.kind === 'brand' || /markt|market|bäcker|baecker|bakery|metzger|kiosk|apotheke|drogerie/i.test(c)
+                  || MERCHANTS.some(e => e[0].toLowerCase() === c.toLowerCase() && e[1].startsWith('groceries'));
+                const things = data.categories.expenses
+                  .filter(c => c !== bk.cat && !isShop(c) && data.groups.find(g => g.id === getMeta('expenses', c).bracket)?.kind !== 'fixed')
+                  .sort((a2, b2) => (bkUsage['expenses|' + b2] || 0) - (bkUsage['expenses|' + a2] || 0));
+                const ideas = things.slice(0, 8);
+                return (
+                  <div className="pop-in rounded-xl border border-accent/30 bg-accent/5 p-3 space-y-2">
+                    <div className="text-body font-semibold text-primary"><i className="fa-solid fa-bag-shopping text-accent me-1.5"></i>{t('shopWhat', { shop: shopName })}</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ideas.map(c => (
+                        <button key={c} type="button" onClick={() => setB({ cat: c, shop: shopName, newName: '' })}
+                          className="flex items-center gap-1.5 ps-1 pe-2.5 py-1 rounded-full border border-subtle bg-surface hover:border-accent active:scale-95 transition">
+                          <ItemIcon spec={iconFor('expenses', c)} tint={tintFor('expenses', c)} size={22} />
+                          <span className="text-small text-primary">{c}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select data-free value="" onChange={(e) => { const v = e.target.value; if (v === '__new') setB({ cat: '__new', newName: '', shop: shopName }); else if (v) setB({ cat: v, shop: shopName, newName: '' }); }}
+                        style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} className="bg-surface border border-subtle rounded-full px-3 py-1.5 text-small text-primary">
+                        <option value="">{t('shopAllItems')}</option>
+                        {data.groups.map(g => {
+                          const list = data.categories.expenses.filter(c => c !== bk.cat && getMeta('expenses', c).bracket === g.id);
+                          return list.length ? <optgroup key={g.id} label={groupName(g)}>{list.map(c => <option key={c} value={c}>{c}</option>)}</optgroup> : null;
+                        })}
+                        <option value="__new">+ {t('shopNewItem')}</option>
+                      </select>
+                    </div>
+                    <div className="text-small text-tertiary">{t('shopKeep', { shop: shopName })}</div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                {label(t('bkWhen'))}
+                <span className="text-small font-medium text-primary">{new Date(bk.date + 'T12:00').toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+              </div>
+              {/* The last 7 days as tappable days, newest first; any other date through the calendar button. */}
+              <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
+                {(() => {
+                  const older = (() => { const dt = new Date(); dt.setDate(dt.getDate() - 6); return bk.date < isoOf(dt) || bk.date > todayIso; })();
+                  return (
+                    <label className={`relative shrink-0 w-[54px] rounded-xl py-1.5 flex flex-col items-center justify-center gap-0.5 border cursor-pointer transition active:scale-95 ${older ? 'border-accent bg-accent text-white' : 'border-dashed border-strong text-secondary'}`}>
+                      <i className="fa-regular fa-calendar text-title"></i>
+                      <span className="text-micro leading-none">{older ? new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short' }).format(new Date(bk.date + 'T12:00')) : t('bkOther')}</span>
+                      <input data-free type="date" value={bk.date} onChange={(e) => e.target.value && setB({ date: e.target.value })}
+                        onClick={(e) => { try { e.currentTarget.showPicker(); } catch (err) {} }}
+                        aria-label={t('bkOther')} className="absolute inset-0 opacity-0 cursor-pointer" />
+                    </label>
+                  );
+                })()}
+                {Array.from({ length: 7 }, (_, i) => {
+                  const dt = new Date(); dt.setDate(dt.getDate() - i);
+                  const iso = isoOf(dt), on = bk.date === iso;
+                  return (
+                    <button key={iso} type="button" onClick={() => setB({ date: iso })}
+                      className={`shrink-0 w-[54px] rounded-xl py-1.5 flex flex-col items-center gap-0.5 border transition active:scale-95 ${on ? 'border-accent bg-accent text-white' : 'border-subtle bg-subtle/60 text-secondary hover:text-primary'}`}>
+                      <span className="text-micro leading-none max-w-full truncate px-0.5">{i === 0 ? t('bkToday') : i === 1 ? t('bkYesterday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
+                      <span className="text-title leading-none font-semibold">{dt.getDate()}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {data.accounts.length > 0 && type !== 'transfer' && (
+              <div className="space-y-2">
+                {label(t('bkAccount'))}
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => setB({ account: '' })} className={chip(!bk.account)}>{t('bkNoAccount')}</button>
+                  {data.accounts.map(a => (
+                    <button key={a.id} type="button" onClick={() => setB({ account: a.id })} className={chip(bk.account === a.id)}>
+                      <i className={`fa-solid ${a.kind === 'cash' ? 'fa-money-bill-wave' : 'fa-building-columns'} text-small me-1.5 opacity-60`}></i>{a.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {type === 'expenses' && bk.cat && (() => {
+              const parts = bk.parts || [];
+              const setPart = (i, patch) => setB({ parts: parts.map((p, j) => j === i ? { ...p, ...patch } : p) });
+              const mainName = bk.cat === '__new' ? (bk.newName || t('bkNew')) : bk.cat;
+              const total = parseAmount(bk.amount) || 0;
+              const rest = Math.round((total - parts.reduce((a2, p) => a2 + (parseAmount(p.amount) || 0), 0)) * 100) / 100;
+              if (!parts.length) return (
+                <button type="button" onClick={() => setB({ parts: [{ cat: '', amount: '' }] })} className="text-body text-accent font-medium hover:underline">
+                  <i className="fa-solid fa-code-branch me-1.5 text-small"></i>{t('splitBtn')}
+                </button>
+              );
+              return (
+                <div className={`pop-in rounded-xl bg-subtle/60 p-3 space-y-2 ${bk.err === 'split' ? 'ring-2 ring-expense/40' : ''}`}>
+                  <div className="flex items-center justify-between text-small">
+                    <span className="font-semibold text-primary"><i className="fa-solid fa-code-branch me-1.5 text-small text-secondary"></i>{t('splitTitle')}</span>
+                    <button type="button" onClick={() => setB({ parts: [] })} className="text-tertiary hover:text-primary">{t('splitCancel')}</button>
+                  </div>
+                  <div className="flex items-center gap-2 text-body">
+                    <span className="flex-1 min-w-0 truncate text-primary">{mainName}</span>
+                    <span className={`font-mono ${rest > 0 ? 'text-primary' : 'text-expense'}`}>{fmtCents(Math.max(0, rest))}</span>
+                    <span className="text-small text-tertiary w-12">{t('splitRest')}</span>
+                  </div>
+                  {parts.map((p, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <select data-free value={p.cat} onChange={(e) => setPart(i, { cat: e.target.value })} style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
+                        className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-body text-primary">
+                        <option value="">{t('mergePick')}</option>
+                        {data.categories.expenses.filter(c => c !== bk.cat).map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                      <input data-free value={p.amount} onChange={(e) => setPart(i, { amount: cleanAmount(e.target.value) })} inputMode="decimal" placeholder="0,00" style={{ width: 88, flex: '0 0 88px' }}
+                        className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-body text-end font-mono text-primary outline-none focus:border-accent" />
+                      <button type="button" onClick={() => setB({ parts: parts.filter((_, j) => j !== i) })} aria-label={t('closeBtn')} className="w-6 h-6 shrink-0 rounded-full text-tertiary hover:text-expense"><i className="fa-solid fa-xmark text-small"></i></button>
+                    </div>
+                  ))}
+                  {parts.length < 4 && (
+                    <button type="button" onClick={() => setB({ parts: [...parts, { cat: '', amount: '' }] })} className="text-small text-accent hover:underline">+ {t('splitAdd')}</button>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className={`space-y-2 ${type === 'transfer' ? 'hidden' : ''}`}>
+              {label(t('bkWho'))}
+              <div className="flex flex-wrap gap-1.5">
+                {WHO.map(w => <button key={w} type="button" onClick={() => setB({ who: w })} className={chip(bk.who === w)}>{whoLabel(w)}</button>)}
+              </div>
+            </div>
+
+            <input data-free value={bk.note} onChange={(e) => setB({ note: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && saveBooking()} placeholder={t('bkNote')}
+              className="w-full bg-subtle border border-subtle rounded-xl px-3 py-2.5 text-body text-primary outline-none focus:border-strong" />
+
+            {type === 'expenses' && bk.cat && bk.cat !== '__new' && dateToMonth(bk.date) && (() => {
+              // What this purchase does to its budget, before saving.
+              const pos = dateToMonth(bk.date);
+              const meta = getMeta('expenses', bk.cat);
+              const g = data.groups.find(x => x.id === meta.bracket);
+              if (!g) return null;
+              const add = parseAmount(bk.amount) || 0;
+              let spent, plan, label2;
+              if (isReceiptItem(bk.cat)) {
+                spent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).actual, 0);
+                plan = getTarget(g.id, pos.yr, pos.m); label2 = groupName(g);
+              } else {
+                const n = getNode('expenses', bk.cat, pos.yr, pos.m); spent = n.actual; plan = n.budget; label2 = bk.cat;
+              }
+              const after = spent + add, left = plan - after, over = plan > 0 && left < 0;
+              return (
+                <div className="pop-in rounded-xl bg-subtle/60 px-3 py-2.5 space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2 text-small">
+                    <span className="text-secondary truncate">{label2} · {formatMonth(pos.m, lang)}</span>
+                    <span className="font-mono text-primary shrink-0">{fmt(after)}{plan > 0 ? <span className="text-tertiary"> / {fmt(plan)}</span> : null}</span>
+                  </div>
+                  {plan > 0 && (
+                    <div className="h-2 rounded-full bg-subtle overflow-hidden relative">
+                      <div className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${Math.min(100, spent / plan * 100)}%`, background: COLOR.accent }}></div>
+                      <div className="absolute inset-y-0 rounded-full transition-all" style={{ insetInlineStart: `${Math.min(100, spent / plan * 100)}%`, width: `${Math.max(0, Math.min(100, after / plan * 100) - Math.min(100, spent / plan * 100))}%`, background: over ? COLOR.expense : `rgb(var(--accent) / .5)` }}></div>
+                    </div>
+                  )}
+                  <div className={`text-small ${over ? 'text-expense font-medium' : 'text-tertiary'}`}>
+                    {plan > 0 ? (over ? t('bkOver', { amount: fmt(-left) }) : t('bkLeft', { amount: fmt(left) })) : t('bkNoPlan')}
+                  </div>
+                </div>
+              );
+            })()}
+            {bk.err && <p className="text-small text-expense">{t(bk.err === 'amount' ? 'bkNeedAmount' : bk.err === 'split' ? 'splitTooMuch' : bk.err === 'cat' ? 'bkNeedCat' : bk.err === 'accounts' ? 'trNeedAccounts' : 'bkNeedDate')}</p>}
+            <button key={bk.saved} onClick={type === 'transfer' ? saveTransfer : saveBooking}
+              style={{ height: 48 }} className={`w-full rounded-2xl text-title font-semibold flex items-center justify-center gap-2 transition ${bk.saved ? 'saved-pulse' : ''} ${amountOk && (type === 'transfer' ? bk.from && bk.to && bk.from !== bk.to : bk.cat) ? 'bg-accent text-white' : 'bg-subtle text-tertiary'}`}>
+              <i className="fa-solid fa-check"></i>{t('bkSave')}{amountOk ? ` · ${fmtCents(parseAmount(bk.amount))}` : ''}
+            </button>
+          </section>
+
+          {renderCalendar()}
+        </div>
+      );
+    }
+
