@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans");
 const shops = pick("merchantLogoFor, merchantMatch");
 
 let failed = 0, passed = 0;
@@ -25,6 +25,14 @@ eq("number -€1,000.00", core.parseBankNumber("-€1,000.00"), -1000);
 eq("date 02-11-2026 (Wise)", core.parseBankDate("02-11-2026"), "2026-11-02");
 eq("date Aug 5, 2026 (Revolut)", core.parseBankDate("Aug 5, 2026"), "2026-08-05");
 eq("date 5. Okt. 2026", core.parseBankDate("5. Okt. 2026"), "2026-10-05");
+
+// Amount fields: only digits and one decimal mark get in
+eq("amount letters dropped", core.cleanAmount("12abc,5x"), "12,5");
+eq("amount paste 1.234,50 €", core.cleanAmount("1.234,50 €"), "1234,50");
+eq("amount paste 1,234.50", core.cleanAmount("1,234.50"), "1234.50");
+eq("amount one comma, 2 decimals", core.cleanAmount("3,456,7"), "3,45");
+eq("amount no minus by default", core.cleanAmount("-20"), "20");
+eq("balance keeps minus", core.cleanAmount("-20,5", true), "-20,5");
 
 // Statement layouts
 eq("Revolut classic (EN)", rows("Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\nCARD_PAYMENT,Current,2026-11-25 10:00:00,2026-11-25 11:00:00,Netto,-12.50,0.00,EUR,COMPLETED,100\n"), [["2026-11-25", "Netto", -12.5]]);
