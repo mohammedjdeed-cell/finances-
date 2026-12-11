@@ -408,6 +408,8 @@
     // a tap outside) takes the step back out. All history changes go through sync(), which waits for our
     // own Back to finish first, so opening a window right after closing one can't lose its step.
     const backLayers = [];
+    // Back steps are ours, not pages: don't let the browser jump the scroll position when one is removed.
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
     const backNav = { step: false, waiting: false };
     const syncBack = () => {
       if (backNav.waiting) return;
@@ -542,6 +544,13 @@
     function Modal({ title, onClose, children, size = 'max-w-sm', titleClass = 'text-primary', inline = false, layer = 'z-[70]' }) {
       useBackClose(!inline, onClose);
       const dc = useDragClose(!inline, onClose);
+      // The page behind an open sheet stays put (dragging the sheet down used to scroll the page too).
+      useEffect(() => {
+        if (inline) return;
+        const root = document.documentElement;
+        root.dataset.sheets = String((+root.dataset.sheets || 0) + 1);
+        return () => { const n = (+root.dataset.sheets || 1) - 1; if (n > 0) root.dataset.sheets = String(n); else delete root.dataset.sheets; };
+      }, [inline]);
       useEffect(() => {
         if (inline) return;
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };

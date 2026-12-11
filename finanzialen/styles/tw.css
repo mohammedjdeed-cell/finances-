@@ -38,6 +38,9 @@
   }
 
   html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; scroll-padding-top: 72px; overscroll-behavior-y: none; }
+  /* Nothing may stick out sideways: a page sliding in (month change) made phones zoom out to fit it, then slowly back. */
+  html, body { overflow-x: clip; }
+  html[data-sheets] { overflow: hidden; }
   body {
     background-color: rgb(var(--bg-app));
     color: rgb(var(--text-primary));

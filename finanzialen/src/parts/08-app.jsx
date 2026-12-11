@@ -2712,7 +2712,8 @@
       const pinchDist = (tl) => Math.hypot(tl[0].clientX - tl[1].clientX, tl[0].clientY - tl[1].clientY);
       const onTouchStart = (e) => {
         if (e.touches.length === 2) { touchRef.current = { pinch: pinchDist(e.touches) }; return; }
-        if (e.touches.length !== 1 || e.target.closest('input, textarea, select, [data-noswipe]')) { touchRef.current = null; return; }
+        // Month change only from the top (title bar and big title), so swiping a row never fights with it.
+        if (e.touches.length !== 1 || !e.target.closest('header, .oneui-hero') || e.target.closest('input, textarea, select, [data-noswipe]')) { touchRef.current = null; return; }
         touchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
       };
       const onTouchMove = (e) => {
@@ -3735,7 +3736,8 @@
 
           <div className="lg:ps-[232px]">
             {/* TOP BAR */}
-            <header className={`oneui-bar sticky top-0 z-30 transition-colors ${scrolled ? 'is-scrolled' : ''}`} style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+            <header className={`oneui-bar sticky top-0 z-30 transition-colors ${scrolled ? 'is-scrolled' : ''}`} style={{ paddingTop: 'env(safe-area-inset-top, 0px)', touchAction: 'pan-y' }}
+              onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
               <div className="max-w-[1280px] mx-auto h-14 px-4 lg:px-8 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h1 className={`oneui-smalltitle select-none text-heading font-semibold text-primary lg:text-heading tracking-tight truncate ${scrolled ? 'is-on' : ''}`}>{viewTitle}</h1>

@@ -1,8 +1,9 @@
 // Budgetly service worker: makes the app open offline.
 // Bump VERSION when you change this file; old caches are removed on activate.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const SHELL_CACHE = `budget-shell-${VERSION}`;
-const CDN_CACHE = `budget-cdn-${VERSION}`;
+// Library URLs carry their own version, so their cache survives app updates (no re-download after each update).
+const CDN_CACHE = 'budget-cdn';
 
 const SHELL = [
   './',
@@ -82,9 +83,16 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const fresh = (await event.preloadResponse) || await fetch(request);
+        // A slow phone connection mustn't hold up the start: after 2.5 s use the saved page, keep loading in the background.
+        const net = (async () => (await event.preloadResponse) || await fetch(request))();
+        const cache = await caches.open(SHELL_CACHE);
+        const saved = await cache.match('./index.html');
+        const fresh = saved ? await Promise.race([net, new Promise(r => setTimeout(() => r(null), 2500))]) : await net;
+        if (!fresh) {
+          event.waitUntil(net.then(r => { if (r && r.ok) return cache.put('./index.html', r.clone()); }).catch(() => {}));
+          return saved;
+        }
         if (fresh.ok) {
-          const cache = await caches.open(SHELL_CACHE);
           cache.put('./index.html', fresh.clone());
         }
         return fresh;
