@@ -1,6 +1,6 @@
-// Haushaltsbuch service worker: makes the app open offline.
+// Budgetly service worker: makes the app open offline.
 // Bump VERSION when you change this file; old caches are removed on activate.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL_CACHE = `budget-shell-${VERSION}`;
 const CDN_CACHE = `budget-cdn-${VERSION}`;
 
@@ -8,6 +8,7 @@ const SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './icon.svg',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png',
