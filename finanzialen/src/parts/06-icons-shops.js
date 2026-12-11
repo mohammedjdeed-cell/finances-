@@ -219,6 +219,14 @@
       const k = KEYWORD_ICONS.find(([re]) => re.test(n));
       return k ? { kind: 'symbol', icon: k[1] } : null;
     };
+    // Next to a bank logo the bank's name is redundant: "Revolut Joint" -> "Joint". Unchanged when nothing else is left.
+    const shortAccountName = (name) => {
+      const n = String(name || '');
+      const b = BRANDS.find(([re]) => re.test(n));
+      if (!b) return n;
+      const rest = n.replace(b[0], ' ').replace(/\s+/g, ' ').trim();
+      return rest ? rest[0].toUpperCase() + rest.slice(1) : n;
+    };
     const HEX = /^#[0-9a-fA-F]{6}$/;
     const validIcon = (x) => {
       if (!x || typeof x !== 'object') return null;

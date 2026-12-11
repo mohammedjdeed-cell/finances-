@@ -20,9 +20,9 @@
             </button>
           )}
           {list.map(a => (
-            <button key={a.id} type="button" onClick={() => onPick(a.id)} disabled={a.id === disabledId} className={tile(value === a.id)}>
+            <button key={a.id} type="button" onClick={() => onPick(a.id)} disabled={a.id === disabledId} className={tile(value === a.id)} title={a.name} aria-label={a.name}>
               <ItemIcon size={24} spec={autoIcon(a.name) || { kind: 'symbol', icon: ACCOUNT_ICON[a.kind] }} tint={ACCOUNT_TINT[a.kind]} />
-              <span className="truncate">{a.name}</span>
+              <span className="truncate">{shortAccountName(a.name)}</span>
             </button>
           ))}
         </div>
