@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <!-- The app has its own DE/EN switch; browser translation rewrites React's text nodes and shows stale numbers. -->
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Budgetly</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0c0d10">
@@ -19,6 +19,17 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <script>
     try { if (localStorage.getItem('budget_motion') === 'off') document.documentElement.dataset.motion = 'off'; } catch (e) {}
+    // Behave like an app, not a web page: no pinch-zoom or double-tap zoom.
+    // (iOS Safari ignores user-scalable=no, so block its zoom gestures directly.
+    // The app's own two-finger fold/unfold still works: it only reads the touches.)
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    // While typing: hide the tab bar and keep the main Save button visible above the keyboard.
+    (function () {
+      var typing = function (el) { return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|color|file|date|month)$/i.test(el.type))); };
+      document.addEventListener('focusin', function (e) { if (typing(e.target)) document.documentElement.dataset.kb = '1'; });
+      document.addEventListener('focusout', function () { setTimeout(function () { if (!typing(document.activeElement)) delete document.documentElement.dataset.kb; }, 60); });
+    })();
   </script>
   <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
@@ -28,13 +39,23 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
-  <link rel="stylesheet" href="app.css?v=13fd4c1071">
+  <link rel="stylesheet" href="app.css?v=5198dd986f">
 </head>
 <body class="min-h-screen">
-  <div id="root"></div>
+  <div id="root">
+    <!-- Shown while the app starts; React replaces it. -->
+    <div class="sk-wrap" aria-hidden="true">
+      <div class="sk-top"><span class="sk sk-title"></span><span class="sk sk-pill"></span></div>
+      <div class="sk sk-hero"></div>
+      <div class="sk-row"><span class="sk sk-card"></span><span class="sk sk-card"></span></div>
+      <div class="sk sk-block"></div>
+      <div class="sk-list"><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span></div>
+      <div class="sk-tabs"></div>
+    </div>
+  </div>
 
   <!-- APP:BEGIN – built from src/app.jsx by build.mjs, do not edit here -->
-  <script src="app.js?v=c8b1621f3d" defer></script>
+  <script src="app.js?v=e1f6e68596" defer></script>
   <!-- APP:END -->
   <script>
     if ('serviceWorker' in navigator) {

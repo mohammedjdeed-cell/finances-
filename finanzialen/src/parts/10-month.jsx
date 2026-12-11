@@ -9,7 +9,7 @@
         isReceiptItem, isForNextItem, periodSpent, groupName, getNotes, updateNode, forwardTimeline,
         groupView, fmtBalance, prevMonthOf, handleCreateCategory, handleOpenEditCategory, isGroupOpen,
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
-        groupForKind, addFor, showItem, toggleDone, openGroupModal, renderTxRow, iconFor, tintFor,
+        groupForKind, addFor, showItem, toggleDone, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
         KIND_PILL, kindLabel, dismiss, MB, renderCalendar,
       } = useContext(AppContext);
 
@@ -92,6 +92,7 @@
 
         return (
           <div key={key} className={`rounded-md ${isFresh ? 'animate-flash ring-1 ring-accent' : ''}`}>
+            <SwipeRow {...itemSwipe(type, cat, kind)} className="rounded-lg">
             <div className="grid grid-cols-[28px_30px_minmax(0,1fr)_auto] items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-subtle/60">
               {isVar ? (
                 <button
@@ -129,6 +130,7 @@
                 {fmtCents(shown)}
               </button>
             </div>
+            </SwipeRow>
 
             {isVar && addingTo === key && (
               <form onSubmit={(e) => { e.preventDefault(); submitInlineReceipt(cat); }} className="flex gap-1.5 ps-[5.25rem] pe-2 pb-2">

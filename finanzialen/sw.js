@@ -1,6 +1,6 @@
 // Budgetly service worker: makes the app open offline.
 // Bump VERSION when you change this file; old caches are removed on activate.
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL_CACHE = `budget-shell-${VERSION}`;
 const CDN_CACHE = `budget-cdn-${VERSION}`;
 
@@ -46,7 +46,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keep = [SHELL_CACHE, CDN_CACHE];
+    const keep = [SHELL_CACHE, CDN_CACHE, 'budget-share'];
     const names = await caches.keys();
     await Promise.all(names.filter(n => !keep.includes(n)).map(n => caches.delete(n)));
     if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
@@ -56,6 +56,21 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  // A bank statement shared from another app (Android share sheet): keep the file, then open the import.
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/share-target')) {
+    event.respondWith((async () => {
+      try {
+        const form = await request.formData();
+        const file = form.get('statement');
+        if (file && typeof file !== 'string') {
+          const box = await caches.open('budget-share');
+          await box.put('./shared-file', new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'statement') } }));
+        }
+      } catch (e) {}
+      return Response.redirect('./index.html?share=1', 303);
+    })());
+    return;
+  }
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);

@@ -402,7 +402,81 @@
       return state;
     };
 
+    // ---- Phone Back button: closes the open window (or goes back to Overview) instead of leaving the app ----
+    // Each open layer adds one history step; Back removes the top layer. Closing a layer some other way
+    // (the X, a tap outside) takes its history step back out again.
+    const backLayers = [];
+    let skipPops = 0;
+    window.addEventListener('popstate', () => {
+      if (skipPops > 0) { skipPops--; return; }
+      const top = backLayers[backLayers.length - 1];
+      if (top) { top.popped = true; top.close(); }
+    });
+    const useBackClose = (active, onClose) => {
+      const ref = useRef(onClose);
+      ref.current = onClose;
+      useEffect(() => {
+        if (!active) return;
+        const layer = { close: () => ref.current && ref.current(), popped: false };
+        backLayers.push(layer);
+        try { history.pushState({ layer: backLayers.length }, ''); } catch (e) {}
+        return () => {
+          const i = backLayers.indexOf(layer);
+          if (i >= 0) backLayers.splice(i, 1);
+          if (!layer.popped) { skipPops++; try { history.back(); } catch (e) { skipPops--; } }
+        };
+      }, [active]);
+    };
+
+    // Bottom sheets on phones can be dragged down by their top (or anywhere while scrolled to the top) to close.
+    const useDragClose = (enabled, onClose) => {
+      const sheet = useRef(null), back = useRef(null), drag = useRef(null);
+      const phone = () => { try { return matchMedia('(max-width: 639px)').matches; } catch (e) { return false; } };
+      const start = (e) => {
+        drag.current = null;
+        if (!enabled || !phone() || e.touches.length !== 1) return;
+        const el = sheet.current;
+        if (!el || e.target.closest('input, textarea, select, [data-nodrag]')) return;
+        if (el.scrollTop > 2 && !e.target.closest('[data-handle]')) return;
+        drag.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dy: 0, on: false };
+      };
+      const move = (e) => {
+        const d = drag.current, el = sheet.current;
+        if (!d || !el) return;
+        const dy = e.touches[0].clientY - d.y, dx = e.touches[0].clientX - d.x;
+        if (!d.on) {
+          if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { drag.current = null; return; }
+          if (dy < -4) { drag.current = null; return; }
+          if (dy < 10) return;
+          d.on = true; d.y += 10; el.style.transition = 'none';
+        }
+        d.dy = Math.max(0, e.touches[0].clientY - d.y);
+        el.style.transform = `translateY(${d.dy}px)`;
+        if (back.current) back.current.style.opacity = String(Math.max(0.3, 1 - d.dy / 500));
+      };
+      const end = () => {
+        const d = drag.current, el = sheet.current;
+        drag.current = null;
+        if (!d || !d.on || !el) return;
+        const fast = d.dy / Math.max(1, Date.now() - d.t) > 0.5;
+        el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+        if (back.current) back.current.style.transition = 'opacity .22s';
+        if (d.dy > 110 || (fast && d.dy > 40)) {
+          el.style.transform = 'translateY(105%)';
+          if (back.current) back.current.style.opacity = '0';
+          haptic('soft');
+          setTimeout(onClose, 200);
+        } else {
+          el.style.transform = '';
+          if (back.current) back.current.style.opacity = '';
+        }
+      };
+      return { sheet, back, handlers: { onTouchStart: start, onTouchMove: move, onTouchEnd: end, onTouchCancel: end } };
+    };
+
     function Modal({ title, onClose, children, size = 'max-w-sm', titleClass = 'text-primary', inline = false, layer = 'z-[70]' }) {
+      useBackClose(!inline, onClose);
+      const dc = useDragClose(!inline, onClose);
       useEffect(() => {
         if (inline) return;
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -415,10 +489,10 @@
         return <section className="card p-4 space-y-3 text-small">{children}</section>;
       }
       return (
-        <div className={`backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm ${layer} flex items-end sm:items-center justify-center sm:p-4`}
+        <div ref={dc.back} data-noswipe className={`backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm ${layer} flex items-end sm:items-center justify-center sm:p-4`}
           onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-          <div role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-small max-h-[92vh] overflow-y-auto`}>
-            <div className="sm:hidden mx-auto -mt-1 mb-1 h-1 w-10 rounded-full bg-subtle"></div>
+          <div ref={dc.sheet} {...dc.handlers} role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-small max-h-[92dvh] overflow-y-auto overscroll-contain`}>
+            <div data-handle className="sm:hidden -mx-4 -mt-4 pt-2.5 pb-2 mb-0 flex justify-center cursor-grab"><span className="h-1.5 w-10 rounded-full bg-strong/60"></span></div>
             <div className="flex justify-between items-center gap-2 border-b border-subtle pb-2">
               <h3 className={`font-semibold flex items-center gap-1.5 ${titleClass}`}>{title}</h3>
               <button onClick={onClose} aria-label="Close" className="text-secondary hover:text-primary p-1">
@@ -431,8 +505,11 @@
       );
     }
 
-    // A short buzz on Android phones; iPhones ignore it.
-    const haptic = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
+    // A short buzz on Android phones; iPhones ignore it. Named patterns feel different for different actions.
+    const HAPTICS = { soft: 6, tick: 12, success: [10, 50, 16], delete: [16, 40, 30], warn: [30, 60, 30], error: [40, 50, 40, 50, 40], long: 22 };
+    const haptic = (ms = 8) => {
+      try { if (document.documentElement.dataset.haptics === 'off') return; if (navigator.vibrate) navigator.vibrate(HAPTICS[ms] ?? ms); } catch (e) {}
+    };
 
     // Counts smoothly to a new value instead of jumping.
     function AnimatedNumber({ value, format }) {

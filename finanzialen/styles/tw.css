@@ -49,7 +49,7 @@
   h1, h2, h3 { letter-spacing: -0.015em; }
   [dir="rtl"] body, [dir="rtl"] h1, [dir="rtl"] h2, [dir="rtl"] h3 { letter-spacing: 0; }
 
-  button, input, select { touch-action: manipulation; }
+  html, body, button, input, select, textarea { touch-action: manipulation; }
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   input[type="number"] { -moz-appearance: textfield; }
@@ -224,3 +224,53 @@ html:not([data-motion=off]) .icon-bounce { animation: iconBounce .5s cubic-bezie
 @keyframes toastIn { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes iconBounce { 0% { transform: scale(.6); } 60% { transform: scale(1.12); } 100% { transform: none; } }
 @keyframes flashHighlight { 0% { background-color: rgb(var(--accent) / .25); } 100% { background-color: transparent; } }
+
+
+/* ───────────── App feel (outside the layers so these are always kept) ───────────── */
+/* No accidental text selection or iOS callout on long-press (typing fields stay selectable) */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable], .selectable, [data-selectable] { -webkit-user-select: text; user-select: text; }
+img { -webkit-user-drag: none; }
+
+/* Start-up placeholders (before the app has loaded) */
+.sk-wrap { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 16px 120px; display: flex; flex-direction: column; gap: 14px; }
+.sk-top { display: flex; justify-content: space-between; align-items: center; }
+.sk { display: block; border-radius: 16px; background: linear-gradient(90deg, rgb(var(--bg-subtle)) 0%, rgb(var(--bg-surface-elevated)) 40%, rgb(var(--bg-subtle)) 80%); background-size: 300% 100%; animation: skShine 1.3s ease-in-out infinite; }
+.sk-title { width: 120px; height: 26px; border-radius: 8px; }
+.sk-pill { width: 96px; height: 32px; border-radius: 999px; }
+.sk-hero { height: 150px; border-radius: 24px; }
+.sk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sk-card { height: 84px; }
+.sk-block { height: 120px; }
+.sk-list { display: flex; flex-direction: column; gap: 10px; }
+.sk-line { height: 44px; border-radius: 12px; }
+.sk-tabs { position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 64px; border-radius: 28px; background: rgb(var(--bg-surface)); border: 1px solid rgb(var(--border-subtle)); }
+@keyframes skShine { 0% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* Pull-to-refresh indicator */
+.ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 65; width: 38px; height: 38px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; background: rgb(var(--bg-surface-elevated)); color: #2383e2;
+  box-shadow: 0 6px 20px rgba(0,0,0,.35); transform: translate(-50%, -50px); opacity: 0; pointer-events: none; font-size: 15px; }
+.ptr.ptr-ready { background: #2383e2; color: #fff; }
+.ptr.ptr-spin i { animation: ptrSpin .7s linear infinite; }
+@keyframes ptrSpin { to { transform: rotate(360deg); } }
+
+/* Page changes between tabs (View Transitions): header and tab bar stay put, the page slides */
+.vt-page { view-transition-name: page; }
+.oneui-tabs { view-transition-name: tabbar; }
+::view-transition-group(page) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+::view-transition-old(page) { animation: vtOut .22s cubic-bezier(.4,0,1,1) both; }
+::view-transition-new(page) { animation: vtIn .32s cubic-bezier(.2,.8,.2,1) both; }
+html[data-vt=back]::view-transition-old(page) { animation-name: vtOutBack; }
+html[data-vt=back]::view-transition-new(page) { animation-name: vtInBack; }
+@keyframes vtOut { to { opacity: 0; transform: translateX(-28px); } }
+@keyframes vtIn { from { opacity: 0; transform: translateX(36px); } }
+@keyframes vtOutBack { to { opacity: 0; transform: translateX(28px); } }
+@keyframes vtInBack { from { opacity: 0; transform: translateX(-36px); } }
+
+/* Keyboard open */
+@media (max-width: 1023px) {
+  html[data-kb] .oneui-tabs { display: none; }
+  html[data-kb] .kb-sticky { position: sticky; bottom: 10px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+}

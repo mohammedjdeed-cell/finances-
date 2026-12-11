@@ -50,7 +50,7 @@
           }
           if (patch.cat && patch.cat !== '__new' && r.shop && patch.cat.toLowerCase() !== r.shop.toLowerCase()) patch.note = [r.shop, r.note].filter(Boolean).join(' · ');
           setB(patch);
-          haptic(12);
+          haptic('success');
           showToast(t('rcRead', { amount: fmtCents(r.amount), shop: r.shop || '' }));
         } catch (e) {
           console.error(e);
@@ -61,9 +61,9 @@
       };
       const saveTransfer = () => {
         const amount = parseAmount(bk.amount);
-        if (amount === null) { setBk(prev => ({ ...prev, err: 'amount' })); return; }
-        if (!bk.from || !bk.to || bk.from === bk.to) { setBk(prev => ({ ...prev, err: 'accounts' })); return; }
-        if (!dateToMonth(bk.date)) { setBk(prev => ({ ...prev, err: 'date' })); return; }
+        if (amount === null) { haptic('error'); setBk(prev => ({ ...prev, err: 'amount' })); return; }
+        if (!bk.from || !bk.to || bk.from === bk.to) { haptic('error'); setBk(prev => ({ ...prev, err: 'accounts' })); return; }
+        if (!dateToMonth(bk.date)) { haptic('error'); setBk(prev => ({ ...prev, err: 'date' })); return; }
         const tr = { id: 'tr' + Date.now().toString(36), date: bk.date, amount, from: bk.from, to: bk.to, note: bk.note.trim(), moved: bk.moveBal !== false };
         const name = (id) => data.accounts.find(a => a.id === id)?.name || '';
         mutateWithUndo(d => {
@@ -75,7 +75,7 @@
             if (b2) b2.balance = round2((b2.balance || 0) + amount);
           }
         }, t('trSaved', { amount: fmtCents(amount), from: name(tr.from), to: name(tr.to) }));
-        haptic(12);
+        haptic('success');
         setCalDay(bk.date);
         setBk(prev => ({ ...prev, amount: '', note: '', saved: prev.saved + 1, err: '' }));
       };
@@ -102,9 +102,9 @@
       };
       const saveBooking = () => {
         const amount = parseAmount(bk.amount);
-        if (amount === null) { setBk(prev => ({ ...prev, err: 'amount' })); return; }
-        if (!bk.cat || (bk.cat === '__new' && !bk.newName.trim())) { setBk(prev => ({ ...prev, err: 'cat' })); return; }
-        if (!dateToMonth(bk.date)) { setBk(prev => ({ ...prev, err: 'date' })); return; }
+        if (amount === null) { haptic('error'); setBk(prev => ({ ...prev, err: 'amount' })); return; }
+        if (!bk.cat || (bk.cat === '__new' && !bk.newName.trim())) { haptic('error'); setBk(prev => ({ ...prev, err: 'cat' })); return; }
+        if (!dateToMonth(bk.date)) { haptic('error'); setBk(prev => ({ ...prev, err: 'date' })); return; }
         const type = bk.type;
         let cat = bk.cat;
         if (cat === '__new') cat = data.categories[type].find(c => c.toLowerCase() === bk.newName.trim().toLowerCase()) || bk.newName.trim().slice(0, 60);
@@ -119,7 +119,7 @@
         // Split: the other parts go to their items, the rest stays on the main item.
         const parts = type === 'expenses' ? (bk.parts || []).map(p => ({ cat: p.cat, amount: parseAmount(p.amount) })).filter(p => p.cat && p.amount > 0) : [];
         const partSum = Math.round(parts.reduce((a2, p) => a2 + p.amount, 0) * 100) / 100;
-        if (parts.length && partSum >= amount - 0.004) { setBk(prev => ({ ...prev, err: 'split' })); return; }
+        if (parts.length && partSum >= amount - 0.004) { haptic('error'); setBk(prev => ({ ...prev, err: 'split' })); return; }
         const mainAmount = Math.round((amount - partSum) * 100) / 100;
         // Bought at a shop that sells everything: the shop goes into the note.
         const shop = (bk.shop || '').trim();
@@ -154,7 +154,7 @@
           }
           partTx.forEach(x => { if (d.categories[type].includes(x.cat)) { d.tx.push(x); applyTx(d, x, +1); } });
         }, t('bkSaved', { amount: fmtCents(amount), name: parts.length ? [cat, ...parts.map(p => p.cat)].join(' + ') : cat, date: new Date(bk.date + 'T12:00').toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE', { day: 'numeric', month: 'short' }) }));
-        haptic(12);
+        haptic('success');
         setLastWho(bk.who);
         safeStorage.set('budget_last_account', bk.account || '');
         setCalDay(bk.date);
@@ -626,7 +626,7 @@
             })()}
             {bk.err && <p className="text-small text-expense">{t(bk.err === 'amount' ? 'bkNeedAmount' : bk.err === 'split' ? 'splitTooMuch' : bk.err === 'cat' ? 'bkNeedCat' : bk.err === 'accounts' ? 'trNeedAccounts' : 'bkNeedDate')}</p>}
             <button key={bk.saved} onClick={type === 'transfer' ? saveTransfer : saveBooking}
-              style={{ height: 48 }} className={`w-full rounded-2xl text-title font-semibold flex items-center justify-center gap-2 transition ${bk.saved ? 'saved-pulse' : ''} ${amountOk && (type === 'transfer' ? bk.from && bk.to && bk.from !== bk.to : bk.cat) ? 'bg-accent text-white' : 'bg-subtle text-tertiary'}`}>
+              style={{ height: 48 }} className={`kb-sticky w-full rounded-2xl text-title font-semibold flex items-center justify-center gap-2 transition ${bk.saved ? 'saved-pulse' : ''} ${amountOk && (type === 'transfer' ? bk.from && bk.to && bk.from !== bk.to : bk.cat) ? 'bg-accent text-white' : 'bg-subtle text-tertiary'}`}>
               <i className="fa-solid fa-check"></i>{t('bkSave')}{amountOk ? ` · ${fmtCents(parseAmount(bk.amount))}` : ''}
             </button>
           </section>

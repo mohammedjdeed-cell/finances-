@@ -18,7 +18,24 @@
         const v = safeStorage.get('budget_view', 'overview'); return VIEWS.includes(v) ? v : 'overview';
       });
       const [anim, setAnim] = useState('view');
-      const setView = (v) => { if (v !== view) haptic(6); setAnim('view'); setViewState(v); setMonthPicker(false); safeStorage.set('budget_view', v); try { window.scrollTo({ top: 0 }); } catch (e) {} };
+      const TAB_ORDER = ['overview', 'month', 'book', 'activity', 'plan', 'health', 'more'];
+      const setView = (v) => {
+        if (v === view) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} return; }
+        haptic(6);
+        const apply = (a) => { setAnim(a); setViewState(v); setMonthPicker(false); safeStorage.set('budget_view', v); try { window.scrollTo({ top: 0 }); } catch (e) {} };
+        // Smooth page change: the old page slides out while the new one slides in (where the browser supports it).
+        const root = document.documentElement;
+        if (document.startViewTransition && root.dataset.motion !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const fwd = TAB_ORDER.indexOf(v) > TAB_ORDER.indexOf(view);
+          root.dataset.vt = (fwd !== (root.dir === 'rtl')) ? 'fwd' : 'back';
+          try {
+            const vt = document.startViewTransition(() => { ReactDOM.flushSync(() => apply('vt')); });
+            vt.finished.finally(() => { delete root.dataset.vt; });
+            return;
+          } catch (e) {}
+        }
+        apply('view');
+      };
       const [activityTab, setActivityTab] = useState('entries');
       const [monthPane, setMonthPane] = useState('expenses');
       const [monthPicker, setMonthPicker] = useState(false);
@@ -35,6 +52,10 @@
 
       const [hideZeroes, setHideZeroes] = useState(() => safeStorage.get('budget_hide_zeroes', 'true') === 'true');
       const [isBurgerOpen, setIsBurgerOpen] = useState(false);
+      // Phone Back button: closes the menu / month picker, and from another tab goes back to Overview.
+      useBackClose(isBurgerOpen, () => setIsBurgerOpen(false));
+      useBackClose(monthPicker, () => setMonthPicker(false));
+      useBackClose(view !== 'overview', () => setView('overview'));
       const [theme, setTheme] = useState(() => safeStorage.get('budget_app_theme', 'dark'));
       // New features can be switched off one by one (menu → New features), kept on this device.
       // "Who paid what" is off by default: a household that shares its money doesn't settle up.
@@ -113,6 +134,7 @@
       const [quickAddForm, setQuickAddForm] = useState({ name: "", bracket: "", budget: "", mode: "variable", isOneTime: false, from: "", until: "", every: 1 });
 
       const [smartDeleteModal, setSmartDeleteModal] = useState(null);
+      const [quick, setQuick] = useState(null); // long-press quick-actions sheet
 
       const [loanModal, setLoanModal] = useState(null);
       const [loanEdit, setLoanEdit] = useState(null); // id of the loan being edited
@@ -347,6 +369,80 @@
           if (err && err.code === 'permission-denied') setProbeTick(n => n + 1);
         });
       }, [user, householdId]);
+
+      // ---- Pull down at the top of a page to refresh: fetch the latest from the cloud ----
+      const pullRef = useRef(null);
+      const refreshNow = async () => {
+        try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); } catch (e) {}
+        if (!db || !user) { await new Promise(r => setTimeout(r, 500)); showToast(t('refreshed')); return; }
+        if (navigator.onLine === false) { showToast(t('refreshOffline')); return; }
+        try {
+          if (saveTimerRef.current) flushSave();
+          const doc = await stateDocRef().get({ source: 'server' });
+          if (doc.exists && !saveTimerRef.current) {
+            const next = normalizeState(doc.data().payload);
+            applyState(next);
+            IDB.set(cacheKey('app_state'), next);
+          }
+          setSyncStatus('synced');
+          haptic('success');
+          showToast(t('refreshed'));
+        } catch (e) {
+          console.error(e);
+          showToast(t('refreshOffline'));
+        }
+      };
+      const refreshRef = useRef(refreshNow);
+      refreshRef.current = refreshNow;
+      useEffect(() => {
+        let st = null, busy = false;
+        const el = () => pullRef.current;
+        const show = (dist, ready) => {
+          const e = el(); if (!e) return;
+          e.style.transition = 'none';
+          e.style.transform = `translate(-50%, ${Math.min(dist, 90) - 50}px) rotate(${dist * 3}deg)`;
+          e.style.opacity = String(Math.min(1, dist / 50));
+          e.classList.toggle('ptr-ready', ready);
+        };
+        const hide = () => { const e = el(); if (!e) return; e.style.transition = 'transform .25s, opacity .25s'; e.style.transform = 'translate(-50%, -50px)'; e.style.opacity = '0'; e.classList.remove('ptr-ready', 'ptr-spin'); };
+        const start = (e) => {
+          st = null;
+          if (busy || e.touches.length !== 1 || window.scrollY > 0) return;
+          if (e.target.closest('[role=dialog], input, textarea, select, .overflow-y-auto, nav, header')) return;
+          st = { y: e.touches[0].clientY, x: e.touches[0].clientX, dist: 0, ready: false, on: false };
+        };
+        const move = (e) => {
+          if (!st) return;
+          const dy = e.touches[0].clientY - st.y, dx = e.touches[0].clientX - st.x;
+          if (!st.on) {
+            if (Math.abs(dx) > Math.abs(dy) || dy < 0 || window.scrollY > 0) { st = null; return; }
+            if (dy < 12) return;
+            st.on = true;
+          }
+          st.dist = Math.max(0, (dy - 12) * 0.5);
+          const ready = st.dist > 62;
+          if (ready !== st.ready) { st.ready = ready; if (ready) haptic('soft'); }
+          show(st.dist, ready);
+        };
+        const end = async () => {
+          const s = st; st = null;
+          if (!s || !s.on) return;
+          if (!s.ready) { hide(); return; }
+          busy = true;
+          const e = el();
+          if (e) { e.style.transition = 'transform .2s'; e.style.transform = 'translate(-50%, 24px)'; e.classList.add('ptr-spin'); }
+          haptic('tick');
+          try { await refreshRef.current(); } finally { busy = false; hide(); }
+        };
+        window.addEventListener('touchstart', start, { passive: true });
+        window.addEventListener('touchmove', move, { passive: true });
+        window.addEventListener('touchend', end);
+        window.addEventListener('touchcancel', end);
+        return () => {
+          window.removeEventListener('touchstart', start); window.removeEventListener('touchmove', move);
+          window.removeEventListener('touchend', end); window.removeEventListener('touchcancel', end);
+        };
+      }, []);
 
       // Which households this account may open (decided by the Firestore rules).
       useEffect(() => {
@@ -1262,6 +1358,7 @@
       const deleteTx = (id) => {
         const tx = data.tx.find(x => x.id === id);
         if (!tx) return;
+        haptic('delete');
         mutateWithUndo(d => {
           const cur = d.tx.find(x => x.id === id);
           if (cur) applyTx(d, cur, -1);
@@ -1651,6 +1748,82 @@
       };
 
       const showItem = (type, cat) => { haptic(6); setItemSheet({ type, cat }); };
+      // Home-screen shortcuts (?do=import / ?do=search) and statements shared from other apps (?share=1).
+      const [sharedFile, setSharedFile] = useState(null);
+      useEffect(() => {
+        let q;
+        try { q = new URLSearchParams(location.search); } catch (e) { return; }
+        const act = q.get('do'), shared = q.get('share') === '1';
+        if (!act && !shared) return;
+        try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
+        if (act === 'search') setSearch({ q: '', yr: 'all' });
+        if (act === 'import') { setView('more'); openImport(); }
+        if (shared && window.caches) {
+          caches.open('budget-share').then(box => box.match('./shared-file').then(async res => {
+            if (!res) return;
+            const name = decodeURIComponent(res.headers.get('X-File-Name') || 'statement');
+            const blob = await res.blob();
+            await box.delete('./shared-file');
+            setSharedFile(new File([blob], name, { type: blob.type }));
+            setView('more'); openImport();
+            showToast(t('sharedFileOpen'));
+          })).catch(() => {});
+        }
+      }, []);
+
+      // Long-press menus and swipe actions for items and entries.
+      const duplicateTx = (id) => {
+        const x = (data.tx || []).find(e => e.id === id);
+        if (!x) return;
+        const today = todayISO();
+        const date = dateToMonth(today) ? today : x.date;
+        mutateWithUndo(d => {
+          if (!d.categories[x.type].includes(x.cat)) return;
+          const copy = { ...x, id: newTxId(), date, undated: false, source: 'manual' };
+          d.tx.push(copy); applyTx(d, copy, +1);
+        }, t('qaDuplicated'));
+      };
+      const itemQuick = (type, cat, kind) => {
+        const node = getNode(type, cat, selectedYear, selectedMonth);
+        const meta = getMeta(type, cat);
+        const isVar = kind === 'variable' && !meta.oneTime;
+        const paid = node.actual > 0;
+        setQuick({
+          title: cat, icon: <ItemIcon spec={iconFor(type, cat)} tint={tintFor(type, cat)} size={28} />,
+          actions: [
+            { icon: 'fa-up-right-from-square', label: t('qaOpen'), run: () => showItem(type, cat) },
+            { icon: 'fa-plus', label: t('itemAdd'), run: () => addFor(type, cat) },
+            !isVar && { icon: paid ? 'fa-rotate-left' : 'fa-check', label: paid ? t('qaMarkUnpaid') : t(type === 'incomes' ? 'itemMarkReceived' : 'itemMarkPaid'), run: () => toggleDone(type, cat) },
+            { icon: 'fa-sliders', label: t('itemSettings'), run: () => handleOpenEditCategory(type, cat) },
+            { icon: 'fa-trash-can', label: t('deleteCategoryBtn'), danger: true, run: () => setSmartDeleteModal({ type, cat }) }
+          ]
+        });
+      };
+      const itemSwipe = (type, cat, kind) => {
+        const node = getNode(type, cat, selectedYear, selectedMonth);
+        const isVar = kind === 'variable' && !getMeta(type, cat).oneTime;
+        const right = isVar
+          ? { icon: 'fa-plus', label: t('itemAdd'), color: '#2383e2', run: () => addFor(type, cat) }
+          : node.actual > 0
+            ? { icon: 'fa-rotate-left', label: t('qaUnpaid'), color: '#64748b', run: () => toggleDone(type, cat) }
+            : node.budget > 0 ? { icon: 'fa-check', label: t(type === 'incomes' ? 'itemReceived' : 'itemPaid'), color: '#10b981', haptic: 'success', run: () => toggleDone(type, cat) } : null;
+        const left = { icon: 'fa-ellipsis', label: t('qaMore'), color: '#6b7280', run: () => itemQuick(type, cat, kind) };
+        return { right, left, onLong: () => itemQuick(type, cat, kind) };
+      };
+      const entryQuick = (x) => setQuick({
+        title: `${x.cat} · ${fmtCents(x.amount)}`, icon: <ItemIcon spec={iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />,
+        actions: [
+          { icon: 'fa-pen', label: t('actEdit'), run: () => openEntry(x.id) },
+          { icon: 'fa-copy', label: t('qaDuplicate'), run: () => duplicateTx(x.id) },
+          { icon: 'fa-arrow-right-arrow-left', label: t('qaMove'), run: () => { openEntry(x.id); setEntrySheet(p => p && ({ ...p, pick: true })); } },
+          { icon: 'fa-trash-can', label: t('deleteCategoryBtn'), danger: true, run: () => deleteTx(x.id) }
+        ]
+      });
+      const entrySwipe = (x) => ({
+        right: { icon: 'fa-pen', label: t('actEdit'), color: '#2383e2', run: () => openEntry(x.id) },
+        left: { icon: 'fa-trash-can', label: t('deleteCategoryBtn'), color: '#e03e3e', away: true, haptic: 'delete', run: () => deleteTx(x.id) },
+        onLong: () => entryQuick(x)
+      });
       // Move several entries to another (or a new) item at once.
       const moveEntries = (type, ids, to, gid) => {
         const name = (to || '').trim().slice(0, 60);
@@ -1700,8 +1873,8 @@
       };
 
       const toggleDone = (type, cat) => {
-        haptic(10);
         const node = getNode(type, cat, selectedYear, selectedMonth);
+        haptic(node.actual > 0 ? 'soft' : 'success');
         if (node.actual > 0) updateNode(type, cat, selectedYear, selectedMonth, 'actual', 0);
         else if (node.budget > 0) updateNode(type, cat, selectedYear, selectedMonth, 'actual', node.budget);
         else setOpenItem(`${type}:${cat}`);
@@ -2295,7 +2468,8 @@
           );
         }
         return (
-          <div key={x.id} className="grid grid-cols-[42px_minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 px-1.5 py-1 rounded hover:bg-subtle/70 text-small">
+          <SwipeRow key={x.id} {...entrySwipe(x)} className="rounded">
+          <div className="grid grid-cols-[42px_minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 px-1.5 py-1 rounded hover:bg-subtle/70 text-small">
             <span className="font-mono text-tertiary">{fmtDay(x.date)}</span>
             <span className="min-w-0 truncate text-secondary">
               {showItem && <span className="text-primary font-medium">{x.cat}</span>}
@@ -2309,6 +2483,7 @@
               aria-label={t('actEdit')} className="px-1 text-tertiary hover:text-primary">✎</button>
             <button onClick={() => deleteTx(x.id)} aria-label={t('deleteCategoryBtn')} className="px-1 text-tertiary hover:text-expense">✕</button>
           </div>
+          </SwipeRow>
         );
       };
 
@@ -3524,7 +3699,63 @@
       };
 
       // Everything the screens (09-15) read from MainApp.
+      // ---- Share the month: a picture card (where the phone allows) plus a short text ----
+      const shareMonth = async () => {
+        haptic('soft');
+        const cm = MB && MB.cm;
+        if (!cm) return;
+        const title = `${formatMonth(selectedMonth, lang)} ${selectedYear}`;
+        const house = data.name || t('title');
+        const left = round2(cm.actualIn - cm.actualEx);
+        const byGroup = {};
+        data.categories.expenses.forEach(c => {
+          const n = getNode('expenses', c, selectedYear, selectedMonth);
+          if (n.actual > 0) { const gid = getMeta('expenses', c).bracket; byGroup[gid] = (byGroup[gid] || 0) + n.actual; }
+        });
+        const top = Object.entries(byGroup).sort((a2, b2) => b2[1] - a2[1]).slice(0, 4)
+          .map(([gid, v]) => { const g = data.groups.find(x => x.id === gid); return { name: g ? groupName(g) : gid, v, color: GROUP_HEX[g?.color] || '#64748b' }; });
+        const text = [`${house} · ${title}`, `${t('shareIn')}: ${fmtCents(cm.actualIn)}`, `${t('shareOut')}: ${fmtCents(cm.actualEx)}`, `${t('shareLeft')}: ${fmtCents(left)}`,
+          top.length ? `${t('shareTop')}: ${top.map(x => `${x.name} ${fmtCents(x.v)}`).join(', ')}` : ''].filter(Boolean).join('\n');
+        let file = null;
+        try {
+          const W = 1080, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+          const g = cv.getContext('2d'), rtl = lang === 'ar';
+          g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = rtl ? 'right' : 'left';
+          const X = rtl ? W - 80 : 80, font = (w, px) => `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+          const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#111318'); bg.addColorStop(1, '#0b1a2e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+          g.fillStyle = '#8b93a5'; g.font = font(600, 34); g.fillText(house, X, 120);
+          g.fillStyle = '#ffffff'; g.font = font(800, 76); g.fillText(title, X, 210);
+          [[t('shareIn'), cm.actualIn, '#34d399'], [t('shareOut'), cm.actualEx, '#f1f3f7'], [t('shareLeft'), left, left >= 0 ? '#60a5fa' : '#f87171']].forEach(([lab, v, col], i) => {
+            const y = 330 + i * 120;
+            g.fillStyle = '#8b93a5'; g.font = font(500, 32); g.fillText(lab, X, y);
+            g.fillStyle = col; g.font = font(800, 60); g.fillText(fmtCents(v), X, y + 66);
+          });
+          if (top.length) {
+            const max = top[0].v;
+            g.fillStyle = '#8b93a5'; g.font = font(600, 30); g.fillText(t('shareTop'), X, 740);
+            top.forEach((x, i) => {
+              const y = 780 + i * 70, bw = Math.max(16, (W - 160) * 0.55 * (x.v / max));
+              g.fillStyle = x.color; g.beginPath();
+              const bx = rtl ? W - 80 - bw : 80;
+              if (g.roundRect) g.roundRect(bx, y, bw, 22, 11); else g.rect(bx, y, bw, 22);
+              g.fill();
+              g.fillStyle = '#e5e7eb'; g.font = font(500, 28);
+              const tx = rtl ? W - 80 - bw - 20 : 80 + bw + 20;
+              g.fillText(`${x.name} · ${fmtCents(x.v)}`, tx, y + 21);
+            });
+          }
+          const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+          if (blob) file = new File([blob], `${title.replace(/\s+/g, '-')}.png`, { type: 'image/png' });
+        } catch (e) {}
+        try {
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title }); return; }
+          if (navigator.share) { await navigator.share({ text, title }); return; }
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+        try { await navigator.clipboard.writeText(text); showToast(t('shareCopied')); } catch (e) { showToast(text); }
+      };
+
       const app = {
+        itemSwipe, entrySwipe, shareMonth,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
         setActivityTab, activityTab, monthPane, setMonthPane, heroDetails, setHeroDetails, setShowEmpty,
         showEmpty, cuSpread, setCuSpread, setCollapsed, dismissed, setIsBurgerOpen, labs, setOpenBrackets,
@@ -3587,6 +3818,11 @@
                 <div className="flex items-center gap-1 shrink-0">
                   {showMonthNav && monthNav}
                   {view === 'plan' && <Segmented size="sm" options={YEARS.map(y => [y, String(y)])} value={selectedYear} onChange={selectYear} />}
+                  {(view === 'overview' || view === 'month') && MB && (
+                    <button onClick={shareMonth} aria-label={t('shareMonth')} title={t('shareMonth')} className="w-8 h-8 rounded-full hover:bg-subtle text-secondary">
+                      <i className="fa-solid fa-arrow-up-from-bracket text-xs"></i>
+                    </button>
+                  )}
                   <button onClick={() => setSearch({ q: '', yr: 'all' })} aria-label={t('srchTitle')} title={t('srchTitle')} className="w-8 h-8 rounded-full hover:bg-subtle text-secondary">
                     <i className="fa-solid fa-magnifying-glass text-small"></i>
                   </button>
@@ -3598,7 +3834,7 @@
             </header>
 
             <main key={view + (showMonthNav ? `|${curIdx}` : '')}
-              className={`${anim === 'next' ? 'slide-next' : anim === 'prev' ? 'slide-prev' : 'view-enter'} max-w-[1280px] mx-auto px-4 lg:px-8 pt-4 lg:pt-6 pb-36 lg:pb-12`}
+              className={`${anim === 'next' ? 'slide-next' : anim === 'prev' ? 'slide-prev' : anim === 'vt' ? '' : 'view-enter'} vt-page max-w-[1280px] mx-auto px-4 lg:px-8 pt-4 lg:pt-6 pb-36 lg:pb-12`}
               onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}
               style={view === 'month' ? { touchAction: 'pan-y' } : undefined}>
               <div className="oneui-hero lg:hidden" aria-hidden={scrolled}>
@@ -3642,6 +3878,7 @@
           </nav>
 
           <datalist id="merchant-list">{MERCHANTS.map(([n]) => <option key={n} value={n} />)}</datalist>
+          <div ref={pullRef} className="ptr" aria-hidden="true"><i className="fa-solid fa-arrow-rotate-right"></i></div>
           {toastMsg && (
             <div
               role="status"
@@ -3748,6 +3985,14 @@
                     />
                     <p className="text-small text-tertiary mt-1">{t('importFromHint')}</p>
                   </div>
+                  {sharedFile && (
+                    <button onClick={() => { const f = sharedFile; setSharedFile(null); handleStatementFile(f); }}
+                      className="w-full flex items-center gap-3 p-3 rounded-xl bg-notion-blue text-white text-start active:scale-[.99] transition">
+                      <span className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0"><i className="fa-solid fa-file-arrow-down"></i></span>
+                      <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold truncate">{sharedFile.name}</span><span className="block text-[12px] opacity-80">{t('importChoose')}</span></span>
+                      <i className="fa-solid fa-chevron-right rtl:rotate-180 text-[12px]"></i>
+                    </button>
+                  )}
                   <label className="block p-4 rounded-lg border-2 border-dashed border-strong text-center cursor-pointer hover:border-primary text-primary font-medium">
                     <input
                       type="file"
@@ -4271,7 +4516,8 @@
                   })()}
                   {entries.length === 0 && <p className="text-body text-secondary py-3 text-center">{t('itemNoEntries')}</p>}
                   {entries.map(x => (
-                    <button key={x.id} onClick={() => itemSheet.sel ? setItemSheet(p => ({ ...p, sel: p.sel.includes(x.id) ? p.sel.filter(i => i !== x.id) : [...p.sel, x.id] })) : openEntry(x.id)}
+                    <SwipeRow key={x.id} {...(itemSheet.sel ? {} : entrySwipe(x))} className="rounded-2xl">
+                    <button onClick={() => itemSheet.sel ? setItemSheet(p => ({ ...p, sel: p.sel.includes(x.id) ? p.sel.filter(i => i !== x.id) : [...p.sel, x.id] })) : openEntry(x.id)}
                       className={`w-full text-start flex items-center gap-3 rounded-2xl px-3 py-2.5 active:scale-[.99] transition ${itemSheet.sel && itemSheet.sel.includes(x.id) ? 'bg-accent/15 ring-1 ring-accent' : 'bg-subtle/60 hover:bg-subtle'}`}>
                       {itemSheet.sel && <i className={`fa-${itemSheet.sel.includes(x.id) ? 'solid fa-circle-check text-accent' : 'regular fa-circle text-tertiary'} text-heading shrink-0`}></i>}
                       {(() => { const sh = x.note ? autoIcon(x.note.split(' · ')[0]) : null; return sh && sh.kind === 'brand'
@@ -4288,11 +4534,14 @@
                       <span className={`font-mono text-title font-semibold ${type === 'incomes' ? 'text-income' : 'text-primary'}`}>{type === 'incomes' ? '+' : '−'}{fmtCents(x.amount)}</span>
                       <i className="fa-solid fa-chevron-right rtl:rotate-180 text-small text-tertiary"></i>
                     </button>
+                    </SwipeRow>
                   ))}
                 </div>
               </Modal>
             );
           })()}
+
+          {quick && <ActionSheet {...quick} onClose={() => setQuick(null)} />}
 
           {entrySheet && (() => {
             const f = entrySheet;
