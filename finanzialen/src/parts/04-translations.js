@@ -1,6 +1,6 @@
     const translations = {
       de: {
-        title: "Jdeeds' Household",
+        title: "Budgetly",
         startingCapital: "Startguthaben (Konto & Bar)",
         startingMonthLabel: "Stand zu Beginn von",
         startingHint: "Echter Bestand zu Beginn des ersten Monats, ab dem alle Einnahmen und Ausgaben erfasst sind. Monate davor zählen nicht zum Endbestand.",
@@ -855,7 +855,7 @@
         months: MONTH_NAMES.de
       },
       en: {
-        title: "Jdeeds' Household",
+        title: "Budgetly",
         startingCapital: "Starting Balance (Bank & Cash)",
         startingMonthLabel: "Balance at the start of",
         startingHint: "Your real balance at the start of the first month from which every income and expense is recorded. Earlier months don't count toward the reserve.",
@@ -1710,7 +1710,7 @@
         months: MONTH_NAMES.en
       },
       ar: {
-        title: "Jdeeds' Household",
+        title: "Budgetly",
         startingCapital: "الرصيد الافتتاحي (الحساب والنقد)",
         startingMonthLabel: "الرصيد في بداية",
         startingHint: "رصيدك الحقيقي في بداية أول شهر تُسجَّل منه كل المداخيل والمصاريف. الأشهر الأقدم لا تُحسب.",
