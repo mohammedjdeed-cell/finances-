@@ -205,9 +205,12 @@
         const armed = Math.abs(capped) > Math.min(110, w * 0.3);
         if (armed !== s.armed) { s.armed = armed; haptic('soft'); }
       };
-      const end = () => {
+      const end = (e) => {
         clearTimer();
         const s = st.current; st.current = null;
+        // After a long press or a swipe the finger lifts over whatever just opened (the menu's backdrop):
+        // cancel the tap the browser would send, or it closes the menu straight away.
+        if (s && s.mode && e && e.cancelable) e.preventDefault();
         if (!s || s.mode !== 'swipe') return;
         ate.current = true; setTimeout(() => { ate.current = false; }, 400);
         const logical = rtl() ? -s.dx : s.dx;

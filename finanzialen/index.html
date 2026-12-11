@@ -31,15 +31,18 @@
       document.addEventListener('focusout', function () { setTimeout(function () { if (!typing(document.activeElement)) delete document.documentElement.dataset.kb; }, 60); });
     })();
   </script>
-  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
-  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Libraries load in parallel without holding up the first paint (the start-up placeholder shows at once);
+       "defer" keeps their order, and app.js (also deferred, below) runs after all of them. -->
+  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin defer></script>
+  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js" defer></script>
+  <!-- Icons: loaded without blocking the first paint. -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
 
-  <link rel="stylesheet" href="app.css?v=5c6d2880ea">
+  <link rel="stylesheet" href="app.css?v=7399f56bd5">
 </head>
 <body class="min-h-screen">
   <div id="root">
@@ -55,7 +58,7 @@
   </div>
 
   <!-- APP:BEGIN – built from src/app.jsx by build.mjs, do not edit here -->
-  <script src="app.js?v=841c033d32" defer></script>
+  <script src="app.js?v=7eb4580a7a" defer></script>
   <!-- APP:END -->
   <script>
     if ('serviceWorker' in navigator) {

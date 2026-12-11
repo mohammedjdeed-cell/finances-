@@ -181,19 +181,46 @@
     // Every shop in the directory that has a website: its name or an alias as a whole word gives its logo
     // (falls back to its initials when the logo can't load). Longest names first, so "Rewe City" beats "Rewe".
     const MERCHANT_LOGOS = (() => {
-      const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const list = [];
+            const list = [];
       MERCHANTS.forEach(e => { if (!e[2]) return; [e[0], ...(e[3] || [])].forEach(w => { if (w.length >= 3) list.push([w, e]); }); });
       list.sort((a, b) => b[0].length - a[0].length);
-      return list.map(([w, e]) => [new RegExp(`(^|[^\\p{L}\\p{N}])${esc(w)}($|[^\\p{L}\\p{N}])`, 'iu'), e]);
+      // A plain whole-word search instead of one Unicode regex per shop: phones compile those on first use,
+      // which froze the first screen with icons for about a second. Same rule: the name, not inside a longer word.
+      const WORDCH = /[\p{L}\p{N}]/u;
+      const wordAt = (low, w) => {
+        for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) {
+          if ((i === 0 || !WORDCH.test(low[i - 1])) && (i + w.length >= low.length || !WORDCH.test(low[i + w.length]))) return i;
+        }
+        return -1;
+      };
+      return list.map(([w, e]) => {
+        const lw = w.toLowerCase();
+        return [{
+          test: (n) => wordAt(String(n).toLowerCase(), lw) >= 0,
+          // For shortAccountName: the text without this shop's name.
+          strip: (n) => { const i = wordAt(String(n).toLowerCase(), lw); return i < 0 ? n : n.slice(0, i) + ' ' + n.slice(i + lw.length); }
+        }, e];
+      });
     })();
-    const merchantLogoFor = (n) => {
+    // Icon lookups run a few hundred regexes; the same names come back on every render, so remember answers.
+    const memoText = (fn) => {
+      const cache = new Map();
+      return (n) => {
+        const k = String(n ?? '');
+        if (cache.has(k)) return cache.get(k);
+        if (cache.size > 3000) cache.clear();
+        const v = fn(k);
+        cache.set(k, v);
+        return v;
+      };
+    };
+    const merchantLogoFor = memoText((n) => {
       const hit = MERCHANT_LOGOS.find(([re]) => re.test(n));
       if (!hit) return null;
       const e = hit[1];
       const text = e[0].replace(/^(bäckerei|die|der|das)\s+/i, '').split(/[\s-]+/).filter(x => /\p{L}|\p{N}/u.test(x)).map(x => x.match(/[\p{L}\p{N}]/u)[0]).join('').slice(0, 2).toUpperCase();
       return { kind: 'brand', text, bg: '#334155', fg: '#FFFFFF', logo: 'web:' + e[2] };
-    };
+    });
     // Logos to choose from for a search text (brand badges first, then directory shops with a website).
     const logoOptions = (q) => {
       const n = String(q || '').trim();
@@ -210,7 +237,7 @@
       if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(dom)) add(dom, { kind: 'brand', text: dom[0].toUpperCase(), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dom });
       return out.slice(0, 12);
     };
-    const autoIcon = (name) => {
+    const autoIcon = memoText((name) => {
       const n = String(name || '');
       const b = BRANDS.find(([re]) => re.test(n));
       if (b) return { kind: 'brand', text: b[1], bg: b[2], fg: b[3], ...(b[4] ? { logo: b[4] } : {}) };
@@ -218,16 +245,16 @@
       if (m) return m;
       const k = KEYWORD_ICONS.find(([re]) => re.test(n));
       return k ? { kind: 'symbol', icon: k[1] } : null;
-    };
+    });
     // Next to a bank logo the bank's name is redundant: "Revolut Joint" -> "Joint". Unchanged when nothing else is left.
-    const shortAccountName = (name) => {
+    const shortAccountName = memoText((name) => {
       const n = String(name || '');
       // Same lookup order as autoIcon, so the name is shortened exactly when a logo stands next to it.
       const b = BRANDS.find(([re]) => re.test(n)) || MERCHANT_LOGOS.find(([re]) => re.test(n));
       if (!b) return n;
-      const rest = n.replace(b[0], ' ').replace(/\s+/g, ' ').trim();
+      const rest = (b[0].strip ? b[0].strip(n) : n.replace(b[0], ' ')).replace(/\s+/g, ' ').trim();
       return rest ? rest[0].toUpperCase() + rest.slice(1) : n;
-    };
+    });
     const HEX = /^#[0-9a-fA-F]{6}$/;
     const validIcon = (x) => {
       if (!x || typeof x !== 'object') return null;
