@@ -1,4 +1,4 @@
-    function ItemIcon({ spec, tint = '#64748b', size = 28 }) {
+    function ItemIcon({ spec, tint = COLOR.muted, size = 28 }) {
       const box = { width: size, height: size, minWidth: size };
       const [failed, setFailed] = useState(false);
       const [alt, setAlt] = useState(false);
@@ -44,7 +44,7 @@
     function Hint({ text, label }) {
       const [open, setOpen] = useState(false);
       return (
-        <div className="text-[12px]">
+        <div className="text-small">
           <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
             className="inline-flex items-center gap-1.5 text-tertiary hover:text-secondary">
             <i className="fa-regular fa-circle-question"></i><span>{label}</span>
@@ -59,9 +59,9 @@
         <div className={`${full ? 'grid' : 'inline-grid'} gap-0.5 bg-subtle p-0.5 rounded-lg`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
           {options.map(([id, label, sub]) => (
             <button key={id} type="button" onClick={() => onChange(id)} aria-pressed={value === id}
-              className={`rounded-md font-medium transition ${size === 'sm' ? 'px-2.5 py-1 text-[12px]' : 'px-3 py-1.5 text-xs'} ${value === id ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
+              className={`rounded-md font-medium transition ${size === 'sm' ? 'px-2.5 py-1 text-small' : 'px-3 py-1.5 text-small'} ${value === id ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
               <span className="block truncate">{label}</span>
-              {sub != null && <span className="block text-[11.5px] font-normal opacity-70 font-mono">{sub}</span>}
+              {sub != null && <span className="block text-small font-normal opacity-70 font-mono">{sub}</span>}
             </button>
           ))}
         </div>
@@ -75,10 +75,10 @@
             type="number" inputMode="decimal" placeholder="0"
             value={hideZero && value === 0 ? "" : value}
             onChange={(e) => onChange(e.target.value)}
-            className={`w-full min-w-0 bg-transparent text-end font-mono text-xs outline-none ${inputClass}`}
+            className={`w-full min-w-0 bg-transparent text-end font-mono text-small outline-none ${inputClass}`}
             {...rest}
           />
-          <span className="text-[11.5px] font-mono text-tertiary ms-1">€</span>
+          <span className="text-small font-mono text-tertiary ms-1">€</span>
         </div>
       );
     }
