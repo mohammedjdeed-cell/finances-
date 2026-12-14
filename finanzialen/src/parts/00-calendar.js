@@ -71,3 +71,33 @@
       });
       return state;
     };
+
+    // A one-time plan that wasn't paid in its month moves on, so it never silently drops out of view:
+    // to the first later month where the item was paid (paid late, at a different price), else to
+    // today's month. Only plans from the last `lookback` months are moved, so old, stale plans from
+    // before this rule stay where they are. Returns the moves; moveOncePlans applies them in place.
+    const unpaidOncePlans = (state, timeline, nowIdx, lookback = 3) => {
+      const moves = [];
+      if (!(nowIdx > 0)) return moves;
+      const node = (cat, i) => state.values?.[String(timeline[i].yr)]?.expenses?.[cat]?.[timeline[i].m];
+      (state.categories?.expenses || []).forEach(cat => {
+        if (!state.meta?.expenses?.[cat]?.oneTime) return;
+        for (let i = Math.max(0, nowIdx - lookback); i < nowIdx; i++) {
+          const n = node(cat, i);
+          if (!n || !(n.budget > 0) || (n.actual || 0) > 0.004) continue;
+          let to = nowIdx;
+          for (let k = i + 1; k < nowIdx; k++) if ((node(cat, k)?.actual || 0) > 0.004) { to = k; break; }
+          if (!node(cat, to)) continue;
+          moves.push({ cat, from: i, to, amount: n.budget });
+        }
+      });
+      return moves;
+    };
+    const moveOncePlans = (state, timeline, moves) => {
+      const node = (cat, i) => state.values[String(timeline[i].yr)].expenses[cat][timeline[i].m];
+      moves.forEach(({ cat, from, to, amount }) => {
+        node(cat, to).budget = round2((node(cat, to).budget || 0) + amount);
+        node(cat, from).budget = 0;
+      });
+      return state;
+    };

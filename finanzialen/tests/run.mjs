@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, unpaidOncePlans, moveOncePlans");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -113,6 +113,27 @@ eq("short name: ING Tagesgeld", shops.shortAccountName("ING Tagesgeld"), "Tagesg
 eq("short name: Mai Postbank", shops.shortAccountName("Mai Postbank"), "Mai");
 eq("short name: Deutsche Bank Mai", shops.shortAccountName("Deutsche Bank Mai"), "Mai");
 eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savings");
+
+// One-time plans not paid in their month move on: to the month they were paid in, else to today's month
+{
+  const tl = core.buildCalendar(new Date("2027-03-15")).timeline, idx = (yr, m) => tl.findIndex(p => p.yr === yr && p.m === m);
+  const values = {}; const cats = ["Laser", "Familie", "Kaution", "Alt", "Miete"];
+  tl.forEach(p => { values[p.yr] = values[p.yr] || { incomes: {}, expenses: {} };
+    cats.forEach(c => { (values[p.yr].expenses[c] = values[p.yr].expenses[c] || {})[p.m] = { budget: 0, actual: 0 }; }); });
+  values[2027].expenses.Laser.Jan.budget = 600;                                  // unpaid, never paid since
+  values[2027].expenses.Familie.Jan.budget = 300; values[2027].expenses.Familie.Feb.actual = 320; // paid late
+  values[2027].expenses.Kaution.Feb.budget = 1500; values[2027].expenses.Kaution.Feb.actual = 1400; // paid, cheaper
+  values[2026].expenses.Alt.Mai.budget = 99;                                     // older than the lookback
+  values[2027].expenses.Miete.Feb.budget = 800;                                  // not one-time
+  const once = { oneTime: true };
+  const s = { values, categories: { expenses: cats }, meta: { expenses: { Laser: once, Familie: once, Kaution: once, Alt: once, Miete: {} } } };
+  const now = idx(2027, "Mrz"), moves = core.unpaidOncePlans(s, tl, now);
+  eq("unpaid one-time plans found", moves.map(x => [x.cat, x.to === now ? "now" : `${tl[x.to].m}`, x.amount]), [["Laser", "now", 600], ["Familie", "Feb", 300]]);
+  core.moveOncePlans(s, tl, moves);
+  eq("moved: Laser now in March, Jan cleared", [values[2027].expenses.Laser.Jan.budget, values[2027].expenses.Laser.Mrz.budget], [0, 600]);
+  eq("moved: Familie plan sits with its payment", [values[2027].expenses.Familie.Jan.budget, values[2027].expenses.Familie.Feb.budget], [0, 300]);
+  eq("nothing left to move after one pass", core.unpaidOncePlans(s, tl, now).length, 0);
+}
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
 process.exit(failed ? 1 : 0);

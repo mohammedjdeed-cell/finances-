@@ -1357,6 +1357,65 @@
 
       const acctWho = (a) => { if (!a) return null; const n = a.name.toLowerCase(), first = (x) => (x || '').trim().split(/\s+/)[0].toLowerCase();
         return /joint|gemeinsam|مشترك/.test(n) ? 'joint' : first(data.members.partner) && n.includes(first(data.members.partner)) ? 'partner' : first(data.members.me) && n.includes(first(data.members.me)) ? 'me' : null; };
+
+      // ---- One-time plans: ✓ asks for the real price, day and account; unpaid ones move on ----
+      // A one-time cost (laser, money to family) is planned with a guess. Ticking it off opens a short
+      // sheet with the guess filled in; a payment in another month takes the plan along with it.
+      const [paySheet, setPaySheet] = useState(null);
+      const isOncePlan = (type, cat, yr, m) => {
+        if (type !== 'expenses' || !getMeta('expenses', cat).oneTime) return false;
+        const n = getNode('expenses', cat, yr, m);
+        return n.budget > 0 && !(n.actual > 0);
+      };
+      const openPaySheet = (cat, yr, m) => {
+        haptic(6);
+        const pm = getMeta('expenses', cat);
+        const acct = pm.payAccount || safeStorage.get('budget_last_account', '') || '';
+        setPaySheet({ cat, yr, m, amount: String(getNode('expenses', cat, yr, m).budget).replace('.', lang === 'en' ? '.' : ','), date: todayISO(),
+          account: data.accounts.some(a => a.id === acct) ? acct : '', note: '' });
+      };
+      // ✓ on a planned item: one-time plans open the sheet, everything else is ticked off as before.
+      const tickPlanned = (type, cat, yr, m, amount) => {
+        if (isOncePlan(type, cat, yr, m)) { openPaySheet(cat, yr, m); return; }
+        haptic('success');
+        updateNode(type, cat, yr, m, 'actual', amount);
+      };
+      const savePaySheet = () => {
+        const f = paySheet;
+        const amount = parseAmount(f.amount);
+        const pos = dateToMonth(f.date);
+        if (amount === null || !pos) { haptic('error'); setPaySheet(prev => ({ ...prev, err: amount === null ? 'amount' : 'date' })); return; }
+        const acct = data.accounts.find(a => a.id === f.account) || null;
+        const tx = { id: newTxId(), date: f.date, type: 'expenses', cat: f.cat, amount, who: acctWho(acct) || getMeta('expenses', f.cat).payWho || lastWho || null,
+          note: f.note.trim(), source: 'manual', account: acct?.id || null };
+        mutateWithUndo(d => {
+          // Paid in another month than planned: the plan goes to that month, so it reads "planned X, paid Y" there.
+          if (pos.yr !== f.yr || pos.m !== f.m) {
+            const from = d.values[f.yr].expenses[f.cat][f.m], to = d.values[pos.yr].expenses[f.cat][pos.m] || (d.values[pos.yr].expenses[f.cat][pos.m] = emptyNode());
+            to.budget = round2((to.budget || 0) + from.budget);
+            from.budget = 0;
+          }
+          d.tx.push(tx);
+          applyTx(d, tx, +1);
+        }, t('bkSaved', { amount: fmtCents(amount), name: f.cat, date: new Date(f.date + 'T12:00').toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE', { day: 'numeric', month: 'short' }) }));
+        haptic('success');
+        if (acct) safeStorage.set('budget_last_account', acct.id);
+        setPaySheet(null);
+      };
+      // Once per month and device, after the cloud copy has loaded: unpaid one-time plans from the last
+      // three months move to the month they were paid in, or to this month (see 00-calendar.js).
+      const carriedRef = useRef('');
+      useEffect(() => {
+        if (nowIdx < 1 || (db && user && !remoteLoadedRef.current)) return;
+        const key = householdId + '|' + nowIdx;
+        if (carriedRef.current === key) return;
+        const moves = unpaidOncePlans(data, TIMELINE, nowIdx);
+        if (!moves.length) return;
+        carriedRef.current = key;
+        const names = [...new Set(moves.map(x => x.cat))];
+        mutateWithUndo(d => moveOncePlans(d, TIMELINE, unpaidOncePlans(d, TIMELINE, nowIdx)),
+          t('onceMoved', { n: names.length, names: names.slice(0, 3).join(', '), month: formatMonth(TIMELINE[nowIdx].m, lang) }));
+      }, [data, nowIdx, user, householdId]);
       const deleteTransfer = (id) => mutateWithUndo(d => {
         const tr = d.transfers.find(x => x.id === id);
         const own = tr && tr.txId ? d.tx.find(x => x.id === tr.txId) : null;
@@ -1831,6 +1890,7 @@
 
       const toggleDone = (type, cat) => {
         const node = getNode(type, cat, selectedYear, selectedMonth);
+        if (isOncePlan(type, cat, selectedYear, selectedMonth)) { openPaySheet(cat, selectedYear, selectedMonth); return; }
         haptic(node.actual > 0 ? 'soft' : 'success');
         if (node.actual > 0) updateNode(type, cat, selectedYear, selectedMonth, 'actual', 0);
         else if (node.budget > 0) updateNode(type, cat, selectedYear, selectedMonth, 'actual', node.budget);
@@ -3696,7 +3756,7 @@
         handleOpenEditCategory, isGroupOpen, anyGroupClosed, showToast, askConfirm, mutateWithUndo,
         applyTx, newTxId, monthTx, whoLabel, fmtDay, setLastWho, bk, setBk, setB, setCalDay, infoLang,
         setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, addReceipt, openImport,
-        kindForGroup, groupForKind, addFor, showItem, toggleDone, openGroupModal, openBalanceModal,
+        kindForGroup, groupForKind, addFor, showItem, toggleDone, tickPlanned, openGroupModal, openBalanceModal,
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
         applyLoanMoney, loanMoneyState, renderTxRow, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
@@ -4469,6 +4529,50 @@
           })()}
 
           {quick && <ActionSheet {...quick} onClose={() => setQuick(null)} />}
+
+          {paySheet && (() => {
+            const f = paySheet;
+            const set = (patch) => setPaySheet(prev => ({ ...prev, ...patch, err: '' }));
+            const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
+            const plan = getNode('expenses', f.cat, f.yr, f.m).budget;
+            const pos = dateToMonth(f.date);
+            const amount = parseAmount(f.amount);
+            const moved = pos && (pos.yr !== f.yr || pos.m !== f.m);
+            const diff = amount !== null ? round2(amount - plan) : 0;
+            return (
+              <Modal size="max-w-md" onClose={() => setPaySheet(null)} title={<><ItemIcon spec={iconFor('expenses', f.cat)} tint={tintFor('expenses', f.cat)} size={22} /><span className="truncate">{t('payTitle', { name: f.cat })}</span></>}>
+                <p className="text-small text-secondary">{t('payPlanned', { amount: fmtCents(plan), month: `${formatMonth(f.m, lang)} ${f.yr}` })}</p>
+                <div className={`flex items-baseline gap-2 rounded-2xl px-4 py-3 bg-subtle/60 ${f.err === 'amount' ? 'ring-1 ring-expense' : ''}`}>
+                  <input data-free autoFocus value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })} onFocus={(e) => e.target.select()} inputMode="decimal" aria-label={t('bkAmount')}
+                    className="flex-1 min-w-0 bg-transparent outline-none text-display leading-none font-semibold font-mono text-primary" />
+                  <span className="text-heading text-tertiary font-mono">€</span>
+                </div>
+                {amount !== null && Math.abs(diff) > 0.004 && (
+                  <p className={`text-small ${diff > 0 ? 'text-warning-ink' : 'text-income'}`}>{t(diff > 0 ? 'payMore' : 'payLess', { amount: fmtCents(Math.abs(diff)) })}</p>
+                )}
+                <div className="space-y-1">
+                  <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhen')}</span>
+                  <div className="flex items-center gap-2">
+                    <input data-free type="date" value={f.date} onChange={(e) => e.target.value && set({ date: e.target.value })}
+                      className={`flex-1 bg-subtle border rounded-xl px-3 py-2 text-body text-primary ${f.err === 'date' ? 'border-expense' : 'border-subtle'}`} />
+                    <span className="text-small text-secondary">{new Date(f.date + 'T12:00').toLocaleDateString(loc, { weekday: 'long' })}</span>
+                  </div>
+                  {moved && <p className="text-small text-tertiary">{t('payMovesPlan', { month: `${formatMonth(pos.m, lang)} ${pos.yr}` })}</p>}
+                </div>
+                {data.accounts.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkAccount')}</span>
+                    <AccountGrid accounts={data.accounts} value={f.account} onPick={(id) => set({ account: id })} noneLabel={t('bkNoAccount')} />
+                  </div>
+                )}
+                <input data-free value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder={t('bkNote')}
+                  className="w-full bg-subtle border border-subtle rounded-xl px-3 py-2.5 text-body text-primary outline-none" />
+                <button onClick={savePaySheet} disabled={amount === null} className="w-full py-2.5 rounded-xl bg-accent text-white text-body font-semibold disabled:opacity-40">
+                  <i className="fa-solid fa-check me-1.5"></i>{t('paySave')}
+                </button>
+              </Modal>
+            );
+          })()}
 
           {entrySheet && (() => {
             const f = entrySheet;
