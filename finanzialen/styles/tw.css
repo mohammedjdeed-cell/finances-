@@ -23,6 +23,14 @@
     --warning: 245 158 11;
     --warning-ink: 180 83 9;      /* amber text that stays readable on light backgrounds */
     --accent: 59 130 246;
+    --income-ink: 4 120 87;       /* green / red text that stays readable (4.5:1) on light backgrounds */
+    --expense-ink: 200 30 30;
+    /* Chart series for "Income and what it went to": checked for colour-blind separation, light and dark steps. */
+    --viz-needs: 37 125 224;
+    --viz-wants: 238 127 172;
+    --viz-once: 106 76 226;
+    --viz-debt: 244 114 48;
+    --viz-left: 0 184 148;
   }
   [data-theme="dark"] {
     --bg-app: 0 0 0;
@@ -35,6 +43,13 @@
     --text-secondary: 150 157 171;
     --text-tertiary: 104 111 125;
     --warning-ink: 251 191 36;
+    --income-ink: 52 211 153;
+    --expense-ink: 248 113 113;
+    --viz-needs: 51 140 237;
+    --viz-wants: 226 77 139;
+    --viz-once: 152 135 239;
+    --viz-debt: 231 102 36;
+    --viz-left: 0 168 136;
   }
 
   html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; scroll-padding-top: 72px; overscroll-behavior-y: none; }

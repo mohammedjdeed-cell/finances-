@@ -26,8 +26,8 @@ module.exports = {
       borderRadius: { DEFAULT: '0.5rem', md: '0.625rem', lg: '0.875rem', xl: '1.125rem', '2xl': '1.375rem', card: '26px' },
       colors: {
         // Meaning, not hue: green = money in, red = money out / over plan, amber = needs attention, blue = action / selection.
-        income: cssVar('--income'),
-        expense: cssVar('--expense'),
+        income: { DEFAULT: cssVar('--income'), ink: cssVar('--income-ink') },
+        expense: { DEFAULT: cssVar('--expense'), ink: cssVar('--expense-ink') },
         warning: { DEFAULT: cssVar('--warning'), ink: cssVar('--warning-ink') },
         accent: cssVar('--accent')
       },

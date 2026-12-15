@@ -1,3 +1,158 @@
+    // "Where the money went": ranked group bars for one finished month (vs last month and the plan),
+    // a tap opens a group's items and an item opens its sheet; then the month's income split into what it went to.
+    function WhereMoneyWent({ h }) {
+      const { lang, t, fmt, showItemIn } = useContext(AppContext);
+      const months = h.whereMonths;
+      const [back, setBack] = useState(0); // months back from the newest finished month
+      const [open, setOpen] = useState(null);
+      const [all, setAll] = useState(false);
+      const idx = Math.max(0, months.length - 1 - back);
+      const w = useMemo(() => h.whereOf(months[idx]), [h, idx]);
+      const mName = (p) => `${formatMonth(p.m, lang)} ${p.yr}`;
+      const go = (d) => { setBack(b => Math.max(0, Math.min(months.length - 1, b - d))); setOpen(null); setAll(false); };
+      const pct = (v, of) => `${Math.round(of > 0 ? v / of * 100 : 0)}%`;
+      // A change against last month: more spent reads red with an up arrow, less reads green with a down arrow.
+      const delta = (v, prev, cls = '') => {
+        const d = v - prev;
+        if (Math.abs(d) < 0.5) return <span className={`text-secondary ${cls}`}>±0</span>;
+        return (
+          <span className={`inline-flex items-center gap-1 font-mono ${d > 0 ? 'text-expense-ink' : 'text-income-ink'} ${cls}`}>
+            <i className={`fa-solid ${d > 0 ? 'fa-arrow-up' : 'fa-arrow-down'} text-micro`}></i>{fmt(Math.abs(d))}
+          </span>
+        );
+      };
+      const TOP = 5;
+      const many = w.groups.length > TOP + 1;
+      const shown = many && !all ? w.groups.slice(0, TOP) : w.groups;
+      const rest = many ? w.groups.slice(TOP) : [];
+      const max = Math.max(1, ...w.groups.map(g => Math.max(g.v, g.plan || 0)));
+      // Against the plan: only groups that have one (a group without a plan can't be over it).
+      const planned = w.groups.filter(g => g.plan > 0);
+      const planTotal = planned.reduce((s, g) => s + g.plan, 0);
+      const planSpent = planned.reduce((s, g) => s + g.v, 0);
+      const hasPrev = !!w.prevPos;
+      const hasPlan = w.groups.some(g => g.plan > 0);
+
+      const bar = (v, plan, color) => (
+        <div className="relative h-2 rounded-full bg-subtle">
+          <div className="absolute inset-y-0 start-0 rounded-full transition-all" style={{ width: `${Math.max(2, v / max * 100)}%`, background: color }}></div>
+          {plan > 0 && <div className="absolute -top-1 -bottom-1 w-0.5 rounded-full bg-primary/70" style={{ insetInlineStart: `calc(${Math.min(100, plan / max * 100)}% - 1px)` }}></div>}
+        </div>
+      );
+      const row = (g) => {
+        const isOpen = open === g.id;
+        const over = g.plan > 0 && g.v > g.plan + 0.5;
+        return (
+          <div key={g.id} className={`rounded-2xl transition-colors ${isOpen ? 'bg-subtle/60' : ''}`}>
+            <button type="button" onClick={() => setOpen(isOpen ? null : g.id)} aria-expanded={isOpen}
+              className="w-full text-start px-2 py-2 rounded-2xl active:scale-[.99] transition">
+              <div className="flex items-start gap-2">
+                <span className="w-2.5 h-2.5 mt-1 rounded-full shrink-0" style={{ background: g.color }}></span>
+                <span className="flex-1 min-w-0 text-body font-medium text-primary leading-snug break-words">{g.name}</span>
+                <span className="font-mono text-body font-semibold text-primary">{fmt(g.v)}</span>
+                <i className={`fa-solid fa-chevron-down text-micro text-secondary mt-1.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}></i>
+              </div>
+              <div className="ps-[18px] pe-5 pt-1.5">{bar(g.v, g.plan, 'rgb(var(--accent))')}</div>
+              <div className="ps-[18px] pe-5 pt-1 flex items-center gap-2 text-small text-secondary">
+                <span className="font-mono">{pct(g.v, w.total)}</span>
+                {g.plan > 0 && <span className={over ? 'text-expense-ink' : ''}>· {over ? t('wgOverBy', { amount: fmt(g.v - g.plan) }) : t('wgOfPlan', { amount: fmt(g.plan) })}</span>}
+                {hasPrev && <span className="ms-auto">{delta(g.v, g.prev)}</span>}
+              </div>
+            </button>
+            {isOpen && (
+              <div className="px-2 pb-2 space-y-0.5">
+                {g.items.map(x => (
+                  <button key={x.cat} type="button" onClick={() => showItemIn(w.pos, x.cat)}
+                    className="w-full flex items-center gap-2 ps-[18px] pe-1 py-1.5 rounded-xl text-start hover:bg-subtle active:bg-subtle">
+                    <span className="flex-1 min-w-0 text-small text-primary break-words">{x.cat}</span>
+                    {hasPrev && <span className="text-small">{delta(x.v, x.prev)}</span>}
+                    <span className="font-mono text-small font-medium text-primary w-16 text-end">{fmt(x.v)}</span>
+                    <i className="fa-solid fa-chevron-right rtl:rotate-180 text-micro text-secondary"></i>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      const f = w.flow;
+      const parts = [['needs', f.needs], ['wants', f.wants], ['once', f.once], ['debt', f.debt], ['left', Math.max(0, f.left)]]
+        .map(([k, v]) => ({ k, v, color: `rgb(var(--viz-${k}))` })).filter(x => x.v > 0.005);
+      const flowTotal = Math.max(f.income, parts.reduce((s, x) => s + x.v, 0)) || 1;
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" onClick={() => go(-1)} disabled={idx <= 0} aria-label={t('wgPrevMonth')} className="w-9 h-9 rounded-full bg-subtle text-secondary disabled:opacity-30"><i className="fa-solid fa-chevron-left rtl:rotate-180 text-small"></i></button>
+            <span className="text-title font-semibold text-primary">{mName(w.pos)}</span>
+            <button type="button" onClick={() => go(1)} disabled={idx >= months.length - 1} aria-label={t('wgNextMonth')} className="w-9 h-9 rounded-full bg-subtle text-secondary disabled:opacity-30"><i className="fa-solid fa-chevron-right rtl:rotate-180 text-small"></i></button>
+          </div>
+
+          {w.groups.length === 0 ? <p className="text-small text-secondary">{t('wgNone')}</p> : (
+            <>
+              <div className="flex items-end justify-between gap-3 px-2">
+                <div>
+                  <div className="text-small text-secondary">{t('wgSpentIn', { month: formatMonth(w.pos.m, lang) })}</div>
+                  <div className="text-figure font-bold font-mono text-primary leading-tight">{fmt(w.total)}</div>
+                </div>
+                <div className="text-end text-small space-y-0.5">
+                  {hasPrev && <div className="text-secondary">{delta(w.total, w.prevTotal)} {t('wgVs', { month: formatMonth(w.prevPos.m, lang) })}</div>}
+                  {planTotal > 0 && <div className={planSpent > planTotal + 0.5 ? 'text-expense-ink' : 'text-income-ink'}>{planSpent > planTotal + 0.5 ? t('wgOverBy', { amount: fmt(planSpent - planTotal) }) : t('wgUnderBy', { amount: fmt(planTotal - planSpent) })}</div>}
+                </div>
+              </div>
+
+              <div className="space-y-0.5">
+                {shown.map(row)}
+                {many && !all && (
+                  <button type="button" onClick={() => setAll(true)} className="w-full text-start px-2 py-2 rounded-2xl hover:bg-subtle">
+                    <div className="flex items-center gap-2">
+                      <span className="flex -space-x-1 shrink-0">{rest.slice(0, 3).map(g => <span key={g.id} className="w-2.5 h-2.5 rounded-full ring-2 ring-[rgb(var(--bg-surface))]" style={{ background: g.color }}></span>)}</span>
+                      <span className="flex-1 min-w-0 text-body font-medium text-primary">{t('wgOther', { n: rest.length })}</span>
+                      <span className="font-mono text-body font-semibold text-primary">{fmt(rest.reduce((s, g) => s + g.v, 0))}</span>
+                      <i className="fa-solid fa-chevron-down text-micro text-secondary"></i>
+                    </div>
+                    <div className="ps-[18px] pe-5 pt-1 text-small text-secondary truncate">{rest.map(g => g.name).join(' · ')}</div>
+                  </button>
+                )}
+              </div>
+              {hasPlan && (
+                <div className="flex items-center gap-1.5 px-2 text-small text-secondary">
+                  <span className="w-0.5 h-3 rounded-full bg-primary/70"></span>{t('wgPlanMark')}
+                  {hasPrev && <span className="ms-auto">{t('wgDeltaMark', { month: formatMonth(w.prevPos.m, lang) })}</span>}
+                </div>
+              )}
+            </>
+          )}
+
+          {f.income > 0 && (
+            <div className="space-y-2.5 pt-3 border-t border-subtle">
+              <div className="flex items-baseline justify-between gap-2 px-2">
+                <span className="text-body font-medium text-primary">{t('wgFlow')}</span>
+                <span className="font-mono text-body font-semibold text-primary">{fmt(f.income)}</span>
+              </div>
+              <div className="flex gap-0.5 h-3 mx-2 rounded-full overflow-hidden" role="img" aria-label={parts.map(x => `${t('wg_' + x.k)} ${fmt(x.v)}`).join(', ')}>
+                {parts.map(x => <div key={x.k} className="h-full first:rounded-s-full last:rounded-e-full transition-all" style={{ width: `${x.v / flowTotal * 100}%`, background: x.color, minWidth: 4 }}></div>)}
+              </div>
+              <div className="space-y-1.5 px-2">
+                {parts.map(x => (
+                  <div key={x.k} className="flex items-center gap-2 text-small min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: x.color }}></span>
+                    <span className="flex-1 min-w-0 text-primary">{t('wg_' + x.k)}</span>
+                    <span className="font-mono text-secondary w-10 text-end">{pct(x.v, f.income)}</span>
+                    <span className="font-mono font-medium text-primary w-20 text-end">{fmt(x.v)}</span>
+                  </div>
+                ))}
+              </div>
+              {f.left < -0.005
+                ? <p className="px-2 text-small text-expense-ink font-medium">{t('wgShort', { amount: fmt(-f.left) })}</p>
+                : <p className="px-2 text-small text-secondary">{t('wgKept', { amount: fmt(f.left), pct: pct(f.left, f.income) })}</p>}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     // Health: money health checks.
     // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
     function HealthScreen() {
@@ -43,7 +198,6 @@
         };
         const gaugeV = Math.max(0, Math.min(6, h.months || 0)) / 6;
         const needle = [100 + 62 * Math.cos(Math.PI * (1 - gaugeV)), 96 - 62 * Math.sin(Math.PI * (1 - gaugeV))];
-        const fmtShort = (v) => Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}k` : String(Math.round(v));
         return (
           <>
             {sec('fa-umbrella', t('efTitle'), t('efHint'), (
@@ -131,68 +285,7 @@
               </div>
             ))}
 
-            {sec('fa-chart-pie', t('wgTitle', { month: `${formatMonth(h.flow.pos.m, lang)} ${h.flow.pos.yr}` }), t('wgHint'), h.slices.length === 0 ? <p className="text-small text-tertiary">{t('wgNone')}</p> : (() => {
-              const total = h.slices.reduce((s, x) => s + x.v, 0);
-              const R = 42, C = 2 * Math.PI * R;
-              let acc = 0;
-              const f = h.flow;
-              const flowParts = [
-                ['needs', f.needs, COLOR.accent], ['wants', f.wants, COLOR.wants], ['once', f.once, COLOR.faint], ['debt', f.debt, COLOR.warning],
-                ['left', Math.max(0, f.left), COLOR.income]
-              ].filter(x => x[1] > 0.005);
-              const flowTotal = Math.max(f.income, flowParts.reduce((s, x) => s + x[1], 0)) || 1;
-              return (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-4">
-                    <svg viewBox="0 0 120 120" className="shrink-0" style={{ width: 128, height: 128 }} role="img" aria-label={t('wgTitle', { month: '' })}>
-                      <g transform="rotate(-90 60 60)">
-                      <circle cx="60" cy="60" r={R} fill="none" stroke="currentColor" className="text-subtle" strokeWidth="16" />
-                      {h.slices.map(x => {
-                        const len = x.v / total * C;
-                        const el = <circle key={x.id} cx="60" cy="60" r={R} fill="none" stroke={x.color} strokeWidth="16" strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`} strokeDashoffset={-acc} />;
-                        acc += len;
-                        return el;
-                      })}
-                      </g>
-                      <g>
-                        <text x="60" y="57" textAnchor="middle" fontSize="15" fontWeight="700" fill="currentColor" className="text-primary">{fmtShort(total)} €</text>
-                        <text x="60" y="72" textAnchor="middle" fontSize="8.5" fill="currentColor" className="text-tertiary">{t('wgSpent')}</text>
-                      </g>
-                    </svg>
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      {h.slices.slice(0, 7).map(x => (
-                        <div key={x.id} className="flex items-center gap-2 text-small">
-                          <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: x.color }}></span>
-                          <span className="flex-1 truncate text-primary">{x.name}</span>
-                          <span className="text-tertiary font-mono text-small">{Math.round(x.v / total * 100)}%</span>
-                          <span className="font-mono text-secondary w-16 text-end">{fmt(x.v)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  {f.income > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-baseline justify-between text-small">
-                        <span className="text-secondary">{t('wgFlow')}</span>
-                        <span className="font-mono text-primary">{fmt(f.income)}</span>
-                      </div>
-                      <div className="flex rounded-lg overflow-hidden" style={{ height: 28 }}>
-                        {flowParts.map(([k, v, color]) => (
-                          <div key={k} title={`${t('wg_' + k)} ${fmt(v)}`} className="h-full flex items-center justify-center text-small font-semibold text-white overflow-hidden transition-all"
-                            style={{ width: `${v / flowTotal * 100}%`, background: color }}>{v / flowTotal > 0.09 ? `${Math.round(v / (f.income || 1) * 100)}%` : ''}</div>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-small">
-                        {flowParts.map(([k, v, color]) => (
-                          <span key={k} className="flex items-center gap-1.5 text-secondary"><span className="w-2 h-2 rounded-full" style={{ background: color }}></span>{t('wg_' + k)} <span className="font-mono text-primary">{fmt(v)}</span></span>
-                        ))}
-                        {f.left < -0.005 && <span className="text-expense">{t('wgShort', { amount: fmt(-f.left) })}</span>}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })())}
+            {sec('fa-chart-pie', t('wgTitle'), t('wgHint'), <WhereMoneyWent h={h} />)}
 
             {sec('fa-calendar-days', t('ycTitle'), t('ycHint'), (
               <div className="space-y-1.5">

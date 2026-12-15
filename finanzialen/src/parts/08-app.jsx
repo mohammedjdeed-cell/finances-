@@ -1764,6 +1764,8 @@
       };
 
       const showItem = (type, cat) => { haptic(6); setItemSheet({ type, cat }); };
+      // Open an item's sheet on a given month (charts that look at another month than the one selected).
+      const showItemIn = (pos, cat) => { setSelectedYear(pos.yr); setSelectedMonth(pos.m); showItem('expenses', cat); };
       // Home-screen shortcuts (?do=import / ?do=search) and statements shared from other apps (?share=1).
       const [sharedFile, setSharedFile] = useState(null);
       useEffect(() => {
@@ -2894,21 +2896,38 @@
           .filter(i => i.left > 0.005).sort((a, b) => b.rate - a.rate || b.left - a.left);
         const owedToUs = (data.ious || []).filter(i => !i.settled && i.type !== 'borrowed').reduce((s, i) => s + Math.max(0, (parseFloat(i.amount) || 0) - repaidOf(i)), 0);
         const debtTotal = debts.reduce((s, i) => s + i.left, 0);
-        // Where the money went in the last finished month: per group, plus debt paid back and what was left.
-        const fp = past.length ? past[past.length - 1] : pos;
-        const spentIn = (ok) => data.categories.expenses.filter(ok).reduce((s, c) => s + getNode('expenses', c, fp.yr, fp.m).actual, 0);
-        const slices = data.groups.map(g => ({
-          id: g.id, name: groupName(g), color: GROUP_HEX[g.color] || GROUP_HEX.gray, oneoff: g.kind === 'oneoff', want: g.kind !== 'oneoff' && isWantGroup(g.id),
-          v: spentIn(c => spendOk(c) && getMeta('expenses', c).bracket === g.id)
-        })).filter(x => x.v > 0.005).sort((a, b) => b.v - a.v);
-        const flowIn = sumIn(fp);
-        const flowDebt = spentIn(c => loanItems.has(c) && !SAVINGS_RE.test(c));
-        const flowSum = (pred) => slices.filter(pred).reduce((s, x) => s + x.v, 0);
-        const flow = { pos: fp, income: flowIn, needs: flowSum(x => !x.oneoff && !x.want), wants: flowSum(x => x.want), once: flowSum(x => x.oneoff), debt: flowDebt };
-        flow.left = flowIn - flow.needs - flow.wants - flow.once - flow.debt;
-        return { slices, flow, core, money, hasAccounts, months, rates, wantRows, rising, yearly, subsYear, fees, incomeNow, setAside, movedNow, trend, debts, debtTotal, owedToUs,
+        // Where the money went in a finished month: per group (with its items, last month and the plan), plus debt paid back and what was left.
+        const whereOf = (p) => {
+          const i = timelineIndex(p.yr, p.m);
+          const pp = i > 0 ? TIMELINE[i - 1] : null;
+          const spent = (c, q) => q ? getNode('expenses', c, q.yr, q.m).actual : 0;
+          const groups = data.groups.map(g => {
+            const cats = data.categories.expenses.filter(c => spendOk(c) && getMeta('expenses', c).bracket === g.id);
+            const items = cats.map(c => ({ cat: c, v: spent(c, p), prev: spent(c, pp) })).filter(x => x.v > 0.005).sort((a, b) => b.v - a.v);
+            const plan = g.kind === 'variable' ? getTarget(g.id, p.yr, p.m) : cats.reduce((s, c) => s + (getNode('expenses', c, p.yr, p.m).budget || 0), 0);
+            return {
+              id: g.id, name: groupName(g), color: GROUP_HEX[g.color] || GROUP_HEX.gray, oneoff: g.kind === 'oneoff', want: g.kind !== 'oneoff' && isWantGroup(g.id),
+              v: items.reduce((s, x) => s + x.v, 0), prev: cats.reduce((s, c) => s + spent(c, pp), 0), plan, items
+            };
+          }).filter(x => x.v > 0.005).sort((a, b) => b.v - a.v);
+          const sumG = (pred) => groups.filter(pred).reduce((s, x) => s + x.v, 0);
+          const income = sumIn(p);
+          const debt = data.categories.expenses.filter(c => loanItems.has(c) && !SAVINGS_RE.test(c)).reduce((s, c) => s + spent(c, p), 0);
+          const flow = { income, needs: sumG(x => !x.oneoff && !x.want), wants: sumG(x => x.want), once: sumG(x => x.oneoff), debt };
+          flow.left = income - flow.needs - flow.wants - flow.once - flow.debt;
+          const prevTotal = pp ? sumOut(pp) : 0;
+          return {
+            pos: p, groups, flow, total: sumG(() => true), prevTotal,
+            // Compare only with a finished month that has spending recorded.
+            prevPos: pp && prevTotal > 0.005 && monthStatus(pp.yr, pp.m) === 'past' ? pp : null
+          };
+        };
+        // Finished months that have any spending, oldest first (the card opens on the newest).
+        const whereMonths = past.filter(p => sumOut(p) > 0.005);
+        if (!whereMonths.length) whereMonths.push(past.length ? past[past.length - 1] : pos);
+        return { whereOf, whereMonths, core, money, hasAccounts, months, rates, wantRows, rising, yearly, subsYear, fees, incomeNow, setAside, movedNow, trend, debts, debtTotal, owedToUs,
           netWorth: money != null ? money - debtTotal + owedToUs : null };
-      }, [data, forwardTimeline, nowIdx, accountsTotal, appNow]);
+      }, [data, forwardTimeline, nowIdx, accountsTotal, appNow, lang]);
 
       // Wishlist: wait 72 hours before buying.
       const WISH_WAIT = 72 * 3600 * 1000;
@@ -3741,7 +3760,7 @@
 
       // Everything the screens (09-15) read from MainApp.
       const app = {
-        itemSwipe, entrySwipe, shareMonth,
+        itemSwipe, entrySwipe, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
         setActivityTab, activityTab, monthPane, setMonthPane, heroDetails, setHeroDetails, setShowEmpty,
         showEmpty, cuSpread, setCuSpread, setCollapsed, dismissed, setIsBurgerOpen, labs, setOpenBrackets,
