@@ -1,6 +1,6 @@
 // Budgetly service worker: makes the app open offline.
 // Bump VERSION when you change this file; old caches are removed on activate.
-const VERSION = 'v11';
+const VERSION = 'v12';
 const SHELL_CACHE = `budget-shell-${VERSION}`;
 // Library URLs carry their own version, so their cache survives app updates (no re-download after each update).
 const CDN_CACHE = 'budget-cdn';
@@ -78,6 +78,8 @@ self.addEventListener('fetch', (event) => {
   if (NEVER_CACHE.some(h => url.hostname === h || url.hostname.endsWith('.' + h))) return;
   // Firebase's sign-in helper pages live on the project's own domain.
   if (url.pathname.startsWith('/__/auth/')) return;
+  // The page's "is there a newer build?" check must always reach the server.
+  if (url.searchParams.has('check')) return;
 
   // The app page: network first so updates arrive immediately, cache when offline.
   if (request.mode === 'navigate') {
@@ -89,10 +91,12 @@ self.addEventListener('fetch', (event) => {
         const saved = await cache.match('./index.html');
         const fresh = saved ? await Promise.race([net, new Promise(r => setTimeout(() => r(null), 2500))]) : await net;
         if (!fresh) {
-          event.waitUntil(net.then(r => { if (r && r.ok) return cache.put('./index.html', r.clone()); }).catch(() => {}));
+          event.waitUntil(net.then(r => { if (r && r.ok && /\/(index\.html)?$/.test(url.pathname)) return cache.put('./index.html', r.clone()); }).catch(() => {}));
           return saved;
         }
-        if (fresh.ok) {
+        // Only the app page itself replaces the saved copy (not e.g. a redirect target or another page).
+        const isApp = /\/(index\.html)?$/.test(url.pathname);
+        if (fresh.ok && isApp) {
           cache.put('./index.html', fresh.clone());
         }
         return fresh;
