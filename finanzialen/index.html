@@ -61,6 +61,35 @@
   <script src="app.js?v=a79c6a99a2" defer></script>
   <!-- APP:END -->
   <script>
+    // Updates: a phone often resumes the app from memory or opens the saved copy, so it can keep
+    // running an old build for days. On start and whenever the app comes back to the front, ask the
+    // server which build is current; if it's newer, store the new page and reload once.
+    (function () {
+      var tag = document.querySelector('script[src^="app.js?v="]'), cur = tag ? tag.getAttribute('src') : null;
+      var busy = false, last = 0;
+      function check() {
+        if (busy || !cur || navigator.onLine === false || Date.now() - last < 30000) return;
+        busy = true; last = Date.now();
+        fetch('index.html?check=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+          if (!r.ok) return;
+          return r.clone().text().then(function (html) {
+            var m = html.match(/app\.js\?v=[a-z0-9]+/);
+            if (!m || m[0] === cur) return;
+            var key = 'budget_reloaded_' + m[0];
+            try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+            // Put the new page where the service worker looks first, so the reload can't open the old one.
+            var save = window.caches ? caches.keys().then(function (names) {
+              return Promise.all(names.filter(function (n) { return n.indexOf('budget-shell-') === 0; }).map(function (n) {
+                return caches.open(n).then(function (c) { return c.put('./index.html', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); });
+              }));
+            }) : Promise.resolve();
+            return save.catch(function () {}).then(function () { location.reload(); });
+          });
+        }).catch(function () {}).then(function () { busy = false; });
+      }
+      window.addEventListener('load', function () { setTimeout(check, 1500); });
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+    })();
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker not registered:', e));
