@@ -49,6 +49,30 @@
         monthEnd: row.endProjectedBalance
       };
     };
+    // When an entry was saved, read from its id ('tx' + Date.now() in base 36); null when the id doesn't say.
+    const txCreatedAt = (id) => {
+      const m = /^tx([0-9a-z]{8})/.exec(id || '');
+      const ms = m ? parseInt(m[1], 36) : NaN;
+      return ms > 1.5e12 && ms < 4e12 ? ms : null;
+    };
+    // An account's balance right now: the real balance last typed in, plus every entry booked to this
+    // account since then (income adds, spending takes off). Entries count from the day after the check,
+    // or the same day when saved after it, and only once their day has come. Entries made by a transfer
+    // between your own accounts are left out: the transfer already moved the balance.
+    const accountLive = (a, tx, transfers, today) => {
+      const base = typeof a.balance === 'number' ? a.balance : 0;
+      if (!a.updated) return { balance: base, since: [], delta: 0 };
+      const fromTransfer = new Set((transfers || []).map(x => x.txId).filter(Boolean));
+      const counts = (x) => {
+        if (x.account !== a.id || x.date > today || x.date < a.updated || fromTransfer.has(x.id)) return false;
+        if (x.date > a.updated) return true;
+        const at = txCreatedAt(x.id);
+        return !!(a.checkedAt && at && at > a.checkedAt);
+      };
+      const since = (tx || []).filter(counts);
+      const delta = Math.round(since.reduce((s, x) => s + (x.type === 'incomes' ? x.amount : -x.amount), 0) * 100) / 100;
+      return { balance: Math.round((base + delta) * 100) / 100, since, delta };
+    };
     const variableExpected = (spent, target, yr, m) =>
       monthStatus(yr, m) === 'past' ? spent : Math.max(spent, target);
 
