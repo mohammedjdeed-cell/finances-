@@ -9,7 +9,7 @@
         isReceiptItem, isForNextItem, periodSpent, groupName, getNotes, updateNode, forwardTimeline,
         groupView, fmtBalance, prevMonthOf, handleCreateCategory, handleOpenEditCategory, isGroupOpen,
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
-        groupForKind, addFor, showItem, toggleDone, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
+        groupForKind, addFor, showItem, toggleDone, tickPlanned, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
         KIND_PILL, kindLabel, dismiss, MB, renderCalendar,
       } = useContext(AppContext);
 
@@ -118,7 +118,7 @@
                 <ItemIcon spec={iconFor(type, cat)} tint={tintFor(type, cat)} size={30} />
               </button>
               <button onClick={() => showItem(type, cat)} className="text-start min-w-0">
-                <span className={`flex items-center gap-1.5 min-w-0 text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{cat}</span>{type === 'expenses' && !isVar && !done && node.budget > 0 && <PlannedTag label={t('plannedTag')} />}</span>
+                <span className={`flex items-center gap-1.5 min-w-0 text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{cat}</span>{type === 'expenses' && meta.oneTime && !done && node.budget > 0 && <PlannedTag label={t('plannedTag')} />}</span>
                 <span className="block truncate text-small text-tertiary">
                   {sub}{notes.length > 0 ? `${sub ? ' · ' : ''}✎ ${notes.length}` : ''}
                 </span>
@@ -406,6 +406,49 @@
             </div>
           )}
           {renderCalendar(true)}
+          {(() => {
+            // Planned spending: one-off costs for this month with a guessed amount and no fixed day
+            // (a new device, money to family). Ticked off with the real price; unpaid ones move on.
+            const idx = timelineIndex(selectedYear, selectedMonth), now = new Date();
+            const nowI = timelineIndex(now.getFullYear(), ALL_MONTHS[now.getMonth()]);
+            const rows = data.categories.expenses.filter(c => getMeta('expenses', c).oneTime)
+              .map(c => ({ cat: c, n: getNode('expenses', c, selectedYear, selectedMonth) }))
+              .filter(x => x.n.budget > 0);
+            const open = rows.filter(x => !(x.n.actual > 0));
+            if (!rows.length && idx < nowI) return null;
+            const total = open.reduce((a, x) => a + x.n.budget, 0);
+            const plan = () => { setB({ type: 'expenses', kind: 'onebill', cat: null, q: '', amount: '', exactDay: false, paidNow: false,
+              date: idx === nowI ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01` }); setView('book'); };
+            return (
+              <section className="card p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-title font-semibold text-primary"><i className="fa-solid fa-flag me-2 text-warning"></i>{t('plannedTitle', { month: formatMonth(selectedMonth, lang) })}</div>
+                    <div className="text-small text-tertiary">{t('plannedSub')}</div>
+                  </div>
+                  {total > 0 && <span className="font-mono text-title font-semibold text-warning-ink">{fmt(total)}</span>}
+                </div>
+                {rows.map(({ cat, n }) => {
+                  const paid = n.actual > 0;
+                  return (
+                    <div key={cat} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
+                      <button onClick={() => paid ? showItem('expenses', cat) : tickPlanned('expenses', cat, selectedYear, selectedMonth, n.budget)} aria-label={t('markPaidAria', { name: cat })}
+                        className={`w-6 h-6 rounded-full border-[1.5px] text-small leading-none ${paid ? 'bg-income border-income text-white' : 'border-strong text-transparent hover:border-income hover:text-income'}`}>✓</button>
+                      <ItemIcon spec={iconFor('expenses', cat)} tint={tintFor('expenses', cat)} size={28} />
+                      <button onClick={() => showItem('expenses', cat)} className="min-w-0 text-start">
+                        <span className={`block truncate text-body ${paid ? 'text-secondary' : 'text-primary'}`}>{cat}</span>
+                        <span className="block truncate text-small text-tertiary">{paid ? `${t('paidLabel')} · ${t('planLabel')} ${fmtCents(n.budget)}` : Number.isInteger(getMeta('expenses', cat).payDay) ? t('dueOn', { day: getMeta('expenses', cat).payDay }) : t('plannedNoDay')}</span>
+                      </button>
+                      <span className={`font-mono text-body ${paid ? 'text-primary' : 'text-secondary'}`}>{fmtCents(paid ? n.actual : n.budget)}</span>
+                    </div>
+                  );
+                })}
+                {idx >= nowI && (
+                  <button onClick={plan} className="w-full py-2 rounded-xl border border-dashed border-strong text-small text-accent">{t('plannedAdd')}</button>
+                )}
+              </section>
+            );
+          })()}
           <div className="lg:hidden">
             <Segmented full options={[['expenses', t('expensesHeader'), fmt(cm.projectedEx)], ['incomes', t('incomesHeader'), fmt(cm.projectedIn)]]} value={monthPane} onChange={setMonthPane} />
           </div>
