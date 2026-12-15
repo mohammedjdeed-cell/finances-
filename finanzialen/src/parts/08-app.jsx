@@ -2465,8 +2465,7 @@
           return (
             <div key={x.id} className="p-2 rounded-md bg-surface border border-strong space-y-1.5">
               <div className="grid grid-cols-2 gap-1.5">
-                <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })}
-                  className="bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary" aria-label={t('dateLabel')} />
+                <DateField value={f.date} onChange={(iso) => set({ date: iso })} className="!rounded !px-2 !py-1 !text-small" />
                 <input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })}
                   className="bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary font-mono text-end" aria-label={t('replicateAmountLabel')} />
               </div>
@@ -3983,12 +3982,7 @@
                   </div>
                   <div>
                     <label className="text-small text-secondary font-medium block mb-1">{t('importFrom')}</label>
-                    <input
-                      type="date"
-                      value={m.fromDate}
-                      onChange={(e) => setImportModal(x => ({ ...x, fromDate: e.target.value }))}
-                      className="bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary"
-                    />
+                    <DateField value={m.fromDate} onChange={(iso) => setImportModal(x => ({ ...x, fromDate: iso }))} label={t('importFrom')} />
                     <p className="text-small text-tertiary mt-1">{t('importFromHint')}</p>
                   </div>
                   {sharedFile && (
@@ -4214,13 +4208,7 @@
                 </label>
                 {receiptHint && <p className="text-small text-expense">{t('receiptNeedAmount')}</p>}
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5 items-center">
-                  <input
-                    type="date"
-                    value={receiptDetails.date}
-                    onChange={(e) => setReceiptDetails(p => ({ ...p, date: e.target.value }))}
-                    aria-label={t('dateLabel')}
-                    className="bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary"
-                  />
+                  <DateField value={receiptDetails.date} onChange={(iso) => setReceiptDetails(p => ({ ...p, date: iso }))} className="!rounded !px-2 !py-1 !text-small" />
                   <input
                     value={receiptDetails.note}
                     onChange={(e) => setReceiptDetails(p => ({ ...p, note: e.target.value }))}
@@ -4571,11 +4559,7 @@
                 )}
                 <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhen')}</span>
-                  <div className="flex items-center gap-2">
-                    <input data-free type="date" value={f.date} onChange={(e) => e.target.value && set({ date: e.target.value })}
-                      className={`flex-1 bg-subtle border rounded-xl px-3 py-2 text-body text-primary ${f.err === 'date' ? 'border-expense' : 'border-subtle'}`} />
-                    <span className="text-small text-secondary">{new Date(f.date + 'T12:00').toLocaleDateString(loc, { weekday: 'long' })}</span>
-                  </div>
+                  <DateField long value={f.date} onChange={(iso) => set({ date: iso })} invalid={f.err === 'date'} label={t('bkWhen')} className="w-full" />
                   {moved && <p className="text-small text-tertiary">{t('payMovesPlan', { month: `${formatMonth(pos.m, lang)} ${pos.yr}` })}</p>}
                 </div>
                 {data.accounts.length > 0 && (
@@ -4683,10 +4667,7 @@
                 </div>
                 <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhen')}</span>
-                  <div className="flex items-center gap-2">
-                    <input data-free type="date" value={f.date} onChange={(e) => e.target.value && set({ date: e.target.value, undated: false })} className="flex-1 bg-subtle border border-subtle rounded-xl px-3 py-2 text-body text-primary" />
-                    <span className="text-small text-secondary">{new Date(f.date + 'T12:00').toLocaleDateString(loc, { weekday: 'long' })}</span>
-                  </div>
+                  <DateField long value={f.date} onChange={(iso) => set({ date: iso, undated: false })} label={t('bkWhen')} className="w-full" />
                 </div>
                 {data.accounts.length > 0 && (
                   <div className="space-y-1">
@@ -4759,7 +4740,7 @@
                   </div>
                   <div>
                     <label className="text-small text-secondary font-medium block mb-1">{t('loanDate')}</label>
-                    <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+                    <DateField value={f.date} onChange={(iso) => set({ date: iso })} label={t('loanDate')} className="w-full !rounded-lg !px-2.5" />
                   </div>
                   <div className="col-span-2">
                     <label className="text-small text-secondary font-medium block mb-1">{t('loanRate')}</label>
