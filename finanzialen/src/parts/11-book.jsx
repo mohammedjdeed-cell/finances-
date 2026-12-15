@@ -47,7 +47,7 @@
           else if (r.category) patch.cat = r.category;
           else if (r.shop) {
             const dir = MERCHANTS.find(e => e[0].toLowerCase() === r.shop.toLowerCase());
-            Object.assign(patch, { cat: '__new', newName: dir ? dir[0] : r.shop, newGroup: resolveGroup(data.groups, dir ? dir[1] : 'groceries').id });
+            Object.assign(patch, { cat: '__new', autoNew: false, newName: dir ? dir[0] : r.shop, newGroup: resolveGroup(data.groups, dir ? dir[1] : 'groceries').id });
           }
           if (patch.cat && patch.cat !== '__new' && r.shop && patch.cat.toLowerCase() !== r.shop.toLowerCase()) patch.note = [r.shop, r.note].filter(Boolean).join(' · ');
           setB(patch);
@@ -271,7 +271,7 @@
                           ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false,
                           // One-time bill after typing a new name: start the new item, so the month plan shows.
                           ...(id === 'onebill' && type === 'expenses' && bk.q.trim() && !data.categories.expenses.some(c => c.toLowerCase() === bk.q.trim().toLowerCase()) && (!bk.cat || bk.cat === '__new')
-                            ? { cat: '__new', newName: bk.q.trim() } : {}) })}
+                            ? { cat: '__new', newName: bk.q.trim(), autoNew: true } : {}) })}
                         className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${optionCls(curKind === id)}`}>
                         <i className={`fa-solid ${ic} text-title`}></i>
                         <span className="text-small leading-tight text-center">{lbl}</span>
@@ -293,7 +293,7 @@
                     // One-time bill chosen: a name that isn't an item yet becomes the new item, so the month plan shows at once.
                     if (type === 'expenses' && curKind === 'onebill' && (!bk.cat || bk.cat === '__new')) {
                       const known = name && data.categories.expenses.some(c => c.toLowerCase() === name.toLowerCase());
-                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: bk.date <= todayIso }); return; }
+                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, autoNew: true, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: bk.date <= todayIso }); return; }
                       if (bk.cat === '__new') { setB({ q: v, moreSugg: false, cat: null, newName: '' }); return; }
                     }
                     setB({ q: v, moreSugg: false });
@@ -321,7 +321,7 @@
                     </button>
                   );
                 })}
-                <button type="button" onClick={() => setB({ cat: '__new', newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' || bk.date <= todayIso })}
+                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' || bk.date <= todayIso })}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-accent bg-accent/10' : 'border-strong'}`}>
                   <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-small"></i></span>
                   <span className="text-small text-secondary">{t('bkNew')}</span>
@@ -351,7 +351,7 @@
                         const spec = autoIcon(name) || (dom ? { kind: 'brand', text: name.slice(0, 2), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dom } : null) || { kind: 'symbol', icon: GROUP_ICONS[g.id] || 'fa-tag' };
                         const on = bk.cat === '__new' && bk.newName === name;
                         return (
-                          <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
+                          <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', autoNew: false, newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
                             className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full ${optionCls(on)}`}>
                             <ItemIcon spec={spec} tint={type === 'incomes' ? COLOR.income : GROUP_HEX[g.color] || COLOR.muted} size={22} />
                             <span className="text-small text-primary">{name}</span>
@@ -477,8 +477,9 @@
               })()}
               {bk.cat === '__new' && (
                 <div className="pop-in grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input data-free autoFocus value={bk.newName} onChange={(e) => setB({ newName: e.target.value })} placeholder={t('bkNewName')}
-                    className="bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-body text-primary outline-none focus:border-strong" />
+                  {/* Started from the search box: the name is what's typed there, so the cursor stays in the search box. */}
+                  {!bk.autoNew && <input data-free autoFocus value={bk.newName} onChange={(e) => setB({ newName: e.target.value })} placeholder={t('bkNewName')}
+                    className="bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-body text-primary outline-none focus:border-strong" />}
                   {type === 'expenses' && (
                     <select data-free value={bk.newGroup || (data.groups.find(g => g.kind === 'variable') || data.groups[0]).id} onChange={(e) => setB({ newGroup: e.target.value })}
                       className="bg-subtle border border-subtle rounded-lg px-2 py-2 text-body text-primary">
@@ -527,7 +528,7 @@
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <select data-free value="" onChange={(e) => { const v = e.target.value; if (v === '__new') setB({ cat: '__new', newName: '', shop: shopName }); else if (v) setB({ cat: v, shop: shopName, newName: '' }); }}
+                      <select data-free value="" onChange={(e) => { const v = e.target.value; if (v === '__new') setB({ cat: '__new', autoNew: false, newName: '', shop: shopName }); else if (v) setB({ cat: v, shop: shopName, newName: '' }); }}
                         style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} className="bg-surface border border-subtle rounded-full px-3 py-1.5 text-small text-primary">
                         <option value="">{t('shopAllItems')}</option>
                         {data.groups.map(g => {
