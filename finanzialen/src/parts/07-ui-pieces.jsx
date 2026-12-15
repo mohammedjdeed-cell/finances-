@@ -242,6 +242,11 @@
       );
     }
 
+    // Marks money that is only planned, not paid yet, so it never reads like a real entry.
+    function PlannedTag({ label }) {
+      return <span className="planned-tag"><i className="fa-solid fa-flag"></i>{label}</span>;
+    }
+
     // A quick-actions sheet (opened by a long press). actions: [{ icon, label, run, danger }]
     function ActionSheet({ title, icon, actions, onClose }) {
       return (

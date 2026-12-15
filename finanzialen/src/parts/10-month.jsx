@@ -118,7 +118,7 @@
                 <ItemIcon spec={iconFor(type, cat)} tint={tintFor(type, cat)} size={30} />
               </button>
               <button onClick={() => showItem(type, cat)} className="text-start min-w-0">
-                <span className={`block truncate text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}>{cat}</span>
+                <span className={`flex items-center gap-1.5 min-w-0 text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{cat}</span>{type === 'expenses' && !isVar && !done && node.budget > 0 && <PlannedTag label={t('plannedTag')} />}</span>
                 <span className="block truncate text-small text-tertiary">
                   {sub}{notes.length > 0 ? `${sub ? ' · ' : ''}✎ ${notes.length}` : ''}
                 </span>
