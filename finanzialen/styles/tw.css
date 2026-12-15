@@ -55,6 +55,9 @@
   html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; scroll-padding-top: 72px; overscroll-behavior-y: none; }
   /* Nothing may stick out sideways: a page sliding in (month change) made phones zoom out to fit it, then slowly back. */
   html, body { overflow-x: clip; }
+  /* Pinch on the month page folds groups (the app's own gesture); the browser must not zoom along with it. */
+  html { touch-action: pan-x pan-y; }
+  .oneui-tabs { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   html[data-sheets] { overflow: hidden; }
   body {
     background-color: rgb(var(--bg-app));

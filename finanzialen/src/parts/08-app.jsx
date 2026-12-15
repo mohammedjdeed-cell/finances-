@@ -3212,6 +3212,24 @@
         on(); window.addEventListener('scroll', on, { passive: true });
         return () => window.removeEventListener('scroll', on);
       }, []);
+      // Keep the phone tab bar on the visible screen. Phones place fixed bars against the layout viewport; when that
+      // grows past the screen (something slid out sideways, a forced zoom, a browser toolbar coming back on scroll up)
+      // the bar ended up half below the screen. Follow the visual viewport instead, and step back to plain CSS when the two agree.
+      const tabsRef = useRef(null);
+      useEffect(() => {
+        const v = window.visualViewport; if (!v) return;
+        const sync = () => {
+          const el = tabsRef.current; if (!el) return;
+          const off = Math.abs(v.scale - 1) > 0.01 || v.offsetLeft > 0.5 || v.offsetTop > 0.5
+            || Math.abs(v.width - window.innerWidth) > 1 || Math.abs(v.height - window.innerHeight) > 1;
+          if (!off) { el.style.cssText = ''; return; }
+          el.style.cssText = `left:${v.offsetLeft}px;right:auto;top:${v.offsetTop + v.height}px;bottom:auto;width:${v.width * v.scale}px;`
+            + `transform-origin:0 0;transform:scale(${1 / v.scale}) translateY(calc(-100% - 10px - env(safe-area-inset-bottom, 0px)));`;
+        };
+        sync();
+        v.addEventListener('resize', sync); v.addEventListener('scroll', sync); window.addEventListener('scroll', sync, { passive: true });
+        return () => { v.removeEventListener('resize', sync); v.removeEventListener('scroll', sync); window.removeEventListener('scroll', sync); };
+      }, []);
       const heroSub = (() => {
         if (view === 'overview' || view === 'month' || view === 'book' || view === 'activity') return `${formatMonth(selectedMonth, lang)} ${selectedYear} · ${data.name || t('title')}`;
         if (view === 'plan') return `${selectedYear} · ${data.name || t('title')}`;
@@ -3865,7 +3883,7 @@
             </div>
           </aside>
 
-          <div className="lg:ps-[232px]">
+          <div className="lg:ps-[232px] overflow-x-clip">
             {/* TOP BAR */}
             <header className={`oneui-bar sticky top-0 z-30 transition-colors ${scrolled ? 'is-scrolled' : ''}`} style={{ paddingTop: 'env(safe-area-inset-top, 0px)', touchAction: 'pan-y' }}
               onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -3912,7 +3930,7 @@
           </div>
 
           {/* TAB BAR (phone) */}
-          <nav className="oneui-tabs lg:hidden fixed inset-x-0 z-40" style={{ bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
+          <nav ref={tabsRef} className="oneui-tabs lg:hidden fixed inset-x-0 z-40">
             <div className="oneui-tabs-in grid grid-cols-5 h-16">
               {NAV.filter(([id]) => id !== 'health' && id !== 'activity').map(([id, icon, label]) => id === 'book' ? (
                 <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
