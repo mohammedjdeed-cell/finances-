@@ -3530,7 +3530,7 @@
         const yr = selectedYear, m = selectedMonth, mi = ALL_MONTHS.indexOf(m);
         const days = getDaysInMonth(yr, m);
         const prefix = `${yr}-${pad2(mi + 1)}-`;
-        const ev = {}; const undated = [];
+        const ev = {}; const undated = []; const plannedOnce = [];
         const push = (d, e) => (ev[d] || (ev[d] = [])).push(e);
         const txSum = {};
         (data.tx || []).filter(x => x.date.startsWith(prefix)).forEach(x => {
@@ -3552,8 +3552,11 @@
             const e = { key: type + cat, type, cat, amount: rest, kind: type === 'incomes' ? 'income' : receiptItem ? 'spent' : 'bill' };
             if (day) push(day, e); else undated.push(e);
           } else if (n.actual <= 0 && n.budget > 0 && !receiptItem) {
-            const e = { key: type + cat, type, cat, amount: n.budget, kind: type === 'incomes' ? 'income' : 'bill', planned: true };
-            if (day) push(day, e); else undated.push(e);
+            // One-off planned spending (a device, money to family) is its own kind: flagged, and without a day it
+            // sits in "Planned this month" instead of the undated list.
+            const once = type === 'expenses' && !!getMeta(type, cat).oneTime;
+            const e = { key: type + cat, type, cat, amount: n.budget, kind: type === 'incomes' ? 'income' : 'bill', planned: true, once };
+            if (day) push(day, e); else if (once) plannedOnce.push(e); else undated.push(e);
           }
         }));
         const sum = (list, pred) => list.filter(pred).reduce((s2, e) => s2 + e.amount, 0);
@@ -3569,11 +3572,11 @@
           return meta.oneTime || g?.kind === 'oneoff' ? 'once' : g?.kind === 'variable' ? 'shop' : 'fixed'; };
         const split = { fixed: 0, shop: 0, once: 0 };
         [...all.flatMap(o => o.list), ...undated].forEach(e => { if (e.type === 'expenses' && !e.planned) split[kindOf(e)] += e.amount; });
-        return { yr, m, mi, days, prefix, byDay, undated, split,
+        return { yr, m, mi, days, prefix, byDay, undated, plannedOnce, split,
           lead: (new Date(yr, mi, 1).getDay() + 6) % 7,
           out: all.reduce((s2, o) => s2 + o.out, 0) + sum(undated, e => e.type === 'expenses' && !e.planned),
           inc: all.reduce((s2, o) => s2 + o.inc, 0) + sum(undated, e => e.type === 'incomes' && !e.planned),
-          due: all.reduce((s2, o) => s2 + o.due, 0) + sum(undated, e => e.type === 'expenses' && e.planned),
+          due: all.reduce((s2, o) => s2 + o.due, 0) + sum(undated, e => e.type === 'expenses' && e.planned) + sum(plannedOnce, () => true),
           maxOut: Math.max(1, ...all.map(o => o.out)) };
       }, [data, selectedYear, selectedMonth]);
 
@@ -3601,7 +3604,7 @@
           <div key={e.key} className={`flex items-center gap-2.5 rounded-xl ps-2 pe-1.5 py-1.5 ${e.planned ? 'border border-dashed border-strong' : 'bg-subtle/50'}`}>
             <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={28} />
             <div className="flex-1 min-w-0">
-              <div className={`flex items-center gap-1.5 min-w-0 text-body ${e.planned ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{e.cat}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</span>{e.planned && <PlannedTag label={e.type === 'incomes' ? t('calExpected') : t('plannedTag')} />}</div>
+              <div className={`flex items-center gap-1.5 min-w-0 text-body ${e.planned ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{e.cat}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</span>{e.once && <PlannedTag label={t('plannedTag')} />}</div>
               <div className="text-small text-tertiary truncate">{[kindLabel(e), e.who ? whoLabel(e.who) : '', accName(e.account)].filter(Boolean).join(' · ')}</div>
             </div>
             <span className={`font-mono text-body font-semibold ${e.planned ? 'text-tertiary' : e.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{e.type === 'incomes' ? '+' : '−'} {fmtCents(e.amount)}</span>
@@ -3648,13 +3651,13 @@
         const dSel = new Date(dayIso2 + 'T12:00');
         const od = c.byDay[+dayIso2.slice(8, 10)] || { list: [], out: 0, inc: 0, due: 0, dueIn: 0 };
         const mini = (e) => (
-          <div key={e.key} role="button" tabIndex={0} className={`cw-item ${e.planned ? 'cw-item-due' : ''}`}
+          <div key={e.key} role="button" tabIndex={0} className={`cw-item ${e.once ? 'cw-item-plan' : e.planned ? 'cw-item-due' : ''}`}
             onClick={(ev) => { if (ev.target.closest('.cw-x')) return; if (e.txId) openEntry(e.txId); else if (e.cat && e.type !== 'transfer') showItem(e.type, e.cat); }}
             onKeyDown={(ev) => { if (ev.key === 'Enter') { if (e.txId) openEntry(e.txId); else if (e.cat && e.type !== 'transfer') showItem(e.type, e.cat); } }}>
             {e.type === 'transfer'
               ? <span className="cw-ico cw-ico-tr"><i className="fa-solid fa-right-left"></i></span>
               : <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={22} />}
-            <span className="cw-name">{e.type === 'transfer' ? `${accName(e.from)} → ${accName(e.to)}` : e.cat}{e.planned ? <> <PlannedTag label={e.type === 'incomes' ? t('calExpected') : t('plannedTag')} /></> : null}</span>
+            <span className="cw-name">{e.type === 'transfer' ? `${accName(e.from)} → ${accName(e.to)}` : e.cat}{e.once ? <> <PlannedTag label={t('plannedTag')} /></> : e.planned ? <em> · {kindLabel(e)}</em> : null}</span>
             <span className={`cw-amt ${e.type === 'incomes' ? 'cw-pos' : ''}`}>{e.type === 'incomes' ? '+' : e.type === 'transfer' ? '' : '−'}{fmtCents(e.amount)}</span>
             {e.txId && <button onClick={() => deleteTx(e.txId)} aria-label={t('deleteCategoryBtn')} className="cw-x"><i className="fa-solid fa-xmark"></i></button>}
             {e.trId && <button onClick={() => deleteTransfer(e.trId)} aria-label={t('deleteCategoryBtn')} className="cw-x"><i className="fa-solid fa-xmark"></i></button>}
@@ -3722,8 +3725,14 @@
               <span><i className="cw-d-in"></i>{t('calGot')} <b>{fmt(c.inc)}</b></span>
               <span><i className="cw-d-due"></i>{t('calStillDue')} <b>{fmt(c.due)}</b></span>
             </div>
+            {c.plannedOnce.length > 0 && (
+              <details className="cw-undated" open>
+                <summary>{t('calPlannedOnce', { n: c.plannedOnce.length, amount: fmt(c.plannedOnce.reduce((s2, e) => s2 + e.amount, 0)) })}</summary>
+                <div className="cw-list">{c.plannedOnce.map(mini)}</div>
+              </details>
+            )}
             {c.undated.length > 0 && (
-              <details className="cw-undated" open={c.undated.some(e => e.planned) || undefined}>
+              <details className="cw-undated">
                 <summary>{t('calUndated', { n: c.undated.length, amount: fmt(c.undated.filter(e => e.type === 'expenses').reduce((s2, e) => s2 + e.amount, 0)) })}</summary>
                 <div className="cw-list">{c.undated.map(mini)}</div>
                 <p className="cw-empty">{t('calUndatedHint')}</p>

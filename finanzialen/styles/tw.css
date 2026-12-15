@@ -161,8 +161,10 @@
   .cw-list { display: flex; flex-direction: column; gap: 6px; animation: cwIn .25s ease both; }
   .cw-empty { font-size: theme('fontSize.body'); color: rgb(var(--text-secondary)); padding: 6px 0; }
   .cw-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; font-size: theme('fontSize.body'); }
-  .cw-item-due { padding-inline-start: 6px; margin-inline-start: -8px; border-inline-start: 2px dashed rgb(var(--warning)); }
-  .cw-item-due .cw-amt { color: rgb(var(--text-secondary)); }
+  .cw-item-due { opacity: .72; }
+  /* Planned one-off spending: dashed amber edge, so it never reads like a bill or a real entry. */
+  .cw-item-plan { padding-inline-start: 6px; margin-inline-start: -8px; border-inline-start: 2px dashed rgb(var(--warning)); }
+  .cw-item-plan .cw-amt { color: rgb(var(--text-secondary)); }
   /* "Planned" flag: money that is planned but not paid yet. */
   .planned-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 7px; border-radius: 99px; font-size: theme('fontSize.micro'); font-weight: 600; line-height: 1.5;
     background: rgb(var(--warning) / .15); color: rgb(var(--warning-ink)); vertical-align: middle; }
