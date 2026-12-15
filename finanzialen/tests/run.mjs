@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, unpaidOncePlans, moveOncePlans, paydayOf, planDueDay, planMonthIdx");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, unpaidOncePlans, moveOncePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -17,6 +17,28 @@ const eq = (name, got, want) => {
   const a = JSON.stringify(got), b = JSON.stringify(want);
   if (a === b) passed++; else { failed++; console.error(`✗ ${name}\n   got  ${a}\n   want ${b}`); }
 };
+// Account balances follow the entries booked to them
+{
+  const at = (iso) => 'tx' + Date.parse(iso).toString(36) + 'ab12';
+  const acc = { id: 'a1', balance: 1000, updated: '2026-12-10', checkedAt: Date.parse('2026-12-10T12:00:00Z') };
+  const tx = [
+    { id: at('2026-12-11T09:00:00Z'), date: '2026-12-11', type: 'expenses', amount: 50, account: 'a1' },
+    { id: at('2026-12-12T09:00:00Z'), date: '2026-12-12', type: 'incomes', amount: 200, account: 'a1' },
+    { id: at('2026-12-10T08:00:00Z'), date: '2026-12-10', type: 'expenses', amount: 7, account: 'a1' },   // before the check: already in it
+    { id: at('2026-12-10T18:00:00Z'), date: '2026-12-10', type: 'expenses', amount: 3, account: 'a1' },   // same day, after the check
+    { id: at('2026-12-11T10:00:00Z'), date: '2026-12-09', type: 'expenses', amount: 9, account: 'a1' },   // dated before the check
+    { id: at('2026-12-11T11:00:00Z'), date: '2026-12-20', type: 'expenses', amount: 40, account: 'a1' },  // not due yet
+    { id: at('2026-12-11T12:00:00Z'), date: '2026-12-11', type: 'expenses', amount: 99, account: 'b2' },  // other account
+    { id: 'txTR', date: '2026-12-11', type: 'expenses', amount: 100, account: 'a1' },                      // made by a transfer
+    { id: 'lg_x', date: '2026-12-10', type: 'expenses', amount: 5, account: 'a1' },                         // no time known
+  ];
+  const r = core.accountLive(acc, tx, [{ id: 'tr1', txId: 'txTR' }], '2026-12-15');
+  eq("account live balance", [r.balance, r.delta, r.since.length], [1147, 147, 3]);
+  eq("account never checked stays", core.accountLive({ id: 'a1', balance: 0, updated: null }, tx, [], '2026-12-15').balance, 0);
+  eq("account edit/delete follows", core.accountLive(acc, tx.slice(1, 2), [], '2026-12-15').balance, 1200);
+  eq("tx id time", core.txCreatedAt(at('2026-12-11T09:00:00Z')), Date.parse('2026-12-11T09:00:00Z'));
+}
+
 const rows = (csv) => core.readStatement(core.parseCsv(csv)).map(x => [x.date, x.desc, x.amount]);
 
 // Numbers and dates as banks write them

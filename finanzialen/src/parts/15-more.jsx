@@ -6,7 +6,7 @@
         setLoanAddPos, mutate, fmtCents, fmt, groupName, nowIdx, askConfirm, mutateWithUndo, fmtDay,
         openImport, openGroupModal, repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent,
         setNewLoan, setLoanBookPos, applyLoanMoney, loanMoneyState, iconBusy, suggestIcons, panel,
-        accountsTotal, savingsTotal, appNow, accountCheck, useAccountsAsReal, tidyMoves, renderHealthLink,
+        accountsTotal, savingsTotal, appNow, accountCheck, liveBal, useAccountsAsReal, tidyMoves, renderHealthLink,
         ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT,
       } = useContext(AppContext);
 
@@ -57,6 +57,7 @@
           mk(t('accountCash'), 'cash')
         ];
       });
+      const [acctOpen, setAcctOpen] = useState(null);
       const addAccount = (kind) => mutate(d => { d.accounts.push({ id: newAccountId(), name: t('accountName'), kind, balance: 0, updated: null }); });
       const updateAccount = (id, patch) => mutate(d => { const a = d.accounts.find(x => x.id === id); if (a) Object.assign(a, patch); });
       const removeAccount = (id) => mutateWithUndo(d => { d.accounts = d.accounts.filter(x => x.id !== id); }, t('accountRemoved'));
@@ -97,7 +98,7 @@
                     {ACCOUNT_KINDS.map(([kind, labelKey]) => {
                       const list = data.accounts.filter(a => a.kind === kind);
                       if (!list.length) return null;
-                      const sum = round2(list.reduce((x, a) => x + (a.balance || 0), 0));
+                      const sum = round2(list.reduce((x, a) => x + liveBal(a), 0));
                       const thisMonth = todayISO().slice(0, 7);
                       return (
                         <section key={kind} className="space-y-2">
@@ -122,20 +123,33 @@
                                         <span className="truncate">{a.updated ? t('accountsUpdated', { day: fmtDay(a.updated) }) : t('accountsNever')}</span>
                                       </span>
                                     </div>
-                                    <BalanceInput value={a.balance} fmt={fmtCents} aria-label={a.name}
-                                      onChange={(v) => updateAccount(a.id, { balance: v, updated: todayISO() })}
-                                      className={`w-28 shrink-0 -me-1 text-title font-semibold ${(a.balance || 0) < 0 ? 'text-expense' : 'text-primary'}`} />
+                                    <BalanceInput value={liveBal(a)} fmt={fmtCents} aria-label={a.name}
+                                      onChange={(v) => updateAccount(a.id, { balance: v, updated: todayISO(), checkedAt: Date.now() })}
+                                      className={`w-28 shrink-0 -me-1 text-title font-semibold ${liveBal(a) < 0 ? 'text-expense' : 'text-primary'}`} />
                                     <button data-edit onClick={() => removeAccount(a.id)} aria-label={t('iouDelete')}
                                       className="acct-del w-7 h-7 shrink-0 rounded-full text-tertiary hover:text-expense hover:bg-expense/10 transition-all overflow-hidden sm:w-0 sm:-ms-3 sm:opacity-0 sm:group-hover:w-7 sm:group-hover:ms-0 sm:group-hover:opacity-100 focus:w-7 focus:ms-0 focus:opacity-100">
                                       <i className="fa-regular fa-trash-can text-small"></i>
                                     </button>
                                   </div>
-                                  {c && c.since && c.since.length > 0 && (
-                                    <div className="flex items-center gap-2 mx-3 mb-2.5 -mt-0.5 rounded-lg bg-subtle/60 px-2.5 py-1.5 text-small text-secondary">
-                                      <i className="fa-solid fa-circle-info text-micro text-tertiary"></i>
-                                      <span className="flex-1 min-w-0">{t('acctSince', { day: fmtDay(a.updated), n: c.since.length, delta: `${c.delta >= 0 ? '+' : '−'}${fmtCents(Math.abs(c.delta))}` })}</span>
-                                      <button onClick={() => updateAccount(a.id, { balance: c.expected, updated: todayISO() })} className="shrink-0 text-accent font-medium">{t('acctExpected', { amount: fmtCents(c.expected) })}</button>
-                                    </div>
+                                  {c && c.since.length > 0 && (
+                                    <button type="button" onClick={() => setAcctOpen(acctOpen === a.id ? null : a.id)} aria-expanded={acctOpen === a.id}
+                                      className="w-[calc(100%-1.5rem)] flex items-center gap-2 mx-3 mb-2.5 -mt-0.5 rounded-lg bg-subtle/60 px-2.5 py-1.5 text-small text-secondary text-start">
+                                      <i className="fa-solid fa-arrows-rotate text-micro text-accent"></i>
+                                      <span className="flex-1 min-w-0 truncate">{t(c.since.length === 1 ? 'acctAuto1' : 'acctAuto', { base: fmtCents(a.balance || 0), day: fmtDay(a.updated), n: c.since.length })}</span>
+                                      <span className={`shrink-0 font-mono tabular-nums font-medium ${c.delta < 0 ? 'text-expense' : 'text-income'}`}>{c.delta >= 0 ? '+' : '−'}{fmtCents(Math.abs(c.delta))}</span>
+                                      <i className={`fa-solid fa-chevron-down text-micro text-tertiary transition-transform ${acctOpen === a.id ? 'rotate-180' : ''}`}></i>
+                                    </button>
+                                  )}
+                                  {c && acctOpen === a.id && c.since.length > 0 && (
+                                    <ul className="mx-3 mb-2.5 -mt-1 space-y-1 text-small">
+                                      {[...c.since].sort((x, y) => y.date.localeCompare(x.date)).map(x => (
+                                        <li key={x.id} className="flex items-center gap-2 px-2.5">
+                                          <span className="w-14 shrink-0 text-tertiary">{fmtDay(x.date)}</span>
+                                          <span className="flex-1 min-w-0 truncate text-primary">{x.cat}{x.note ? ` · ${x.note}` : ''}</span>
+                                          <span className={`shrink-0 font-mono tabular-nums ${x.type === 'incomes' ? 'text-income' : 'text-secondary'}`}>{x.type === 'incomes' ? '+' : '−'}{fmtCents(x.amount)}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
                                   )}
                                 </div>
                               );

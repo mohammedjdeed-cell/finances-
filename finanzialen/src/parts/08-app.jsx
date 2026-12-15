@@ -2797,8 +2797,14 @@
       };
 
       // Savings accounts (Revolut Savings, Tagesgeld …) hold money set aside: not part of what you can spend.
-      const accountsTotal = round2(data.accounts.filter(a => a.kind !== 'savings').reduce((sum, a) => sum + (a.balance || 0), 0));
-      const savingsTotal = round2(data.accounts.filter(a => a.kind === 'savings').reduce((sum, a) => sum + (a.balance || 0), 0));
+      // Each account's balance now: the real balance last typed in, plus what was booked to it since.
+      const accountCheck = useMemo(() => {
+        const today = todayISO();
+        return data.accounts.map(a => ({ a, ...accountLive(a, data.tx, data.transfers, today) }));
+      }, [data.accounts, data.tx, data.transfers]);
+      const liveBal = (a) => accountCheck.find(x => x.a.id === a.id)?.balance ?? (a.balance || 0);
+      const accountsTotal = round2(accountCheck.filter(x => x.a.kind !== 'savings').reduce((sum, x) => sum + x.balance, 0));
+      const savingsTotal = round2(accountCheck.filter(x => x.a.kind === 'savings').reduce((sum, x) => sum + x.balance, 0));
       const nowRow = nowIdx >= 0 ? forwardTimeline[nowIdx] : null;
       // Entries dated after today (a salary ticked early, a bill booked ahead) aren't in the bank yet.
       const futureSplit = useMemo(() => {
@@ -2808,16 +2814,6 @@
       }, [data.tx]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
-      // Each account: the balance you last typed in, plus what was booked to it since that day.
-      const accountCheck = useMemo(() => {
-        const today = todayISO();
-        return data.accounts.map(a => {
-          if (!a.updated) return { a, since: null };
-          const since = (data.tx || []).filter(x => x.account === a.id && x.date > a.updated && x.date <= today);
-          const delta = round2(since.reduce((sum, x) => sum + (x.type === 'incomes' ? x.amount : -x.amount), 0));
-          return { a, since, delta, expected: round2((a.balance || 0) + delta) };
-        });
-      }, [data.accounts, data.tx]);
 
       // ---- Money health: emergency fund, savings rate, needs vs wants, yearly costs, debts ----
       const DEFAULT_WANTS = { leisure: true, subs: true };
@@ -3789,7 +3785,7 @@
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
         applyLoanMoney, loanMoneyState, renderTxRow, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
-        accountsTotal, savingsTotal, futureSplit, appNow, accountCheck, isWantGroup, SAVINGS_RE, health,
+        accountsTotal, savingsTotal, futureSplit, appNow, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
         WISH_WAIT, setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount,
         useAccountsAsReal, tidyMoves, abWhich, setAbWhich, afterBills, abList, setAbList, renderForecast,
         MB, renderIncomeEnd, pct, dataIssues, renderReview, renderAiTips, renderDataCheck,

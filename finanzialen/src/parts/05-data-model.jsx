@@ -180,7 +180,9 @@
             id: a.id, name: a.name,
             kind: ['main', 'gateway', 'cash', 'savings'].includes(a.kind) ? a.kind : 'main',
             balance: typeof a.balance === 'number' ? a.balance : 0,
-            updated: typeof a.updated === 'string' ? a.updated : null
+            updated: typeof a.updated === 'string' ? a.updated : null,
+            // When the balance was typed in (ms): entries saved later that day still count.
+            checkedAt: typeof a.checkedAt === 'number' ? a.checkedAt : null
           })),
         // Day the salary arrives (15–31). With it, the budget month runs from payday to the day before.
         payday: Number.isInteger(raw?.payday) && raw.payday >= 15 && raw.payday <= 31 ? raw.payday : null,
