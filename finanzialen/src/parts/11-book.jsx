@@ -47,7 +47,7 @@
           else if (r.category) patch.cat = r.category;
           else if (r.shop) {
             const dir = MERCHANTS.find(e => e[0].toLowerCase() === r.shop.toLowerCase());
-            Object.assign(patch, { cat: '__new', newName: dir ? dir[0] : r.shop, newGroup: resolveGroup(data.groups, dir ? dir[1] : 'groceries').id });
+            Object.assign(patch, { cat: '__new', autoNew: false, newName: dir ? dir[0] : r.shop, newGroup: resolveGroup(data.groups, dir ? dir[1] : 'groceries').id });
           }
           if (patch.cat && patch.cat !== '__new' && r.shop && patch.cat.toLowerCase() !== r.shop.toLowerCase()) patch.note = [r.shop, r.note].filter(Boolean).join(' · ');
           setB(patch);
@@ -168,7 +168,7 @@
         safeStorage.set('budget_last_account', bk.account || '');
         setCalDay(bk.date);
         if (!book) showToast(t('bkPlanned', { name: cat }));
-        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true, exactDay: false }));
+        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop || kind === 'onebill' || planExisting || (!isNew && data.meta.expenses[cat]?.oneTime) ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true, exactDay: false }));
       };
 
       const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
@@ -267,11 +267,11 @@
                   <div className={`grid gap-1.5 ${kinds.length === 4 ? 'grid-cols-4' : 'grid-cols-2'}`}>
                     {kinds.map(([id, ic, lbl]) => (
                       <button key={id} type="button"
-                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill' || bk.date <= todayIso,
+                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill',
                           ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false,
                           // One-time bill after typing a new name: start the new item, so the month plan shows.
                           ...(id === 'onebill' && type === 'expenses' && bk.q.trim() && !data.categories.expenses.some(c => c.toLowerCase() === bk.q.trim().toLowerCase()) && (!bk.cat || bk.cat === '__new')
-                            ? { cat: '__new', newName: bk.q.trim() } : {}) })}
+                            ? { cat: '__new', newName: bk.q.trim(), autoNew: true } : {}) })}
                         className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${optionCls(curKind === id)}`}>
                         <i className={`fa-solid ${ic} text-title`}></i>
                         <span className="text-small leading-tight text-center">{lbl}</span>
@@ -291,10 +291,11 @@
                   onChange={(e) => {
                     const v = e.target.value, name = v.trim();
                     // One-time bill chosen: a name that isn't an item yet becomes the new item, so the month plan shows at once.
-                    if (type === 'expenses' && curKind === 'onebill' && (!bk.cat || bk.cat === '__new')) {
+                    // Typing a new name also drops an item picked before (e.g. the one just saved).
+                    if (type === 'expenses' && curKind === 'onebill' && (!bk.cat || bk.cat === '__new' || bk.cat.toLowerCase() !== name.toLowerCase())) {
                       const known = name && data.categories.expenses.some(c => c.toLowerCase() === name.toLowerCase());
-                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: bk.date <= todayIso }); return; }
-                      if (bk.cat === '__new') { setB({ q: v, moreSugg: false, cat: null, newName: '' }); return; }
+                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, autoNew: true, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: false }); return; }
+                      if (bk.cat) { setB({ q: v, moreSugg: false, cat: null, newName: '' }); return; }
                     }
                     setB({ q: v, moreSugg: false });
                   }}
@@ -314,14 +315,14 @@
                   const on = bk.cat === c;
                   return (
                     <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
-                      setB({ cat: c, shop: '', kind: kindOf(c), paidNow: kindOf(c) !== 'onebill' || bk.date <= todayIso, exactDay: kindOf(c) === 'onebill' && Number.isInteger(getMeta(type, c).payDay), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
+                      setB({ cat: c, shop: '', kind: kindOf(c), paidNow: kindOf(c) !== 'onebill', exactDay: kindOf(c) === 'onebill' && Number.isInteger(getMeta(type, c).payDay), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
                       className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
                       <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
                       <span className="w-full text-center text-small leading-tight truncate">{c}</span>
                     </button>
                   );
                 })}
-                <button type="button" onClick={() => setB({ cat: '__new', newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' || bk.date <= todayIso })}
+                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' })}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-accent bg-accent/10' : 'border-strong'}`}>
                   <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-small"></i></span>
                   <span className="text-small text-secondary">{t('bkNew')}</span>
@@ -351,7 +352,7 @@
                         const spec = autoIcon(name) || (dom ? { kind: 'brand', text: name.slice(0, 2), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dom } : null) || { kind: 'symbol', icon: GROUP_ICONS[g.id] || 'fa-tag' };
                         const on = bk.cat === '__new' && bk.newName === name;
                         return (
-                          <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
+                          <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', autoNew: false, newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
                             className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full ${optionCls(on)}`}>
                             <ItemIcon spec={spec} tint={type === 'incomes' ? COLOR.income : GROUP_HEX[g.color] || COLOR.muted} size={22} />
                             <span className="text-small text-primary">{name}</span>
@@ -418,7 +419,7 @@
                                     // The day stays a placeholder: today in this month, the 1st in a later one.
                                     const date = ym === todayIso.slice(0, 7) ? todayIso : ym + '-01';
                                     return (
-                                      <button key={ym} type="button" onClick={() => setB({ date, paidNow: date <= todayIso && bk.paidNow !== false })}
+                                      <button key={ym} type="button" onClick={() => setB({ date })}
                                         className={`shrink-0 px-2.5 py-1 rounded-full text-small ${optionCls(on)}`}>
                                         {dt.toLocaleDateString(loc, { month: 'short', ...(ym.slice(0, 4) !== todayIso.slice(0, 4) ? { year: '2-digit' } : {}) })}
                                       </button>
@@ -477,8 +478,9 @@
               })()}
               {bk.cat === '__new' && (
                 <div className="pop-in grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input data-free autoFocus value={bk.newName} onChange={(e) => setB({ newName: e.target.value })} placeholder={t('bkNewName')}
-                    className="bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-body text-primary outline-none focus:border-strong" />
+                  {/* Started from the search box: the name is what's typed there, so the cursor stays in the search box. */}
+                  {!bk.autoNew && <input data-free autoFocus value={bk.newName} onChange={(e) => setB({ newName: e.target.value })} placeholder={t('bkNewName')}
+                    className="bg-subtle border border-subtle rounded-lg px-2.5 py-2 text-body text-primary outline-none focus:border-strong" />}
                   {type === 'expenses' && (
                     <select data-free value={bk.newGroup || (data.groups.find(g => g.kind === 'variable') || data.groups[0]).id} onChange={(e) => setB({ newGroup: e.target.value })}
                       className="bg-subtle border border-subtle rounded-lg px-2 py-2 text-body text-primary">
@@ -527,7 +529,7 @@
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <select data-free value="" onChange={(e) => { const v = e.target.value; if (v === '__new') setB({ cat: '__new', newName: '', shop: shopName }); else if (v) setB({ cat: v, shop: shopName, newName: '' }); }}
+                      <select data-free value="" onChange={(e) => { const v = e.target.value; if (v === '__new') setB({ cat: '__new', autoNew: false, newName: '', shop: shopName }); else if (v) setB({ cat: v, shop: shopName, newName: '' }); }}
                         style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }} className="bg-surface border border-subtle rounded-full px-3 py-1.5 text-small text-primary">
                         <option value="">{t('shopAllItems')}</option>
                         {data.groups.map(g => {
