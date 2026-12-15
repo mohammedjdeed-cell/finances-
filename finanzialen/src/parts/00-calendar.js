@@ -72,10 +72,6 @@
       return state;
     };
 
-    // A one-time plan that wasn't paid in its month moves on, so it never silently drops out of view:
-    // to the first later month where the item was paid (paid late, at a different price), else to
-    // today's month. Only plans from the last `lookback` months are moved, so old, stale plans from
-    // before this rule stay where they are. Returns the moves; moveOncePlans applies them in place.
     // Salary day (settings, 15–31; 24 if not set). Planned one-off costs are due the day before,
     // and from payday on an unpaid plan belongs to the next month's money.
     const paydayOf = (state) => (Number.isInteger(state?.payday) ? state.payday : 24);
@@ -84,28 +80,62 @@
     const dayOrd = (n, lang) => lang === 'en' ? n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th') : lang === 'de' ? n + '.' : String(n);
     // Index of the month plans are made for today: this month, or the next one from payday on.
     const planMonthIdx = (state, nowIdx, today = new Date()) => (nowIdx >= 0 && today.getDate() >= paydayOf(state) ? nowIdx + 1 : nowIdx);
-    const unpaidOncePlans = (state, timeline, nowIdx, lookback = 3) => {
-      const moves = [];
-      if (!(nowIdx > 0)) return moves;
-      const node = (cat, i) => state.values?.[String(timeline[i].yr)]?.expenses?.[cat]?.[timeline[i].m];
-      (state.categories?.expenses || []).forEach(cat => {
-        if (!state.meta?.expenses?.[cat]?.oneTime) return;
-        for (let i = Math.max(0, nowIdx - lookback); i < nowIdx; i++) {
-          const n = node(cat, i);
-          if (!n || !(n.budget > 0) || (n.actual || 0) > 0.004) continue;
-          let to = nowIdx;
-          for (let k = i + 1; k < nowIdx; k++) if ((node(cat, k)?.actual || 0) > 0.004) { to = k; break; }
-          if (!node(cat, to)) continue;
-          moves.push({ cat, from: i, to, amount: n.budget });
-        }
-      });
-      return moves;
+
+    // ---- Planned spending ----
+    // A plan is a note on top of the normal items: "about €900 at MediaMarkt in January". It is not an
+    // item of its own and books nothing until it is paid: then a normal entry goes on the item and the
+    // plan keeps it as `paid` (so over/under shows). state.plans = [{ id, cat, amount, ym: 'YYYY-MM',
+    // note, paid: null | { txId, amount, date } }].
+    const ymOf = (yr, m) => `${yr}-${pad2(ALL_MONTHS.indexOf(m) + 1)}`;
+    const ymPos = (ym) => ({ yr: +ym.slice(0, 4), m: ALL_MONTHS[+ym.slice(5, 7) - 1] });
+    const ymAdd = (ym, n) => { const k = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + n; return `${Math.floor(k / 12)}-${pad2(k % 12 + 1)}`; };
+    // Paid only while its entry still exists: deleting the entry opens the plan again.
+    const planIsOpen = (state, p) => !p.paid || !(state.tx || []).some(x => x.id === p.paid.txId);
+    const openPlansIn = (state, ym) => (state.plans || []).filter(p => p.ym === ym && planIsOpen(state, p));
+    // Unpaid plans from the last three months move to `toYm` (the month plans are made for now),
+    // so nothing silently drops out of view. Returns the plans moved.
+    const carryPlans = (state, toYm, lookback = 3) => {
+      const from = ymAdd(toYm, -lookback);
+      const moved = (state.plans || []).filter(p => p.ym < toYm && p.ym >= from && planIsOpen(state, p));
+      moved.forEach(p => { p.ym = toYm; });
+      return moved;
     };
-    const moveOncePlans = (state, timeline, moves) => {
-      const node = (cat, i) => state.values[String(timeline[i].yr)].expenses[cat][timeline[i].m];
-      moves.forEach(({ cat, from, to, amount }) => {
-        node(cat, to).budget = round2((node(cat, to).budget || 0) + amount);
-        node(cat, from).budget = 0;
+    // Once: plans that earlier builds kept as an unpaid budget on one-time items become plans, and the
+    // "<item> one-off" items they made from a shop go back onto the shop.
+    const ONE_OFF_SUFFIX = / (one-off|einmalig|لمرة واحدة)$/;
+    const migratePlans = (state, fromYm, newId = (i) => 'pl' + i) => {
+      if (state.plansV >= 1) return state;
+      state.plans = state.plans || [];
+      const ex = state.categories?.expenses || [];
+      const lower = new Map(ex.map(c => [c.toLowerCase(), c]));
+      const moveTo = {};
+      ex.forEach(c => { const mm = c.match(ONE_OFF_SUFFIX); const base = mm && lower.get(c.slice(0, mm.index).toLowerCase()); if (base && base !== c) moveTo[c] = base; });
+      let n = 0;
+      ex.forEach(cat => {
+        if (!state.meta?.expenses?.[cat]?.oneTime) return;
+        Object.entries(state.values || {}).forEach(([yr, byType]) => Object.entries(byType?.expenses?.[cat] || {}).forEach(([m, node]) => {
+          if (!node || !(node.budget > 0) || (node.actual || 0) > 0.004 || !ALL_MONTHS.includes(m)) return;
+          const ym = ymOf(+yr, m);
+          if (ym < fromYm) return;
+          state.plans.push({ id: newId(n++), cat: moveTo[cat] || cat, amount: round2(node.budget), ym, note: '', paid: null });
+          node.budget = 0;
+        }));
       });
+      Object.entries(moveTo).forEach(([from, to]) => {
+        (state.tx || []).forEach(x => { if (x.type === 'expenses' && x.cat === from) x.cat = to; });
+        Object.values(state.values || {}).forEach(byType => {
+          const src = byType?.expenses?.[from], dst = byType?.expenses?.[to];
+          if (src && dst) Object.entries(src).forEach(([m, node]) => {
+            if (!node || !dst[m]) return;
+            dst[m].actual = round2((dst[m].actual || 0) + (node.actual || 0));
+            if (node.receipts) dst[m].receipts = (dst[m].receipts || 0) + node.receipts;
+          });
+          if (byType?.expenses) delete byType.expenses[from];
+        });
+        state.categories.expenses = state.categories.expenses.filter(c => c !== from);
+        if (state.meta?.expenses) delete state.meta.expenses[from];
+        if (state.icons) delete state.icons[from];
+      });
+      state.plansV = 1;
       return state;
     };

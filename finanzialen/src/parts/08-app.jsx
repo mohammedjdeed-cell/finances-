@@ -650,6 +650,12 @@
             flex.spent += spent;
             flex.expected += expected;
           });
+          // Planned spending not paid yet counts as expected in its month (paid plans are entries already).
+          const planned = openPlansIn(data, ymOf(yr, m)).reduce((s2, p) => s2 + p.amount, 0);
+          budgetEx += planned;
+          projectedEx += planned;
+          flex.plan += planned;
+          flex.expected += planned;
 
           const actualNet = actualIn - actualEx;
           const projectedNet = projectedIn - projectedEx;
@@ -697,17 +703,20 @@
           const items = data.categories.expenses
             .filter(cat => getMeta('expenses', cat).bracket === g.id)
             .map(cat => ({ cat, node: getNode('expenses', cat, selectedYear, selectedMonth), once: !!getMeta('expenses', cat).oneTime }));
+          // Planned spending on these items, not paid yet: part of what the group still expects.
+          const names = new Set(items.map(i => i.cat));
+          const planned = round2(openPlansIn(data, ymOf(selectedYear, selectedMonth)).filter(p => names.has(p.cat)).reduce((s, p) => s + p.amount, 0));
           if (g.kind === 'variable') {
             const spent = items.filter(i => !i.once).reduce((s, i) => s + periodSpent(i.cat, selectedYear, selectedMonth), 0);
             const onceTotal = items.filter(i => i.once).reduce((s, i) => s + knownAmount(i.node), 0);
             const target = getTarget(g.id, selectedYear, selectedMonth);
-            return { g, items, spent, target, expected: variableExpected(spent, target, selectedYear, selectedMonth) + onceTotal };
+            return { g, items, spent, target, planned, expected: variableExpected(spent, target, selectedYear, selectedMonth) + onceTotal + planned };
           }
           const total = items.reduce((s, i) => s + knownAmount(i.node), 0);
           const paid = items.reduce((s, i) => s + i.node.actual, 0);
           const active = items.filter(i => i.node.budget > 0 || i.node.actual > 0);
           return {
-            g, items, total, paid, open: Math.max(0, total - paid), expected: total,
+            g, items, total: total + planned, paid, planned, open: Math.max(0, total + planned - paid), expected: total + planned,
             n: active.length, nPaid: active.filter(i => i.node.actual > 0).length
           };
         });
@@ -755,6 +764,8 @@
             const day = payDay ? Math.min(payDay, getDaysInMonth(p.yr, p.m)) : null;
             out.push({ cat, yr: p.yr, m: p.m, off, day, overdue: off === 0 && day !== null && day < today, amount: node.budget });
           });
+          // Planned spending: no day, due before payday.
+          openPlansIn(data, ymOf(p.yr, p.m)).forEach(pl => out.push({ cat: pl.cat, yr: p.yr, m: p.m, off, day: null, overdue: false, amount: pl.amount, planId: pl.id }));
         });
         return out.sort((a, b) => (b.overdue - a.overdue) || (a.off - b.off) || ((a.day || 99) - (b.day || 99)));
       }, [data, nowIdx]);
@@ -1358,25 +1369,41 @@
       const acctWho = (a) => { if (!a) return null; const n = a.name.toLowerCase(), first = (x) => (x || '').trim().split(/\s+/)[0].toLowerCase();
         return /joint|gemeinsam|مشترك/.test(n) ? 'joint' : first(data.members.partner) && n.includes(first(data.members.partner)) ? 'partner' : first(data.members.me) && n.includes(first(data.members.me)) ? 'me' : null; };
 
-      // ---- One-time plans: ✓ asks for the real price, day and account; unpaid ones move on ----
-      // A one-time cost (laser, money to family) is planned with a guess. Ticking it off opens a short
-      // sheet with the guess filled in; a payment in another month takes the plan along with it.
+      // ---- Planned spending: notes on top of the items (see 00-calendar.js) ----
+      // "About €900 at MediaMarkt in January": no day, due before payday. ✓ asks for the real price, day and
+      // account and books a normal entry on the item; the plan keeps it, so over/under shows. Unpaid plans
+      // move on at payday. A plan can be edited, moved to another month or deleted at any time.
       const [paySheet, setPaySheet] = useState(null);
-      const isOncePlan = (type, cat, yr, m) => {
-        if (type !== 'expenses' || !getMeta('expenses', cat).oneTime) return false;
-        const n = getNode('expenses', cat, yr, m);
-        return n.budget > 0 && !(n.actual > 0);
-      };
-      const openPaySheet = (cat, yr, m) => {
+      const [planSheet, setPlanSheet] = useState(null);
+      const plans = data.plans || [];
+      const planById = (id) => plans.find(p => p.id === id);
+      const plansIn = (yr, m) => plans.filter(p => p.ym === ymOf(yr, m));
+      const openPlanAmount = (yr, m) => round2(openPlansIn(data, ymOf(yr, m)).reduce((s2, p) => s2 + p.amount, 0));
+      const openPlanFor = (cat, yr, m) => openPlansIn(data, ymOf(yr, m)).find(p => p.cat === cat) || null;
+      const locOf = () => (lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE');
+      const planDueText = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, planDueDay(data)).toLocaleDateString(locOf(), { day: 'numeric', month: 'short' });
+      const amountText = (v) => String(v).replace('.', lang === 'en' ? '.' : ',');
+      const openPaySheet = (planId, edited = null) => {
+        const p0 = planById(planId), p = p0 && edited ? { ...p0, ...edited } : p0;
+        if (!p) return;
         haptic(6);
-        const pm = getMeta('expenses', cat);
+        const pm = getMeta('expenses', p.cat);
         const acct = pm.payAccount || safeStorage.get('budget_last_account', '') || '';
-        setPaySheet({ cat, yr, m, amount: String(getNode('expenses', cat, yr, m).budget).replace('.', lang === 'en' ? '.' : ','), date: todayISO(),
-          account: data.accounts.some(a => a.id === acct) ? acct : '', note: '' });
+        // The day: today when the plan is for this month (or overdue), else the 1st of its month.
+        const today = todayISO(), date = p.ym <= today.slice(0, 7) ? today : p.ym + '-01';
+        setPlanSheet(null);
+        setPaySheet({ planId, cat: p.cat, plan: p.amount, amount: amountText(p.amount), date, account: data.accounts.some(a => a.id === acct) ? acct : '', note: p.note || '' });
       };
-      // ✓ on a planned item: one-time plans open the sheet, everything else is ticked off as before.
-      const tickPlanned = (type, cat, yr, m, amount) => {
-        if (isOncePlan(type, cat, yr, m)) { openPaySheet(cat, yr, m); return; }
+      const openPlanSheet = (planId) => {
+        const p = planById(planId);
+        if (!p) return;
+        haptic(6);
+        setPlanSheet({ planId, cat: p.cat, amount: amountText(p.amount), ym: p.ym, note: p.note || '', paid: planIsOpen(data, p) ? null : p.paid });
+      };
+      // ✓ on a planned item: a plan opens the pay sheet, everything else is ticked off as before.
+      const tickPlanned = (type, cat, yr, m, amount, planId) => {
+        const plan = planId ? planById(planId) : type === 'expenses' ? openPlanFor(cat, yr, m) : null;
+        if (plan && (planId || !(getNode(type, cat, yr, m).budget > 0))) { openPaySheet(plan.id); return; }
         haptic('success');
         updateNode(type, cat, yr, m, 'actual', amount);
       };
@@ -1389,33 +1416,49 @@
         const tx = { id: newTxId(), date: f.date, type: 'expenses', cat: f.cat, amount, who: acctWho(acct) || getMeta('expenses', f.cat).payWho || lastWho || null,
           note: f.note.trim(), source: 'manual', account: acct?.id || null };
         mutateWithUndo(d => {
-          // Paid in another month than planned: the plan goes to that month, so it reads "planned X, paid Y" there.
-          if (pos.yr !== f.yr || pos.m !== f.m) {
-            const from = d.values[f.yr].expenses[f.cat][f.m], to = d.values[pos.yr].expenses[f.cat][pos.m] || (d.values[pos.yr].expenses[f.cat][pos.m] = emptyNode());
-            to.budget = round2((to.budget || 0) + from.budget);
-            from.budget = 0;
-          }
           d.tx.push(tx);
           applyTx(d, tx, +1);
-        }, t('bkSaved', { amount: fmtCents(amount), name: f.cat, date: new Date(f.date + 'T12:00').toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE', { day: 'numeric', month: 'short' }) }));
+          // The plan is done; it keeps the entry, and moves to the month it was really paid in.
+          const p = (d.plans || []).find(x => x.id === f.planId);
+          if (p) { p.paid = { txId: tx.id, amount, date: f.date }; p.ym = f.date.slice(0, 7); }
+        }, t('bkSaved', { amount: fmtCents(amount), name: f.cat, date: new Date(f.date + 'T12:00').toLocaleDateString(locOf(), { day: 'numeric', month: 'short' }) }));
         haptic('success');
         if (acct) safeStorage.set('budget_last_account', acct.id);
         setPaySheet(null);
       };
-      // Once per month and device, after the cloud copy has loaded: unpaid one-time plans from the last
-      // three months move to the month they were paid in, or to this month (see 00-calendar.js).
+      const savePlanSheet = () => {
+        const f = planSheet;
+        const amount = parseAmount(f.amount);
+        if (amount === null || !data.categories.expenses.includes(f.cat)) { haptic('error'); setPlanSheet(prev => ({ ...prev, err: amount === null ? 'amount' : 'cat' })); return; }
+        mutateWithUndo(d => {
+          const p = (d.plans || []).find(x => x.id === f.planId);
+          if (!p) return;
+          p.amount = amount; p.cat = f.cat; p.note = f.note.trim();
+          if (!f.paid) p.ym = f.ym;
+        }, t('planSaved', { name: f.cat }));
+        haptic('success');
+        setPlanSheet(null);
+      };
+      const deletePlan = (planId) => {
+        const p = planById(planId);
+        if (!p) return;
+        mutateWithUndo(d => { d.plans = (d.plans || []).filter(x => x.id !== planId); }, t('planDeleted', { name: p.cat }));
+        setPlanSheet(null);
+      };
+      // Once per month and device, after the cloud copy has loaded: unpaid plans from the last three months
+      // move to the month plans are made for now (this month, or the next one from payday on).
       const carriedRef = useRef('');
       useEffect(() => {
-        if (nowIdx < 1 || (db && user && !remoteLoadedRef.current)) return;
-        // From payday on, this month's unpaid plans move on too (they're due before the salary).
+        if (nowIdx < 0 || (db && user && !remoteLoadedRef.current)) return;
         const planIdx = Math.min(planMonthIdx(data, nowIdx), TIMELINE.length - 1);
-        const key = householdId + '|' + planIdx;
+        const toYm = ymOf(TIMELINE[planIdx].yr, TIMELINE[planIdx].m);
+        const key = householdId + '|' + toYm;
         if (carriedRef.current === key) return;
-        const moves = unpaidOncePlans(data, TIMELINE, planIdx);
-        if (!moves.length) return;
+        const moving = carryPlans(JSON.parse(JSON.stringify({ plans: data.plans || [], tx: data.tx || [] })), toYm);
+        if (!moving.length) return;
         carriedRef.current = key;
-        const names = [...new Set(moves.map(x => x.cat))];
-        mutateWithUndo(d => moveOncePlans(d, TIMELINE, unpaidOncePlans(d, TIMELINE, planIdx)),
+        const names = [...new Set(moving.map(x => x.cat))];
+        mutateWithUndo(d => { carryPlans(d, toYm); },
           t('onceMoved', { n: names.length, names: names.slice(0, 3).join(', '), month: formatMonth(TIMELINE[planIdx].m, lang) }));
       }, [data, nowIdx, user, householdId]);
       const deleteTransfer = (id) => mutateWithUndo(d => {
@@ -1894,7 +1937,6 @@
 
       const toggleDone = (type, cat) => {
         const node = getNode(type, cat, selectedYear, selectedMonth);
-        if (isOncePlan(type, cat, selectedYear, selectedMonth)) { openPaySheet(cat, selectedYear, selectedMonth); return; }
         haptic(node.actual > 0 ? 'soft' : 'success');
         if (node.actual > 0) updateNode(type, cat, selectedYear, selectedMonth, 'actual', 0);
         else if (node.budget > 0) updateNode(type, cat, selectedYear, selectedMonth, 'actual', node.budget);
@@ -3312,7 +3354,9 @@
           const real = cats.reduce((sum, c) => sum + getNode('expenses', c, yr, m).actual, 0);
           const plan = g.kind === 'variable' ? getTarget(g.id, yr, m) + cats.filter(c => getMeta('expenses', c).oneTime).reduce((sum, c) => sum + getNode('expenses', c, yr, m).budget, 0)
             : cats.reduce((sum, c) => sum + getNode('expenses', c, yr, m).budget, 0);
-          return { g, real, plan, diff: real - plan };
+          // Planned spending on the group's items counts as planned too (paid or not).
+          const planned = (data.plans || []).filter(p => p.ym === ymOf(yr, m) && cats.includes(p.cat)).reduce((sum, p) => sum + p.amount, 0);
+          return { g, real, plan: plan + planned, diff: real - plan - planned };
         }).filter(x => x.real > 0 || x.plan > 0);
         const items = data.categories.expenses.map(c => ({ cat: c, v: getNode('expenses', c, yr, m).actual })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3);
         const planIn = data.categories.incomes.reduce((sum, c) => sum + getNode('incomes', c, yr, m).budget, 0);
@@ -3551,11 +3595,12 @@
           } else if (n.actual <= 0 && n.budget > 0 && !receiptItem) {
             // One-off planned spending (a device, money to family) is its own kind: flagged, and without a day it
             // sits in "Planned this month" instead of the undated list.
-            const once = type === 'expenses' && !!getMeta(type, cat).oneTime;
-            const e = { key: type + cat, type, cat, amount: n.budget, kind: type === 'incomes' ? 'income' : 'bill', planned: true, once };
-            if (day) push(day, e); else if (once) plannedOnce.push(e); else undated.push(e);
+            const e = { key: type + cat, type, cat, amount: n.budget, kind: type === 'incomes' ? 'income' : 'bill', planned: true };
+            if (day) push(day, e); else undated.push(e);
           }
         }));
+        // Planned spending (no day, due before payday) sits in "Planned this month".
+        openPlansIn(data, ymOf(yr, m)).forEach(p => plannedOnce.push({ key: 'pl' + p.id, type: 'expenses', cat: p.cat, amount: p.amount, kind: 'bill', planned: true, once: true, planId: p.id }));
         const sum = (list, pred) => list.filter(pred).reduce((s2, e) => s2 + e.amount, 0);
         const byDay = {};
         for (let d = 1; d <= days; d++) {
@@ -3649,8 +3694,8 @@
         const od = c.byDay[+dayIso2.slice(8, 10)] || { list: [], out: 0, inc: 0, due: 0, dueIn: 0 };
         const mini = (e) => (
           <div key={e.key} role="button" tabIndex={0} className={`cw-item ${e.once ? 'cw-item-plan' : e.planned ? 'cw-item-due' : ''}`}
-            onClick={(ev) => { if (ev.target.closest('.cw-x')) return; if (e.txId) openEntry(e.txId); else if (e.cat && e.type !== 'transfer') showItem(e.type, e.cat); }}
-            onKeyDown={(ev) => { if (ev.key === 'Enter') { if (e.txId) openEntry(e.txId); else if (e.cat && e.type !== 'transfer') showItem(e.type, e.cat); } }}>
+            onClick={(ev) => { if (ev.target.closest('.cw-x')) return; if (e.planId) openPlanSheet(e.planId); else if (e.txId) openEntry(e.txId); else if (e.cat && e.type !== 'transfer') showItem(e.type, e.cat); }}
+            onKeyDown={(ev) => { if (ev.key === 'Enter') { if (e.planId) openPlanSheet(e.planId); else if (e.txId) openEntry(e.txId); else if (e.cat && e.type !== 'transfer') showItem(e.type, e.cat); } }}>
             {e.type === 'transfer'
               ? <span className="cw-ico cw-ico-tr"><i className="fa-solid fa-right-left"></i></span>
               : <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={22} />}
@@ -3782,6 +3827,7 @@
         applyTx, newTxId, monthTx, whoLabel, fmtDay, setLastWho, bk, setBk, setB, setCalDay, infoLang,
         setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, addReceipt, openImport,
         kindForGroup, groupForKind, addFor, showItem, toggleDone, tickPlanned, openGroupModal, openBalanceModal,
+        plans, plansIn, openPlanFor, openPlanAmount, openPaySheet, openPlanSheet, deletePlan, planDueText,
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
         applyLoanMoney, loanMoneyState, renderTxRow, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
@@ -4548,14 +4594,15 @@
             const f = paySheet;
             const set = (patch) => setPaySheet(prev => ({ ...prev, ...patch, err: '' }));
             const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
-            const plan = getNode('expenses', f.cat, f.yr, f.m).budget;
+            const plan = f.plan;
+            const pl = planById(f.planId);
             const pos = dateToMonth(f.date);
             const amount = parseAmount(f.amount);
-            const moved = pos && (pos.yr !== f.yr || pos.m !== f.m);
+            const moved = pos && pl && f.date.slice(0, 7) !== pl.ym;
             const diff = amount !== null ? round2(amount - plan) : 0;
             return (
               <Modal size="max-w-md" onClose={() => setPaySheet(null)} title={<><ItemIcon spec={iconFor('expenses', f.cat)} tint={tintFor('expenses', f.cat)} size={22} /><span className="truncate">{t('payTitle', { name: f.cat })}</span></>}>
-                <p className="text-small text-secondary">{t('payPlanned', { amount: fmtCents(plan), month: `${formatMonth(f.m, lang)} ${f.yr}` })}</p>
+                <p className="text-small text-secondary">{t('payPlanned', { amount: fmtCents(plan), month: pl ? `${formatMonth(ymPos(pl.ym).m, lang)} ${pl.ym.slice(0, 4)}` : '' })}</p>
                 <div className={`flex items-baseline gap-2 rounded-2xl px-4 py-3 bg-subtle/60 ${f.err === 'amount' ? 'ring-1 ring-expense' : ''}`}>
                   <input data-free autoFocus value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })} onFocus={(e) => e.target.select()} inputMode="decimal" aria-label={t('bkAmount')}
                     className="flex-1 min-w-0 bg-transparent outline-none text-display leading-none font-semibold font-mono text-primary" />
@@ -4580,6 +4627,62 @@
                 <button onClick={savePaySheet} disabled={amount === null} className="w-full py-2.5 rounded-xl bg-accent text-white text-body font-semibold disabled:opacity-40">
                   <i className="fa-solid fa-check me-1.5"></i>{t('paySave')}
                 </button>
+              </Modal>
+            );
+          })()}
+
+          {planSheet && (() => {
+            // Edit a plan: amount, item, month, note; pay it, or delete it.
+            const f = planSheet;
+            const set = (patch) => setPlanSheet(prev => ({ ...prev, ...patch, err: '' }));
+            const amount = parseAmount(f.amount);
+            const nowYm = todayISO().slice(0, 7);
+            const from = f.ym < nowYm ? f.ym : nowYm;
+            const items = data.categories.expenses.slice().sort((a2, b2) => a2.localeCompare(b2));
+            const diff = f.paid ? round2(f.paid.amount - (amount ?? 0)) : 0;
+            return (
+              <Modal size="max-w-md" onClose={() => setPlanSheet(null)} title={<><ItemIcon spec={iconFor('expenses', f.cat)} tint={tintFor('expenses', f.cat)} size={22} /><span className="truncate">{t('planEditTitle')}</span></>}>
+                {f.paid && (
+                  <p className="text-small text-secondary"><i className="fa-solid fa-circle-check text-income me-1.5"></i>
+                    {t('planPaidOn', { amount: fmtCents(f.paid.amount), date: new Date(f.paid.date + 'T12:00').toLocaleDateString(locOf(), { day: 'numeric', month: 'short' }) })}
+                    {Math.abs(diff) > 0.004 && <span className={diff > 0 ? 'text-warning-ink' : 'text-income'}> · {t(diff > 0 ? 'planOver' : 'planUnder', { amount: fmtCents(Math.abs(diff)) })}</span>}
+                  </p>
+                )}
+                <div className={`flex items-baseline gap-2 rounded-2xl px-4 py-3 bg-subtle/60 ${f.err === 'amount' ? 'ring-1 ring-expense' : ''}`}>
+                  <input data-free value={f.amount} onChange={(e) => set({ amount: cleanAmount(e.target.value) })} inputMode="decimal" aria-label={t('planEstimate')}
+                    className="flex-1 min-w-0 bg-transparent outline-none text-display leading-none font-semibold font-mono text-primary" />
+                  <span className="text-heading text-tertiary font-mono">€</span>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhere')}</span>
+                  <select data-free value={f.cat} onChange={(e) => set({ cat: e.target.value })}
+                    className={`w-full bg-subtle border rounded-xl px-3 py-2.5 text-body text-primary ${f.err === 'cat' ? 'border-expense' : 'border-subtle'}`}>
+                    {items.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                {!f.paid && (
+                  <div className="space-y-1.5">
+                    <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('planMonth')}</span>
+                    <MonthChips value={f.ym} from={from} count={8} onPick={(ym) => set({ ym })} lang={lang} />
+                    <p className="text-small text-tertiary"><i className="fa-regular fa-calendar me-1.5"></i>{t('planDueBy', { date: planDueText(f.ym) })}</p>
+                  </div>
+                )}
+                <input data-free value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder={t('bkNote')}
+                  className="w-full bg-subtle border border-subtle rounded-xl px-3 py-2.5 text-body text-primary outline-none" />
+                <div className="flex gap-2">
+                  <button onClick={() => deletePlan(f.planId)} className="px-3 py-2.5 rounded-xl border border-subtle text-body text-expense" aria-label={t('planDelete')}>
+                    <i className="fa-regular fa-trash-can"></i>
+                  </button>
+                  {!f.paid && (
+                    <button onClick={() => { savePlanSheet(); openPaySheet(f.planId, { cat: f.cat, amount }); }} disabled={amount === null}
+                      className="flex-1 py-2.5 rounded-xl border border-subtle text-body text-primary disabled:opacity-40">
+                      <i className="fa-solid fa-check me-1.5 text-income"></i>{t('planPayNow')}
+                    </button>
+                  )}
+                  <button onClick={savePlanSheet} disabled={amount === null} className="flex-1 py-2.5 rounded-xl bg-accent text-white text-body font-semibold disabled:opacity-40">
+                    {t('planSave')}
+                  </button>
+                </div>
               </Modal>
             );
           })()}

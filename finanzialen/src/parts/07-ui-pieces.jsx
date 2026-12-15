@@ -246,6 +246,22 @@
     function PlannedTag({ label }) {
       return <span className="planned-tag"><i className="fa-solid fa-flag"></i>{label}</span>;
     }
+    // Month chips for planned spending: `count` months from `from` ('YYYY-MM'); the year shows when it isn't this year.
+    function MonthChips({ value, from, count = 7, onPick, lang }) {
+      const thisYear = String(new Date().getFullYear());
+      return (
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
+          {Array.from({ length: count }, (_, i) => ymAdd(from, i)).map(ym => {
+            const dt = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1);
+            return (
+              <button key={ym} type="button" onClick={() => onPick(ym)} className={`shrink-0 px-2.5 py-1 rounded-full text-small ${optionCls(value === ym)}`}>
+                {dt.toLocaleDateString(LOC_OF[lang] || 'de-DE', { month: 'short', ...(ym.slice(0, 4) !== thisYear ? { year: 'numeric' } : {}) })}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
 
     // A quick-actions sheet (opened by a long press). actions: [{ icon, label, run, danger }]
     function ActionSheet({ title, icon, actions, onClose }) {
