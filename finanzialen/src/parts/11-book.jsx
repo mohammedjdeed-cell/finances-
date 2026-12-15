@@ -114,8 +114,10 @@
         const planned = repeating || kind === 'onebill';
         const gid = bk.newGroup || (type === 'expenses' ? groupForKind(kind || 'purchase') : '');
         const payDayNew = kind === 'onebill' && !bk.exactDay ? null : planned ? (parseInt(bk.payDay) >= 1 && parseInt(bk.payDay) <= 31 ? parseInt(bk.payDay) : +bk.date.slice(8, 10)) : null;
+        // An existing one-time item can be planned again (money to family, another session): plan only, no entry.
+        const planExisting = !isNew && type === 'expenses' && !!data.meta.expenses[cat]?.oneTime && bk.paidNow === false;
         // A planned item that isn't paid yet gets its plan only, no entry.
-        const book = !planned || bk.paidNow !== false;
+        const book = planExisting ? false : !planned || bk.paidNow !== false;
         // Split: the other parts go to their items, the rest stays on the main item.
         const parts = type === 'expenses' ? (bk.parts || []).map(p => ({ cat: p.cat, amount: parseAmount(p.amount) })).filter(p => p.cat && p.amount > 0) : [];
         const partSum = Math.round(parts.reduce((a2, p) => a2 + p.amount, 0) * 100) / 100;
@@ -147,6 +149,12 @@
                 d.values[yr][type][cat][m].budget = amount;
               });
             }
+          }
+          if (planExisting) {
+            const pos = dateToMonth(bk.date), byCat = d.values[pos.yr].expenses[cat] || (d.values[pos.yr].expenses[cat] = {});
+            const n = byCat[pos.m] || (byCat[pos.m] = emptyNode());
+            n.budget = round2((n.budget || 0) + amount);
+            d.meta.expenses[cat].payDay = bk.exactDay ? +bk.date.slice(8, 10) : null;
           }
           if (book) {
             d.tx.push(tx);
@@ -259,7 +267,10 @@
                     {kinds.map(([id, ic, lbl]) => (
                       <button key={id} type="button"
                         onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill' || bk.date <= todayIso,
-                          ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false })}
+                          ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false,
+                          // One-time bill after typing a new name: start the new item, so the month plan shows.
+                          ...(id === 'onebill' && type === 'expenses' && bk.q.trim() && !data.categories.expenses.some(c => c.toLowerCase() === bk.q.trim().toLowerCase()) && (!bk.cat || bk.cat === '__new')
+                            ? { cat: '__new', newName: bk.q.trim() } : {}) })}
                         className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${optionCls(curKind === id)}`}>
                         <i className={`fa-solid ${ic} text-title`}></i>
                         <span className="text-small leading-tight text-center">{lbl}</span>
@@ -276,7 +287,16 @@
               <div className={`flex items-center gap-2.5 rounded-card border-2 px-3.5 transition-colors ${bk.q ? 'border-accent bg-accent/5' : 'border-subtle bg-subtle/60 focus-within:border-accent'}`} style={{ height: 50 }}>
                 <i className={`fa-solid fa-magnifying-glass text-title ${bk.q ? 'text-accent' : 'text-tertiary'}`}></i>
                 <input data-free type="search" enterKeyHint="search" autoComplete="off" value={bk.q}
-                  onChange={(e) => setB({ q: e.target.value, moreSugg: false })}
+                  onChange={(e) => {
+                    const v = e.target.value, name = v.trim();
+                    // One-time bill chosen: a name that isn't an item yet becomes the new item, so the month plan shows at once.
+                    if (type === 'expenses' && curKind === 'onebill' && (!bk.cat || bk.cat === '__new')) {
+                      const known = name && data.categories.expenses.some(c => c.toLowerCase() === name.toLowerCase());
+                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: bk.date <= todayIso }); return; }
+                      if (bk.cat === '__new') { setB({ q: v, moreSugg: false, cat: null, newName: '' }); return; }
+                    }
+                    setB({ q: v, moreSugg: false });
+                  }}
                   onFocus={(e) => { const el = e.currentTarget.parentElement; setTimeout(() => { try { const top = el.getBoundingClientRect().top + window.scrollY - 76; window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (err) {} }, 250); }}
                   placeholder={t('bkSearchBig')}
                   className="flex-1 min-w-0 bg-transparent outline-none text-title text-primary placeholder:text-tertiary" />
@@ -293,7 +313,7 @@
                   const on = bk.cat === c;
                   return (
                     <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
-                      setB({ cat: c, shop: '', kind: kindOf(c), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
+                      setB({ cat: c, shop: '', kind: kindOf(c), paidNow: kindOf(c) !== 'onebill' || bk.date <= todayIso, exactDay: kindOf(c) === 'onebill' && Number.isInteger(getMeta(type, c).payDay), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
                       className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
                       <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
                       <span className="w-full text-center text-small leading-tight truncate">{c}</span>
@@ -373,11 +393,11 @@
                   </div>
                 );
               })()}
-              {bk.cat === '__new' && (() => {
+              {(bk.cat === '__new' || (type === 'expenses' && bk.cat && kindOf(bk.cat) === 'onebill')) && (() => {
                 const kinds = type === 'incomes'
                   ? [['oneoff', 'fa-coins', t('kOneoffIn')], ['regular', 'fa-repeat', t('kRegularIn')]]
                   : [['purchase', 'fa-bag-shopping', t('kPurchase')], ['bill', 'fa-file-invoice', t('kBill')], ['sub', 'fa-rotate', t('kSub')], ['onebill', 'fa-calendar-day', t('kOnebill')]];
-                const k = bk.kind || kinds[0][0];
+                const k = bk.cat === '__new' ? (bk.kind || kinds[0][0]) : 'onebill';
                 const planned = ['bill', 'sub', 'regular', 'onebill'].includes(k);
                 const due = parseInt(bk.payDay) || +bk.date.slice(8, 10);
                 return (
