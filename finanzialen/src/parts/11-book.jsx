@@ -113,7 +113,7 @@
         const repeating = kind === 'bill' || kind === 'sub' || kind === 'regular';
         const planned = repeating || kind === 'onebill';
         const gid = bk.newGroup || (type === 'expenses' ? groupForKind(kind || 'purchase') : '');
-        const payDayNew = planned ? (parseInt(bk.payDay) >= 1 && parseInt(bk.payDay) <= 31 ? parseInt(bk.payDay) : +bk.date.slice(8, 10)) : null;
+        const payDayNew = kind === 'onebill' && !bk.exactDay ? null : planned ? (parseInt(bk.payDay) >= 1 && parseInt(bk.payDay) <= 31 ? parseInt(bk.payDay) : +bk.date.slice(8, 10)) : null;
         // A planned item that isn't paid yet gets its plan only, no entry.
         const book = !planned || bk.paidNow !== false;
         // Split: the other parts go to their items, the rest stays on the main item.
@@ -159,7 +159,7 @@
         safeStorage.set('budget_last_account', bk.account || '');
         setCalDay(bk.date);
         if (!book) showToast(t('bkPlanned', { name: cat }));
-        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true }));
+        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true, exactDay: false }));
       };
 
       const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
@@ -386,7 +386,29 @@
                       <div className="rounded-xl bg-subtle/60 p-3 space-y-2.5">
                         <div className="flex flex-wrap items-center gap-2 text-body text-primary">
                           {k === 'onebill' ? (
-                            <span><i className="fa-regular fa-calendar me-1.5 text-secondary"></i>{t('kDueOn', { date: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'long' }) })}</span>
+                            <div className="w-full space-y-1.5">
+                              <Segmented full size="sm" value={bk.exactDay ? 'day' : 'month'} onChange={(v) => setB({ exactDay: v === 'day' })}
+                                options={[['month', t('kAnyDay', { month: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { month: 'long' }) })],
+                                  ['day', new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'short' })]]} />
+                              {!bk.exactDay && (
+                                <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
+                                  {Array.from({ length: 7 }, (_, i) => { const dt = new Date(); dt.setDate(1); dt.setMonth(dt.getMonth() + i); return dt; }).map(dt => {
+                                    const ym = isoOf(dt).slice(0, 7), on = bk.date.slice(0, 7) === ym;
+                                    // The day stays a placeholder: today in this month, the 1st in a later one.
+                                    const date = ym === todayIso.slice(0, 7) ? todayIso : ym + '-01';
+                                    return (
+                                      <button key={ym} type="button" onClick={() => setB({ date, paidNow: date <= todayIso && bk.paidNow !== false })}
+                                        className={`shrink-0 px-2.5 py-1 rounded-full text-small ${optionCls(on)}`}>
+                                        {dt.toLocaleDateString(loc, { month: 'short', ...(ym.slice(0, 4) !== todayIso.slice(0, 4) ? { year: '2-digit' } : {}) })}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                              <span className="block text-small text-secondary"><i className="fa-regular fa-calendar me-1.5"></i>{bk.exactDay
+                                ? t('kDueOn', { date: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'long' }) })
+                                : t('kDueIn', { month: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { month: 'long', year: 'numeric' }) })}</span>
+                            </div>
                           ) : (<>
                             <span>{t('kEvery')}</span>
                             <select data-free value={bk.every || 1} onChange={(e) => setB({ every: +e.target.value })} className="bg-surface border border-subtle rounded-lg px-2 py-1 text-body">

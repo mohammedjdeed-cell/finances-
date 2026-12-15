@@ -7,7 +7,7 @@
         setDueExpanded, dueScope, setDueScope, user, householdId, noAccess, applyStarterKit, mutate,
         handleSignOut, fmtCents, fmt, monthLabel, getNode, getMeta, getTarget, isReceiptItem, groupName,
         updateNode, forwardTimeline, fmtBalance, nowIdx, dueSoon, reminders, notifPerm, setNotifPerm,
-        showToast, mutateWithUndo, whoLabel, openImport, showItem, toggleDone, openBalanceModal, iconFor,
+        showToast, mutateWithUndo, whoLabel, openImport, showItem, toggleDone, tickPlanned, openBalanceModal, iconFor,
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
@@ -135,7 +135,7 @@
                 {sec.items.length === 0 && <p className="text-small text-tertiary">{t('dueNothing')}</p>}
                 {sec.items.slice(0, perSection).map(x => (
                   <div key={`${x.cat}|${x.m}|${x.yr}`} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
-                    <button onClick={() => updateNode('expenses', x.cat, x.yr, x.m, 'actual', x.amount)} aria-label={t('markPaidAria', { name: x.cat })}
+                    <button onClick={() => tickPlanned('expenses', x.cat, x.yr, x.m, x.amount)} aria-label={t('markPaidAria', { name: x.cat })}
                       className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
                     <ItemIcon spec={iconFor('expenses', x.cat)} tint={tintFor('expenses', x.cat)} size={28} />
                     <div className="min-w-0">
@@ -235,6 +235,8 @@
         const urgent = reminders;
         const listed = new Set(urgent.map(r => r.cat));
         const restDue = dueSoon.filter(x => x.off === 0 && !listed.has(x.cat));
+        // One-time costs planned for next month (laser, money to family): seen early, so the money stays put.
+        const onceNext = dueSoon.filter(x => x.off === 1 && getMeta('expenses', x.cat).oneTime);
         const issues = dataIssues.filter(x => !x.soft).length;
         const end = cm?.endProjectedBalance;
         const overdue = urgent.some(r => r.when === 'overdue' || r.when === 'late');
@@ -263,16 +265,18 @@
                   <span className="block text-body text-primary truncate">{r.cat}</span>
                   <span className={`block text-small ${r.when === 'overdue' || r.when === 'late' ? 'text-expense' : 'text-secondary'}`}>{t('rem_' + r.when)} · {fmtCents(r.amount)}</span>
                 </button>
-                <button onClick={() => toggleDone(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="shrink-0 px-3 py-1.5 rounded-full bg-accent text-white text-small font-semibold">
+                <button onClick={() => r.kind === 'bill' ? tickPlanned('expenses', r.cat, TIMELINE[nowIdx].yr, TIMELINE[nowIdx].m, r.amount) : toggleDone('incomes', r.cat)} className="shrink-0 px-3 py-1.5 rounded-full bg-accent text-white text-small font-semibold">
                   {t(r.kind === 'bill' ? 'itemMarkPaid' : 'itemMarkReceived')}
                 </button>
               </div>
             ))}
             {restDue.length > 0 && row('fa-calendar-check', t('todayDue', { n: restDue.length, amount: fmt(restDue.reduce((a2, x) => a2 + x.amount, 0)) }),
               restDue.slice(0, 3).map(x => x.cat).join(', '), () => openInsight('due'), 'due')}
+            {onceNext.length > 0 && row('fa-calendar-day', t('todayOnceNext', { n: onceNext.length, amount: fmt(onceNext.reduce((a2, x) => a2 + x.amount, 0)), month: formatMonth(onceNext[0].m, lang) }),
+              onceNext.slice(0, 3).map(x => x.cat).join(', '), () => { setDueScope('next'); openInsight('due'); }, 'once')}
             {issues > 0 && row('fa-stethoscope', t('todayIssues', { n: issues }), null, () => openInsight('dataCheck'), 'dc')}
             {labs.closeMonth && today >= dim - 3 && row('fa-flag-checkered', t('cmTitle', { month: formatMonth(p.m, lang) }), t('cmSub', { n: dim - today }), () => openInsight('closeMonth'), 'cm')}
-            {!urgent.length && !restDue.length && !issues && <p className="text-body text-secondary py-1"><i className="fa-solid fa-circle-check text-income me-2"></i>{t('todayAllGood')}</p>}
+            {!urgent.length && !restDue.length && !onceNext.length && !issues && <p className="text-body text-secondary py-1"><i className="fa-solid fa-circle-check text-income me-2"></i>{t('todayAllGood')}</p>}
           </section>
         );
       };
