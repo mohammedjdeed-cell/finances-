@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, unpaidOncePlans, moveOncePlans");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, unpaidOncePlans, moveOncePlans, paydayOf, planDueDay, planMonthIdx");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -133,6 +133,10 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
   eq("moved: Laser now in March, Jan cleared", [values[2027].expenses.Laser.Jan.budget, values[2027].expenses.Laser.Mrz.budget], [0, 600]);
   eq("moved: Familie plan sits with its payment", [values[2027].expenses.Familie.Jan.budget, values[2027].expenses.Familie.Feb.budget], [0, 300]);
   eq("nothing left to move after one pass", core.unpaidOncePlans(s, tl, now).length, 0);
+  eq("payday defaults to 24, plans due by the 23rd", [core.paydayOf({}), core.planDueDay({})], [24, 23]);
+  eq("payday setting is used", core.planDueDay({ payday: 26 }), 25);
+  eq("before payday: plans are for this month", core.planMonthIdx({}, 7, new Date(2026, 11, 23)), 7);
+  eq("from payday on: plans are for next month", core.planMonthIdx({}, 7, new Date(2026, 11, 24)), 8);
 }
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);

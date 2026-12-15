@@ -1407,14 +1407,16 @@
       const carriedRef = useRef('');
       useEffect(() => {
         if (nowIdx < 1 || (db && user && !remoteLoadedRef.current)) return;
-        const key = householdId + '|' + nowIdx;
+        // From payday on, this month's unpaid plans move on too (they're due before the salary).
+        const planIdx = Math.min(planMonthIdx(data, nowIdx), TIMELINE.length - 1);
+        const key = householdId + '|' + planIdx;
         if (carriedRef.current === key) return;
-        const moves = unpaidOncePlans(data, TIMELINE, nowIdx);
+        const moves = unpaidOncePlans(data, TIMELINE, planIdx);
         if (!moves.length) return;
         carriedRef.current = key;
         const names = [...new Set(moves.map(x => x.cat))];
-        mutateWithUndo(d => moveOncePlans(d, TIMELINE, unpaidOncePlans(d, TIMELINE, nowIdx)),
-          t('onceMoved', { n: names.length, names: names.slice(0, 3).join(', '), month: formatMonth(TIMELINE[nowIdx].m, lang) }));
+        mutateWithUndo(d => moveOncePlans(d, TIMELINE, unpaidOncePlans(d, TIMELINE, planIdx)),
+          t('onceMoved', { n: names.length, names: names.slice(0, 3).join(', '), month: formatMonth(TIMELINE[planIdx].m, lang) }));
       }, [data, nowIdx, user, householdId]);
       const deleteTransfer = (id) => mutateWithUndo(d => {
         const tr = d.transfers.find(x => x.id === id);
