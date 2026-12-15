@@ -3601,7 +3601,7 @@
           <div key={e.key} className={`flex items-center gap-2.5 rounded-xl ps-2 pe-1.5 py-1.5 ${e.planned ? 'border border-dashed border-strong' : 'bg-subtle/50'}`}>
             <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={28} />
             <div className="flex-1 min-w-0">
-              <div className={`text-body truncate ${e.planned ? 'text-secondary' : 'text-primary'}`}>{e.cat}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</div>
+              <div className={`flex items-center gap-1.5 min-w-0 text-body ${e.planned ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{e.cat}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</span>{e.planned && <PlannedTag label={e.type === 'incomes' ? t('calExpected') : t('plannedTag')} />}</div>
               <div className="text-small text-tertiary truncate">{[kindLabel(e), e.who ? whoLabel(e.who) : '', accName(e.account)].filter(Boolean).join(' · ')}</div>
             </div>
             <span className={`font-mono text-body font-semibold ${e.planned ? 'text-tertiary' : e.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{e.type === 'incomes' ? '+' : '−'} {fmtCents(e.amount)}</span>
@@ -3654,7 +3654,7 @@
             {e.type === 'transfer'
               ? <span className="cw-ico cw-ico-tr"><i className="fa-solid fa-right-left"></i></span>
               : <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={22} />}
-            <span className="cw-name">{e.type === 'transfer' ? `${accName(e.from)} → ${accName(e.to)}` : e.cat}{e.planned ? <em> · {kindLabel(e)}</em> : null}</span>
+            <span className="cw-name">{e.type === 'transfer' ? `${accName(e.from)} → ${accName(e.to)}` : e.cat}{e.planned ? <> <PlannedTag label={e.type === 'incomes' ? t('calExpected') : t('plannedTag')} /></> : null}</span>
             <span className={`cw-amt ${e.type === 'incomes' ? 'cw-pos' : ''}`}>{e.type === 'incomes' ? '+' : e.type === 'transfer' ? '' : '−'}{fmtCents(e.amount)}</span>
             {e.txId && <button onClick={() => deleteTx(e.txId)} aria-label={t('deleteCategoryBtn')} className="cw-x"><i className="fa-solid fa-xmark"></i></button>}
             {e.trId && <button onClick={() => deleteTransfer(e.trId)} aria-label={t('deleteCategoryBtn')} className="cw-x"><i className="fa-solid fa-xmark"></i></button>}
@@ -3723,7 +3723,7 @@
               <span><i className="cw-d-due"></i>{t('calStillDue')} <b>{fmt(c.due)}</b></span>
             </div>
             {c.undated.length > 0 && (
-              <details className="cw-undated">
+              <details className="cw-undated" open={c.undated.some(e => e.planned) || undefined}>
                 <summary>{t('calUndated', { n: c.undated.length, amount: fmt(c.undated.filter(e => e.type === 'expenses').reduce((s2, e) => s2 + e.amount, 0)) })}</summary>
                 <div className="cw-list">{c.undated.map(mini)}</div>
                 <p className="cw-empty">{t('calUndatedHint')}</p>
