@@ -418,7 +418,7 @@
             if (!rows.length && idx < nowI) return null;
             const total = open.reduce((a, x) => a + x.n.budget, 0);
             const plan = () => { setB({ type: 'expenses', kind: 'onebill', cat: null, q: '', amount: '', exactDay: false, paidNow: false,
-              date: idx === nowI ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01` }); setView('book'); };
+              date: idx === nowI && planMonthIdx(data, nowI) === nowI ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01` }); setView('book'); };
             return (
               <section className="card p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
@@ -437,13 +437,13 @@
                       <ItemIcon spec={iconFor('expenses', cat)} tint={tintFor('expenses', cat)} size={28} />
                       <button onClick={() => showItem('expenses', cat)} className="min-w-0 text-start">
                         <span className={`block truncate text-body ${paid ? 'text-secondary' : 'text-primary'}`}>{cat}</span>
-                        <span className="block truncate text-small text-tertiary">{paid ? `${t('paidLabel')} · ${t('planLabel')} ${fmtCents(n.budget)}` : Number.isInteger(getMeta('expenses', cat).payDay) ? t('dueOn', { day: getMeta('expenses', cat).payDay }) : t('plannedNoDay')}</span>
+                        <span className="block truncate text-small text-tertiary">{paid ? `${t('paidLabel')} · ${t('planLabel')} ${fmtCents(n.budget)}` : Number.isInteger(getMeta('expenses', cat).payDay) ? t('dueOn', { day: getMeta('expenses', cat).payDay }) : t('plannedNoDay', { date: new Date(2000, ALL_MONTHS.indexOf(selectedMonth), planDueDay(data)).toLocaleDateString(LOC_OF[lang] || 'de-DE', { day: 'numeric', month: 'short' }) })}</span>
                       </button>
                       <span className={`font-mono text-body ${paid ? 'text-primary' : 'text-secondary'}`}>{fmtCents(paid ? n.actual : n.budget)}</span>
                     </div>
                   );
                 })}
-                {idx >= nowI && (
+                {idx >= planMonthIdx(data, nowI) && (
                   <button onClick={plan} className="w-full py-2 rounded-xl border border-dashed border-strong text-small text-accent">{t('plannedAdd')}</button>
                 )}
               </section>

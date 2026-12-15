@@ -76,6 +76,14 @@
     // to the first later month where the item was paid (paid late, at a different price), else to
     // today's month. Only plans from the last `lookback` months are moved, so old, stale plans from
     // before this rule stay where they are. Returns the moves; moveOncePlans applies them in place.
+    // Salary day (settings, 15–31; 24 if not set). Planned one-off costs are due the day before,
+    // and from payday on an unpaid plan belongs to the next month's money.
+    const paydayOf = (state) => (Number.isInteger(state?.payday) ? state.payday : 24);
+    const planDueDay = (state) => paydayOf(state) - 1;
+    // A day of the month as people say it: 24th, 24., 24.
+    const dayOrd = (n, lang) => lang === 'en' ? n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th') : lang === 'de' ? n + '.' : String(n);
+    // Index of the month plans are made for today: this month, or the next one from payday on.
+    const planMonthIdx = (state, nowIdx, today = new Date()) => (nowIdx >= 0 && today.getDate() >= paydayOf(state) ? nowIdx + 1 : nowIdx);
     const unpaidOncePlans = (state, timeline, nowIdx, lookback = 3) => {
       const moves = [];
       if (!(nowIdx > 0)) return moves;

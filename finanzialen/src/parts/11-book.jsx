@@ -134,6 +134,9 @@
           if (isNew) {
             const dir = MERCHANTS.find(([nm]) => nm.toLowerCase() === cat.toLowerCase());
             if (dir && dir[2] && !autoIcon(cat) && !d.icons[cat]) d.icons[cat] = { kind: 'brand', text: cat.replace(/[^A-Za-z0-9ÄÖÜäöü]/g, '').slice(0, 2), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dir[2] };
+            // A plan made from a shop keeps the shop's icon.
+            const fromIcon = bk.iconFrom && !d.icons[cat] && (d.icons[bk.iconFrom] || (!autoIcon(cat) && autoIcon(bk.iconFrom)));
+            if (fromIcon) d.icons[cat] = fromIcon;
             d.categories[type].push(cat);
             d.meta[type][cat] = type === 'expenses' ? metaForGroup(d.groups, gid, payDayNew, kind === 'onebill')
               : repeating ? { bracket: (d.brackets.incomes.find(b => /fix|regular|fest/i.test(b.id)) || d.brackets.incomes[0]).id, mode: 'fixed', oneTime: false, payDay: payDayNew }
@@ -168,7 +171,7 @@
         safeStorage.set('budget_last_account', bk.account || '');
         setCalDay(bk.date);
         if (!book) showToast(t('bkPlanned', { name: cat }));
-        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop || kind === 'onebill' || planExisting || (!isNew && data.meta.expenses[cat]?.oneTime) ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true, exactDay: false }));
+        setBk(prev => ({ ...prev, amount: '', note: '', cat: shop || kind === 'onebill' || planExisting || (!isNew && data.meta.expenses[cat]?.oneTime) ? null : isNew ? cat : prev.cat, newName: '', q: '', saved: prev.saved + 1, err: '', shop: '', parts: [], kind: 'purchase', every: 1, payDay: '', paidNow: true, exactDay: false, iconFrom: '' }));
       };
 
       const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
@@ -190,6 +193,10 @@
       const amountOk = parseAmount(bk.amount) !== null;
 
       const todayIso = todayISO();
+      // From payday on, this month's money is spent: a new month-only plan starts in the next month.
+      const pastPayday = +todayIso.slice(8, 10) >= paydayOf(data);
+      const nextMonth1 = (() => { const dt = new Date(todayIso + 'T12:00'); dt.setDate(1); dt.setMonth(dt.getMonth() + 1); return isoOf(dt).slice(0, 8) + '01'; })();
+      const planDate = (d) => (pastPayday && !bk.exactDay && d.slice(0, 7) <= todayIso.slice(0, 7) ? nextMonth1 : d);
 
       return (
         <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
@@ -267,7 +274,7 @@
                   <div className={`grid gap-1.5 ${kinds.length === 4 ? 'grid-cols-4' : 'grid-cols-2'}`}>
                     {kinds.map(([id, ic, lbl]) => (
                       <button key={id} type="button"
-                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill',
+                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: id !== 'onebill', ...(id === 'onebill' ? { date: planDate(bk.date) } : {}),
                           ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false,
                           // One-time bill after typing a new name: start the new item, so the month plan shows.
                           ...(id === 'onebill' && type === 'expenses' && bk.q.trim() && !data.categories.expenses.some(c => c.toLowerCase() === bk.q.trim().toLowerCase()) && (!bk.cat || bk.cat === '__new')
@@ -294,7 +301,7 @@
                     // Typing a new name also drops an item picked before (e.g. the one just saved).
                     if (type === 'expenses' && curKind === 'onebill' && (!bk.cat || bk.cat === '__new' || bk.cat.toLowerCase() !== name.toLowerCase())) {
                       const known = name && data.categories.expenses.some(c => c.toLowerCase() === name.toLowerCase());
-                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, autoNew: true, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: false }); return; }
+                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, autoNew: true, iconFrom: '', kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: false, date: planDate(bk.date) }); return; }
                       if (bk.cat) { setB({ q: v, moreSugg: false, cat: null, newName: '' }); return; }
                     }
                     setB({ q: v, moreSugg: false });
@@ -315,14 +322,23 @@
                   const on = bk.cat === c;
                   return (
                     <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
-                      setB({ cat: c, shop: '', kind: kindOf(c), paidNow: kindOf(c) !== 'onebill', exactDay: kindOf(c) === 'onebill' && Number.isInteger(getMeta(type, c).payDay), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
+                      // One-time bill chosen, but the item is a shop or a regular bill (e.g. MediaMarkt): the chosen
+                      // type wins. The plan becomes its own one-time item ("MediaMarkt one-off"), with the shop's icon.
+                      if (type === 'expenses' && curKind === 'onebill' && kindOf(c) !== 'onebill') {
+                        const nm = t('onceOf', { name: c }).slice(0, 60);
+                        const same = data.categories.expenses.find(x => x.toLowerCase() === nm.toLowerCase());
+                        if (same && getMeta('expenses', same).oneTime) { setB({ cat: same, shop: '', kind: 'onebill', paidNow: false, exactDay: false, date: planDate(bk.date) }); return; }
+                        setB({ cat: '__new', autoNew: false, iconFrom: c, newName: nm, kind: 'onebill', newGroup: groupForKind('onebill'), paidNow: false, exactDay: false, date: planDate(bk.date) });
+                        return;
+                      }
+                      setB({ cat: c, shop: '', kind: kindOf(c), paidNow: kindOf(c) !== 'onebill', ...(kindOf(c) === 'onebill' && !Number.isInteger(getMeta(type, c).payDay) ? { date: planDate(bk.date) } : {}), exactDay: kindOf(c) === 'onebill' && Number.isInteger(getMeta(type, c).payDay), ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
                       className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
                       <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
                       <span className="w-full text-center text-small leading-tight truncate">{c}</span>
                     </button>
                   );
                 })}
-                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' })}
+                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, iconFrom: '', newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: curKind !== 'onebill' })}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-accent bg-accent/10' : 'border-strong'}`}>
                   <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-small"></i></span>
                   <span className="text-small text-secondary">{t('bkNew')}</span>
@@ -414,14 +430,14 @@
                                   ['day', new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'short' })]]} />
                               {!bk.exactDay && (
                                 <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
-                                  {Array.from({ length: 7 }, (_, i) => { const dt = new Date(); dt.setDate(1); dt.setMonth(dt.getMonth() + i); return dt; }).map(dt => {
+                                  {Array.from({ length: 7 }, (_, i) => { const dt = new Date(); dt.setDate(1); dt.setMonth(dt.getMonth() + i + (pastPayday ? 1 : 0)); return dt; }).map(dt => {
                                     const ym = isoOf(dt).slice(0, 7), on = bk.date.slice(0, 7) === ym;
                                     // The day stays a placeholder: today in this month, the 1st in a later one.
                                     const date = ym === todayIso.slice(0, 7) ? todayIso : ym + '-01';
                                     return (
                                       <button key={ym} type="button" onClick={() => setB({ date })}
                                         className={`shrink-0 px-2.5 py-1 rounded-full text-small ${optionCls(on)}`}>
-                                        {dt.toLocaleDateString(loc, { month: 'short', ...(ym.slice(0, 4) !== todayIso.slice(0, 4) ? { year: '2-digit' } : {}) })}
+                                        {dt.toLocaleDateString(loc, { month: 'short', ...(ym.slice(0, 4) !== todayIso.slice(0, 4) ? { year: 'numeric' } : {}) })}
                                       </button>
                                     );
                                   })}
@@ -429,7 +445,7 @@
                               )}
                               <span className="block text-small text-secondary"><i className="fa-regular fa-calendar me-1.5"></i>{bk.exactDay
                                 ? t('kDueOn', { date: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'long' }) })
-                                : t('kDueIn', { month: new Date(bk.date + 'T12:00').toLocaleDateString(loc, { month: 'long', year: 'numeric' }) })}</span>
+                                : t('kDueIn', { date: new Date(bk.date.slice(0, 8) + String(planDueDay(data)).padStart(2, '0') + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }), payday: dayOrd(paydayOf(data), lang) })}</span>
                             </div>
                           ) : (<>
                             <span>{t('kEvery')}</span>
@@ -446,7 +462,7 @@
                           <input data-free type="checkbox" checked={bk.paidNow !== false} onChange={(e) => setB({ paidNow: e.target.checked })} className="w-4 h-4" />
                         </label>
                         <div className="text-small text-tertiary leading-snug">
-                          {k === 'onebill' ? (bk.paidNow !== false ? t('kHintOnebillPaid') : t('kHintOnebillLater'))
+                          {k === 'onebill' ? (bk.paidNow !== false ? t('kHintOnebillPaid') : t('kHintOnebillLater', { payday: dayOrd(paydayOf(data), lang) }))
                             : bk.paidNow !== false ? t('kHintRepeatPaid', { every: bk.every > 1 ? t('kMonthsN', { n: bk.every }) : t('kMonth1') }) : t('kHintRepeatLater')}
                         </div>
                       </div>
@@ -569,7 +585,7 @@
                       aria-label={older ? fmtDay(bk.date, loc, true) : t('bkOther')} title={t('bkOther')}
                       className={`min-w-0 rounded-xl py-1.5 flex flex-col items-center gap-0.5 ${optionCls(older)}`}>
                       {older ? <>
-                        <span className="text-micro leading-none truncate max-w-full">{od.toLocaleDateString(loc, { month: 'short', ...(bk.date.slice(0, 4) !== todayIso.slice(0, 4) ? { year: '2-digit' } : {}) })}</span>
+                        <span className="text-micro leading-none truncate max-w-full">{od.toLocaleDateString(loc, { month: 'short' }) + (bk.date.slice(0, 4) !== todayIso.slice(0, 4) ? ' \u2019' + bk.date.slice(2, 4) : '')}</span>
                         <span className="text-title leading-none font-semibold">{od.getDate()}</span>
                       </> : <>
                         <span className="text-micro leading-none truncate max-w-full">{t('bkOther')}</span>
