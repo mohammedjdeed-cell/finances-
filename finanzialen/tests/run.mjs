@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, unpaidOncePlans, moveOncePlans, paydayOf, planDueDay, planMonthIdx");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -114,25 +114,31 @@ eq("short name: Mai Postbank", shops.shortAccountName("Mai Postbank"), "Mai");
 eq("short name: Deutsche Bank Mai", shops.shortAccountName("Deutsche Bank Mai"), "Mai");
 eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savings");
 
-// One-time plans not paid in their month move on: to the month they were paid in, else to today's month
+// Planned spending: plans sit on top of items, move on when unpaid, and old one-off budgets migrate once
 {
-  const tl = core.buildCalendar(new Date("2027-03-15")).timeline, idx = (yr, m) => tl.findIndex(p => p.yr === yr && p.m === m);
-  const values = {}; const cats = ["Laser", "Familie", "Kaution", "Alt", "Miete"];
-  tl.forEach(p => { values[p.yr] = values[p.yr] || { incomes: {}, expenses: {} };
-    cats.forEach(c => { (values[p.yr].expenses[c] = values[p.yr].expenses[c] || {})[p.m] = { budget: 0, actual: 0 }; }); });
-  values[2027].expenses.Laser.Jan.budget = 600;                                  // unpaid, never paid since
-  values[2027].expenses.Familie.Jan.budget = 300; values[2027].expenses.Familie.Feb.actual = 320; // paid late
-  values[2027].expenses.Kaution.Feb.budget = 1500; values[2027].expenses.Kaution.Feb.actual = 1400; // paid, cheaper
-  values[2026].expenses.Alt.Mai.budget = 99;                                     // older than the lookback
-  values[2027].expenses.Miete.Feb.budget = 800;                                  // not one-time
-  const once = { oneTime: true };
-  const s = { values, categories: { expenses: cats }, meta: { expenses: { Laser: once, Familie: once, Kaution: once, Alt: once, Miete: {} } } };
-  const now = idx(2027, "Mrz"), moves = core.unpaidOncePlans(s, tl, now);
-  eq("unpaid one-time plans found", moves.map(x => [x.cat, x.to === now ? "now" : `${tl[x.to].m}`, x.amount]), [["Laser", "now", 600], ["Familie", "Feb", 300]]);
-  core.moveOncePlans(s, tl, moves);
-  eq("moved: Laser now in March, Jan cleared", [values[2027].expenses.Laser.Jan.budget, values[2027].expenses.Laser.Mrz.budget], [0, 600]);
-  eq("moved: Familie plan sits with its payment", [values[2027].expenses.Familie.Jan.budget, values[2027].expenses.Familie.Feb.budget], [0, 300]);
-  eq("nothing left to move after one pass", core.unpaidOncePlans(s, tl, now).length, 0);
+  eq("ym helpers", [core.ymOf(2026, "Dez"), core.ymAdd("2026-12", 1), core.ymAdd("2027-01", -3), core.ymPos("2027-03").m], ["2026-12", "2027-01", "2026-10", "Mrz"]);
+  const s = { tx: [{ id: "t1", type: "expenses", cat: "Familie", amount: 320 }], plans: [
+    { id: "a", cat: "MediaMarkt", amount: 900, ym: "2026-12", paid: null },
+    { id: "b", cat: "Familie", amount: 300, ym: "2026-12", paid: { txId: "t1", amount: 320, date: "2026-12-08" } },
+    { id: "c", cat: "Laser", amount: 600, ym: "2026-12", paid: { txId: "gone", amount: 600, date: "2026-12-01" } },
+    { id: "d", cat: "Alt", amount: 50, ym: "2026-05", paid: null },
+    { id: "e", cat: "Later", amount: 70, ym: "2027-02", paid: null }] };
+  eq("open plans: paid one stays closed, deleted entry reopens", core.openPlansIn(s, "2026-12").map(p => p.id), ["a", "c"]);
+  eq("carry: unpaid recent plans move, old and future stay", core.carryPlans(s, "2027-01").map(p => p.id), ["a", "c"]);
+  eq("carry: moved to January", s.plans.map(p => p.ym), ["2027-01", "2026-12", "2027-01", "2026-05", "2027-02"]);
+  const v = (b, a) => ({ budget: b, actual: a });
+  const m = { tx: [{ id: "x1", type: "expenses", cat: "MediaMarkt one-off", amount: 880, date: "2026-12-10" }],
+    categories: { expenses: ["MediaMarkt", "MediaMarkt one-off", "Laser", "Miete", "Old"] },
+    meta: { expenses: { MediaMarkt: {}, "MediaMarkt one-off": { oneTime: true }, Laser: { oneTime: true }, Miete: {}, Old: { oneTime: true } } },
+    icons: { "MediaMarkt one-off": { kind: "brand" } },
+    values: { 2026: { expenses: { MediaMarkt: { Dez: v(0, 25) }, "MediaMarkt one-off": { Dez: v(900, 880) }, Laser: { Dez: v(0, 0), Mai: v(0, 0) }, Miete: { Dez: v(800, 0) }, Old: { Mai: v(40, 0) } } },
+      2027: { expenses: { MediaMarkt: { Jan: v(0, 0) }, "MediaMarkt one-off": { Jan: v(300, 0) }, Laser: { Jan: v(600, 0) }, Miete: { Jan: v(800, 0) }, Old: { Jan: v(0, 0) } } } } };
+  core.migratePlans(m, "2026-09");
+  eq("migrate: unpaid one-time budgets become plans (shop one-offs go to the shop)", m.plans.map(p => [p.cat, p.amount, p.ym]).sort(), [["Laser", 600, "2027-01"], ["MediaMarkt", 300, "2027-01"]]);
+  eq("migrate: budgets cleared, bills untouched", [m.values[2027].expenses.Laser.Jan.budget, m.values[2027].expenses.Miete.Jan.budget, m.values[2026].expenses.Old.Mai.budget], [0, 800, 40]);
+  eq("migrate: one-off item merged into the shop", [m.categories.expenses.includes("MediaMarkt one-off"), m.tx[0].cat, m.values[2026].expenses.MediaMarkt.Dez.actual, "MediaMarkt one-off" in m.icons], [false, "MediaMarkt", 905, false]);
+  const again = core.migratePlans(m, "2026-09").plans.length;
+  eq("migrate runs once", again, 2);
   eq("payday defaults to 24, plans due by the 23rd", [core.paydayOf({}), core.planDueDay({})], [24, 23]);
   eq("payday setting is used", core.planDueDay({ payday: 26 }), 25);
   eq("before payday: plans are for this month", core.planMonthIdx({}, 7, new Date(2026, 11, 23)), 7);

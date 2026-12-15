@@ -7,7 +7,7 @@
         setDueExpanded, dueScope, setDueScope, user, householdId, noAccess, applyStarterKit, mutate,
         handleSignOut, fmtCents, fmt, monthLabel, getNode, getMeta, getTarget, isReceiptItem, groupName,
         updateNode, forwardTimeline, fmtBalance, nowIdx, dueSoon, reminders, notifPerm, setNotifPerm,
-        showToast, mutateWithUndo, whoLabel, openImport, showItem, toggleDone, tickPlanned, openBalanceModal, iconFor,
+        showToast, mutateWithUndo, whoLabel, openImport, showItem, toggleDone, tickPlanned, planDueText, openBalanceModal, iconFor,
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
@@ -134,14 +134,14 @@
                 )}
                 {sec.items.length === 0 && <p className="text-small text-tertiary">{t('dueNothing')}</p>}
                 {sec.items.slice(0, perSection).map(x => (
-                  <div key={`${x.cat}|${x.m}|${x.yr}`} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
-                    <button onClick={() => tickPlanned('expenses', x.cat, x.yr, x.m, x.amount)} aria-label={t('markPaidAria', { name: x.cat })}
+                  <div key={`${x.planId || x.cat}|${x.m}|${x.yr}`} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
+                    <button onClick={() => tickPlanned('expenses', x.cat, x.yr, x.m, x.amount, x.planId)} aria-label={t('markPaidAria', { name: x.cat })}
                       className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
                     <ItemIcon spec={iconFor('expenses', x.cat)} tint={tintFor('expenses', x.cat)} size={28} />
                     <div className="min-w-0">
                       <div className="text-body text-primary truncate">{x.cat}</div>
                       <div className={`text-small ${x.overdue ? 'text-expense font-medium' : 'text-tertiary'}`}>
-                        {x.overdue ? t('dueOverdue', { day: x.day, month: formatMonth(x.m, lang) }) : x.day ? t('dueOnDay', { day: x.day, month: formatMonth(x.m, lang) }) : t('dueNoDay')}
+                        {x.overdue ? t('dueOverdue', { day: x.day, month: formatMonth(x.m, lang) }) : x.day ? t('dueOnDay', { day: x.day, month: formatMonth(x.m, lang) }) : x.planId ? t('planDueBy', { date: planDueText(ymOf(x.yr, x.m)) }) : t('dueNoDay')}
                       </div>
                     </div>
                     <span className="font-mono text-body text-primary">{fmtCents(x.amount)}</span>
@@ -234,9 +234,9 @@
         const p = TIMELINE[nowIdx], dim = getDaysInMonth(p.yr, p.m), today = new Date().getDate();
         const urgent = reminders;
         const listed = new Set(urgent.map(r => r.cat));
-        const restDue = dueSoon.filter(x => x.off === 0 && !listed.has(x.cat));
+        const restDue = dueSoon.filter(x => x.off === 0 && (x.planId || !listed.has(x.cat)));
         // One-time costs planned for next month (laser, money to family): seen early, so the money stays put.
-        const onceNext = dueSoon.filter(x => x.off === 1 && getMeta('expenses', x.cat).oneTime);
+        const onceNext = dueSoon.filter(x => x.off === 1 && x.planId);
         const issues = dataIssues.filter(x => !x.soft).length;
         const end = cm?.endProjectedBalance;
         const overdue = urgent.some(r => r.when === 'overdue' || r.when === 'late');

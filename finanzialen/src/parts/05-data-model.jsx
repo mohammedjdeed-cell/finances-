@@ -399,6 +399,14 @@
       const savedEnd = typeof raw?.calendarEnd === 'string' && /^\d{4}\|/.test(raw.calendarEnd) ? raw.calendarEnd : null;
       // Remember the furthest end any device has seen, so the next one only extends what's new.
       state.calendarEnd = savedEnd && +savedEnd.slice(0, 4) > +LAST_TIMELINE_KEY.slice(0, 4) ? savedEnd : LAST_TIMELINE_KEY;
+      // Planned spending (see 00-calendar.js): notes on top of the items, paid ones keep their entry.
+      state.plans = (Array.isArray(raw?.plans) ? raw.plans : [])
+        .filter(p => p && typeof p.id === 'string' && typeof p.cat === 'string' && typeof p.amount === 'number' && /^\d{4}-\d{2}$/.test(p.ym || ''))
+        .map(p => ({ id: p.id, cat: p.cat, amount: round2(p.amount), ym: p.ym, note: typeof p.note === 'string' ? p.note.slice(0, 200) : '',
+          paid: p.paid && typeof p.paid.txId === 'string' ? { txId: p.paid.txId, amount: +p.paid.amount || 0, date: String(p.paid.date || '') } : null }));
+      state.plansV = raw ? (+raw.plansV || 0) : 1;
+      if (!state.plansV) { const d = new Date(); migratePlans(state, ymAdd(ymOf(d.getFullYear(), ALL_MONTHS[d.getMonth()]), -3), (i) => 'pl' + Date.now().toString(36) + i); }
+      state.plans = state.plans.filter(p => state.categories.expenses.includes(p.cat));
       return state;
     };
 

@@ -9,7 +9,7 @@
         isReceiptItem, isForNextItem, periodSpent, groupName, getNotes, updateNode, forwardTimeline,
         groupView, fmtBalance, prevMonthOf, handleCreateCategory, handleOpenEditCategory, isGroupOpen,
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
-        groupForKind, addFor, showItem, toggleDone, tickPlanned, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
+        groupForKind, addFor, showItem, toggleDone, tickPlanned, plansIn, openPlanFor, openPaySheet, openPlanSheet, planDueText, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
         KIND_PILL, kindLabel, dismiss, MB, renderCalendar,
       } = useContext(AppContext);
 
@@ -118,7 +118,7 @@
                 <ItemIcon spec={iconFor(type, cat)} tint={tintFor(type, cat)} size={30} />
               </button>
               <button onClick={() => showItem(type, cat)} className="text-start min-w-0">
-                <span className={`flex items-center gap-1.5 min-w-0 text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{cat}</span>{type === 'expenses' && meta.oneTime && !done && node.budget > 0 && <PlannedTag label={t('plannedTag')} />}</span>
+                <span className={`flex items-center gap-1.5 min-w-0 text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{cat}</span>{type === 'expenses' && openPlanFor(cat, selectedYear, selectedMonth) && <PlannedTag label={t('plannedTag')} />}</span>
                 <span className="block truncate text-small text-tertiary">
                   {sub}{notes.length > 0 ? `${sub ? ' · ' : ''}✎ ${notes.length}` : ''}
                 </span>
@@ -407,43 +407,45 @@
           )}
           {renderCalendar(true)}
           {(() => {
-            // Planned spending: one-off costs for this month with a guessed amount and no fixed day
-            // (a new device, money to family). Ticked off with the real price; unpaid ones move on.
+            // Planned spending: notes on top of the items with a guessed amount and no day, due before payday
+            // (a new device, money to family). ✓ books the real price on the item; tap a row to edit or move it.
             const idx = timelineIndex(selectedYear, selectedMonth), now = new Date();
             const nowI = timelineIndex(now.getFullYear(), ALL_MONTHS[now.getMonth()]);
-            const rows = data.categories.expenses.filter(c => getMeta('expenses', c).oneTime)
-              .map(c => ({ cat: c, n: getNode('expenses', c, selectedYear, selectedMonth) }))
-              .filter(x => x.n.budget > 0);
-            const open = rows.filter(x => !(x.n.actual > 0));
-            if (!rows.length && idx < nowI) return null;
-            const total = open.reduce((a, x) => a + x.n.budget, 0);
-            const plan = () => { setB({ type: 'expenses', kind: 'onebill', cat: null, q: '', amount: '', exactDay: false, paidNow: false,
-              date: idx === nowI && planMonthIdx(data, nowI) === nowI ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01` }); setView('book'); };
+            const ym = ymOf(selectedYear, selectedMonth);
+            const rows = plansIn(selectedYear, selectedMonth).map(p => ({ p, paid: !planIsOpen(data, p) }));
+            const planIdx = planMonthIdx(data, nowI);
+            if (!rows.length && idx < planIdx) return null;
+            const total = rows.filter(x => !x.paid).reduce((a, x) => a + x.p.amount, 0);
+            const loc = LOC_OF[lang] || 'de-DE';
+            const plan = () => { setB({ mode: 'plan', type: 'expenses', cat: null, q: '', amount: '', planYm: ym, note: '' }); setView('book'); };
             return (
               <section className="card p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-title font-semibold text-primary"><i className="fa-solid fa-flag me-2 text-warning"></i>{t('plannedTitle', { month: formatMonth(selectedMonth, lang) })}</div>
-                    <div className="text-small text-tertiary">{t('plannedSub')}</div>
+                    <div className="text-small text-tertiary">{t('plannedSub', { date: planDueText(ym) })}</div>
                   </div>
                   {total > 0 && <span className="font-mono text-title font-semibold text-warning-ink">{fmt(total)}</span>}
                 </div>
-                {rows.map(({ cat, n }) => {
-                  const paid = n.actual > 0;
+                {rows.map(({ p, paid }) => {
+                  const diff = paid ? round2(p.paid.amount - p.amount) : 0;
                   return (
-                    <div key={cat} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
-                      <button onClick={() => paid ? showItem('expenses', cat) : tickPlanned('expenses', cat, selectedYear, selectedMonth, n.budget)} aria-label={t('markPaidAria', { name: cat })}
+                    <div key={p.id} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
+                      <button onClick={() => paid ? openPlanSheet(p.id) : openPaySheet(p.id)} aria-label={t('markPaidAria', { name: p.cat })}
                         className={`w-6 h-6 rounded-full border-[1.5px] text-small leading-none ${paid ? 'bg-income border-income text-white' : 'border-strong text-transparent hover:border-income hover:text-income'}`}>✓</button>
-                      <ItemIcon spec={iconFor('expenses', cat)} tint={tintFor('expenses', cat)} size={28} />
-                      <button onClick={() => showItem('expenses', cat)} className="min-w-0 text-start">
-                        <span className={`block truncate text-body ${paid ? 'text-secondary' : 'text-primary'}`}>{cat}</span>
-                        <span className="block truncate text-small text-tertiary">{paid ? `${t('paidLabel')} · ${t('planLabel')} ${fmtCents(n.budget)}` : Number.isInteger(getMeta('expenses', cat).payDay) ? t('dueOn', { day: getMeta('expenses', cat).payDay }) : t('plannedNoDay', { date: new Date(2000, ALL_MONTHS.indexOf(selectedMonth), planDueDay(data)).toLocaleDateString(LOC_OF[lang] || 'de-DE', { day: 'numeric', month: 'short' }) })}</span>
+                      <ItemIcon spec={iconFor('expenses', p.cat)} tint={tintFor('expenses', p.cat)} size={28} />
+                      <button onClick={() => openPlanSheet(p.id)} className="min-w-0 text-start">
+                        <span className={`block truncate text-body ${paid ? 'text-secondary' : 'text-primary'}`}>{p.cat}{p.note ? <span className="text-tertiary"> · {p.note}</span> : null}</span>
+                        <span className="block truncate text-small text-tertiary">{paid
+                          ? <>{t('planPaidOn', { amount: fmtCents(p.paid.amount), date: new Date(p.paid.date + 'T12:00').toLocaleDateString(loc, { day: 'numeric', month: 'short' }) })}
+                              {Math.abs(diff) > 0.004 && <span className={diff > 0 ? 'text-warning-ink' : 'text-income'}> · {t(diff > 0 ? 'planOver' : 'planUnder', { amount: fmtCents(Math.abs(diff)) })}</span>}</>
+                          : t('planDueBy', { date: planDueText(p.ym) })}</span>
                       </button>
-                      <span className={`font-mono text-body ${paid ? 'text-primary' : 'text-secondary'}`}>{fmtCents(paid ? n.actual : n.budget)}</span>
+                      <span className={`font-mono text-body ${paid ? 'text-secondary' : 'text-primary'}`}>{fmtCents(paid ? p.paid.amount : p.amount)}</span>
                     </div>
                   );
                 })}
-                {idx >= planMonthIdx(data, nowI) && (
+                {idx >= planIdx && (
                   <button onClick={plan} className="w-full py-2 rounded-xl border border-dashed border-strong text-small text-accent">{t('plannedAdd')}</button>
                 )}
               </section>
