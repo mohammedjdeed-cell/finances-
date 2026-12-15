@@ -263,3 +263,79 @@
         </Modal>
       );
     }
+
+    // The app's own date picker (the browser's one ignored the theme). A month grid in a sheet:
+    // today ringed, the picked day filled, days with entries dotted, Today/Yesterday one tap away.
+    const LOC_OF = { en: 'en-US', ar: 'ar-SY-u-nu-latn', de: 'de-DE' };
+    const isoDay = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    const fmtDay = (iso, loc, long = false) => iso ? new Date(iso + 'T12:00').toLocaleDateString(loc, long
+      ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+      : { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== todayISO().slice(0, 4) ? { year: 'numeric' } : {}) }) : '';
+
+    function DatePickerSheet({ value, onPick, onClose, marks, title }) {
+      const { t, lang } = useTranslation();
+      const loc = LOC_OF[lang] || 'de-DE';
+      const today = todayISO();
+      const yest = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return isoDay(d); })();
+      const start = value || today;
+      const [view, setView] = useState(() => ({ y: +start.slice(0, 4), m: +start.slice(5, 7) - 1 }));
+      const step = (n) => setView(v => { const d = new Date(v.y, v.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+      const fw = 1; // Monday first, like the app's month calendar
+      const first = new Date(view.y, view.m, 1);
+      const lead = (first.getDay() - fw + 7) % 7;
+      const count = new Date(view.y, view.m + 1, 0).getDate();
+      const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => isoDay(new Date(view.y, view.m, i + 1)))];
+      while (cells.length % 7) cells.push(null);
+      const wk = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(loc, { weekday: 'narrow' }).format(new Date(2024, 0, 7 + fw + i)));
+      const pick = (iso) => { haptic('soft'); onPick(iso); onClose(); };
+      const onMonth = view.y === +today.slice(0, 4) && view.m === +today.slice(5, 7) - 1;
+      const chev = lang === 'ar' ? ['fa-chevron-right', 'fa-chevron-left'] : ['fa-chevron-left', 'fa-chevron-right'];
+      // Rendered into <body>: inside a card with a transform, a fixed sheet would be clipped to that card.
+      return ReactDOM.createPortal(
+        <Modal title={<span className="flex items-center gap-2"><i className="fa-regular fa-calendar text-accent"></i>{title || t('dateLabel')}</span>} onClose={onClose} size="sm:max-w-[22rem]" layer="z-[90]">
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => step(-1)} aria-label={t('prevMonth')} className="w-9 h-9 rounded-full text-secondary hover:bg-subtle hover:text-primary"><i className={`fa-solid ${chev[0]} text-small`}></i></button>
+            <div className="flex-1 text-center text-title font-semibold text-primary">{first.toLocaleDateString(loc, { month: 'long', year: 'numeric' })}</div>
+            <button type="button" onClick={() => step(1)} aria-label={t('nextMonth')} className="w-9 h-9 rounded-full text-secondary hover:bg-subtle hover:text-primary"><i className={`fa-solid ${chev[1]} text-small`}></i></button>
+          </div>
+          <div className="grid grid-cols-7 gap-y-1 text-center" role="grid">
+            {wk.map((w, i) => <div key={'w' + i} className="text-micro font-semibold uppercase text-tertiary py-1">{w}</div>)}
+            {cells.map((iso, i) => {
+              if (!iso) return <div key={'e' + i}></div>;
+              const on = iso === value, isToday = iso === today, has = marks && marks.has(iso);
+              return (
+                <div key={iso} className="flex justify-center">
+                  <button type="button" onClick={() => pick(iso)} aria-pressed={on} aria-label={fmtDay(iso, loc, true)}
+                    className={`relative w-10 h-10 rounded-full text-body tabular-nums transition active:scale-90 ${on ? 'bg-accent text-white font-semibold' : isToday ? 'ring-1 ring-inset ring-accent text-accent font-semibold hover:bg-accent/10' : iso > today ? 'text-tertiary hover:bg-subtle' : 'text-primary hover:bg-subtle'}`}>
+                    {+iso.slice(8)}
+                    {has && <span className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full ${on ? 'bg-white' : 'bg-accent'}`}></span>}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2 pt-1 border-t border-subtle">
+            {[[today, t('bkToday')], [yest, t('dpYesterday')]].map(([iso, lbl]) => (
+              <button key={iso} type="button" onClick={() => pick(iso)} className={`px-3 py-1.5 rounded-full text-small ${optionCls(value === iso)}`}>{lbl}</button>
+            ))}
+            {!onMonth && <button type="button" onClick={() => setView({ y: +today.slice(0, 4), m: +today.slice(5, 7) - 1 })} className="ms-auto text-small text-accent hover:underline">{t('dpThisMonth')}</button>}
+          </div>
+        </Modal>, document.body);
+    }
+
+    // A date field that opens DatePickerSheet. Looks like the app's inputs, works the same in light and dark.
+    function DateField({ value, onChange, marks, className = '', label, long = false, invalid = false }) {
+      const { t, lang } = useTranslation();
+      const [open, setOpen] = useState(false);
+      const loc = LOC_OF[lang] || 'de-DE';
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)} aria-label={label || t('dateLabel')} aria-haspopup="dialog"
+            className={`flex items-center gap-2 min-w-0 text-start bg-subtle border rounded-xl px-3 py-2 text-body text-primary hover:border-accent transition ${invalid ? 'border-expense' : 'border-subtle'} ${className}`}>
+            <i className="fa-regular fa-calendar text-small text-tertiary"></i>
+            <span className="flex-1 min-w-0 truncate">{value ? fmtDay(value, loc, long) : '–'}</span>
+          </button>
+          {open && <DatePickerSheet value={value} marks={marks} title={label} onPick={onChange} onClose={() => setOpen(false)} />}
+        </>
+      );
+    }

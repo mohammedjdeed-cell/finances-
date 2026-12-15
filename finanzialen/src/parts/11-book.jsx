@@ -7,6 +7,7 @@
         setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, kindForGroup,
         groupForKind, iconFor, tintFor, SAVINGS_RE, renderCalendar,
       } = useContext(AppContext);
+      const [pickDate, setPickDate] = useState(false);
 
       const shrinkImage = (file) => new Promise((resolve, reject) => {
         const img = new Image();
@@ -543,34 +544,39 @@
             </div>
 
             {(() => {
-              // The last 7 days as one even row, oldest to today; any other date through the date button above it.
+              // The last 7 days as one even row, oldest to today; the 8th tile opens the calendar for any other date
+              // and turns into that date once one is picked, so the picked day always shows in exactly one place.
               const days = Array.from({ length: 7 }, (_, i) => { const dt = new Date(); dt.setDate(dt.getDate() - 6 + i); return dt; });
               const older = !days.some(dt => isoOf(dt) === bk.date);
+              const od = new Date(bk.date + 'T12:00');
               return (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    {label(t('bkWhen'))}
-                    <label className={`relative flex items-center gap-1.5 px-2.5 py-1 rounded-full text-small cursor-pointer ${optionCls(older)}`}>
-                      <i className="fa-regular fa-calendar text-micro"></i>
-                      <span>{new Date(bk.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short', ...(bk.date.slice(0, 4) !== todayIso.slice(0, 4) ? { year: 'numeric' } : {}) })}</span>
-                      <i className="fa-solid fa-chevron-down text-micro opacity-60"></i>
-                      <input data-free type="date" value={bk.date} onChange={(e) => e.target.value && setB({ date: e.target.value })}
-                        onClick={(e) => { try { e.currentTarget.showPicker(); } catch (err) {} }}
-                        aria-label={t('bkOther')} className="absolute inset-0 opacity-0 cursor-pointer" />
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-7 gap-1.5">
+                  {label(t('bkWhen'))}
+                  <div className="grid grid-cols-8 gap-1.5">
                     {days.map((dt, i) => {
                       const iso = isoOf(dt);
                       return (
                         <button key={iso} type="button" onClick={() => setB({ date: iso })} aria-pressed={bk.date === iso}
                           className={`min-w-0 rounded-xl py-1.5 flex flex-col items-center gap-0.5 ${optionCls(bk.date === iso)}`}>
-                          <span className="text-micro leading-none">{i === 6 ? t('bkToday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
+                          <span className="text-micro leading-none truncate max-w-full">{i === 6 ? t('bkToday') : new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(dt)}</span>
                           <span className="text-title leading-none font-semibold">{dt.getDate()}</span>
                         </button>
                       );
                     })}
+                    <button type="button" onClick={() => setPickDate(true)} aria-pressed={older} aria-haspopup="dialog"
+                      aria-label={older ? fmtDay(bk.date, loc, true) : t('bkOther')} title={t('bkOther')}
+                      className={`min-w-0 rounded-xl py-1.5 flex flex-col items-center gap-0.5 ${optionCls(older)}`}>
+                      {older ? <>
+                        <span className="text-micro leading-none truncate max-w-full">{od.toLocaleDateString(loc, { month: 'short', ...(bk.date.slice(0, 4) !== todayIso.slice(0, 4) ? { year: '2-digit' } : {}) })}</span>
+                        <span className="text-title leading-none font-semibold">{od.getDate()}</span>
+                      </> : <>
+                        <span className="text-micro leading-none truncate max-w-full">{t('bkOther')}</span>
+                        <i className="fa-regular fa-calendar text-title leading-none"></i>
+                      </>}
+                    </button>
                   </div>
+                  {pickDate && <DatePickerSheet value={bk.date} title={t('bkWhen')} marks={new Set((data.tx || []).map(x => x.date))}
+                    onPick={(iso) => setB({ date: iso })} onClose={() => setPickDate(false)} />}
                 </div>
               );
             })()}

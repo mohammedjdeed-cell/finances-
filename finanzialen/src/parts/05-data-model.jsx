@@ -553,7 +553,13 @@
       }, [inline]);
       useEffect(() => {
         if (inline) return;
-        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        // Esc closes only the top sheet (a date picker over Add must not close Add too).
+        const onKey = (e) => {
+          if (e.key !== 'Escape') return;
+          const all = document.querySelectorAll('[role=dialog][aria-modal=true]');
+          if (all.length && dc.sheet.current && all[all.length - 1] !== dc.sheet.current) return;
+          onClose();
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
       }, [onClose, inline]);
