@@ -227,8 +227,8 @@
           amount = fmtCents(gv.spent);
           over = gv.target > 0 && gv.spent > gv.target;
           sub = gv.target <= 0 ? t('groupNoTarget')
-            : over ? t('groupOverSub', { amount: fmtCents(gv.spent - gv.target), target: fmt(gv.target) })
-            : t('groupTargetSub', { target: fmt(gv.target), left: fmtCents(gv.target - gv.spent) });
+            : over ? t('groupOverSub', { amount: fmtCents(gv.spent - gv.target), target: fmtCents(gv.target) })
+            : t('groupTargetSub', { target: fmtCents(gv.target), left: fmtCents(gv.target - gv.spent) });
           fill = gv.target > 0 ? Math.min(100, (gv.spent / gv.target) * 100) : 0;
         } else {
           amount = fmtCents(gv.total);
@@ -237,7 +237,7 @@
             : t('groupAllPaid');
           fill = gv.total > 0 ? Math.min(100, (gv.paid / gv.total) * 100) : 0;
         }
-        if (gv.planned > 0) sub = `${sub} · ${t('groupPlannedSub', { amount: fmtCents(gv.planned) })}`;
+        const plannedSub = gv.planned > 0 ? t('groupPlannedSub', { amount: fmtCents(gv.planned) }) : '';
 
         return (
           <section key={g.id} className="card overflow-hidden">
@@ -245,18 +245,22 @@
               <button
                 onClick={() => toggleBracket(g.id)}
                 aria-expanded={open}
-                className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-3 items-center text-start ps-3.5 pt-3 pb-2"
+                className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-x-3 items-start text-start ps-3.5 pt-3 pb-2"
               >
-                <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: hex }}></span>
-                <span className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <span className="text-title font-semibold text-primary break-words min-w-0">{groupName(g)}</span>
-                  <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
-                  <span className="text-small text-tertiary">{t('itemsCount', { n: gv.items.length })}</span>
-                  <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                <span className="w-2.5 h-2.5 rounded-[3px] mt-2" style={{ background: hex }}></span>
+                {/* Same two lines on every card: name, then kind · items · fold arrow. */}
+                <span className="min-w-0">
+                  <span className="block text-title font-semibold text-primary leading-snug break-words">{groupName(g)}</span>
+                  <span className="mt-1 flex items-center gap-1.5 whitespace-nowrap">
+                    <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
+                    <span className="text-small text-tertiary">{t('itemsCount', { n: gv.items.length })}</span>
+                    <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                  </span>
                 </span>
-                <span className="text-end">
+                <span className="text-end min-w-0 max-w-[60vw] sm:max-w-none">
                   <span className="block font-mono text-title font-semibold text-primary">{amount}</span>
                   <span className={`block text-small ${over ? 'text-expense' : 'text-secondary'}`}>{sub}</span>
+                  {plannedSub && <span className="block text-small text-warning-ink">{plannedSub}</span>}
                 </span>
               </button>
               <button
