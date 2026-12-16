@@ -12,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, untilPayday, recentTx,
+        setInsightsOpen, untilPayday, recentTx, setMonthPane,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -262,6 +262,48 @@
           </section>
         );
       };
+      // ---- Setup checklist: the few things the app needs to give honest numbers ----
+      // Shown only while a step is missing; each step opens the place where it's done.
+      const renderSetup = () => {
+        if (dismissed.setupDone || nowIdx < 0) return null;
+        const p = TIMELINE[nowIdx];
+        const has = (type, ok) => data.categories[type].some(c => { const n = getNode(type, c, p.yr, p.m); return (n.budget > 0 || n.actual > 0) && ok(c); });
+        const groupKind = (c) => (data.groups.find(g => g.id === getMeta('expenses', c).bracket) || {}).kind;
+        const steps = [
+          ['payday', 'fa-calendar-day', Number.isInteger(data.payday), () => setView('more')],
+          ['income', 'fa-arrow-down', has('incomes', () => true), () => { setMonthPane('incomes'); setView('month'); }],
+          ['bills', 'fa-file-invoice', has('expenses', c => groupKind(c) === 'fixed'), () => { setMonthPane('expenses'); setView('month'); }],
+          ['limit', 'fa-basket-shopping', data.groups.some(g => g.kind === 'variable' && getTarget(g.id, p.yr, p.m) > 0), () => { setMonthPane('expenses'); setView('month'); }],
+          ['accounts', 'fa-building-columns', data.accounts.some(a => a.updated), () => setView('more')]
+        ];
+        const open = steps.filter(x => !x[2]);
+        if (!open.length) return null;
+        const done = steps.length - open.length;
+        return (
+          <section className="card p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-title font-semibold text-primary">{t('setupTitle')}</div>
+                <div className="text-small text-secondary">{t('setupSub', { n: done, m: steps.length })}</div>
+              </div>
+              <button onClick={() => dismiss('setupDone')} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle shrink-0"><i className="fa-solid fa-xmark text-small"></i></button>
+            </div>
+            <div className="h-1.5 rounded-full bg-subtle overflow-hidden"><div className="h-full bg-income rounded-full" style={{ width: `${done / steps.length * 100}%` }}></div></div>
+            <div className="space-y-1">
+              {open.map(([k, icon, , go]) => (
+                <button key={k} onClick={go} className="w-full flex items-center gap-3 rounded-xl bg-subtle/50 hover:bg-subtle px-3 py-2 text-start">
+                  <span className="w-8 h-8 rounded-full bg-surface flex items-center justify-center text-accent shrink-0"><i className={`fa-solid ${icon} text-small`}></i></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body text-primary">{t('setup_' + k)}</span>
+                    <span className="block text-small text-tertiary leading-snug">{t('setupWhy_' + k, { day: paydayOf(data) })}</span>
+                  </span>
+                  <i className="fa-solid fa-chevron-right text-micro text-tertiary rtl:rotate-180"></i>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      };
       // ---- Due before payday: bills, overdue bills, plans and late income, each with its ✓ ----
       const renderBeforePayday = () => {
         if (!up) return null;
@@ -401,6 +443,7 @@
                 </div>
               </section>
             )}
+            {renderSetup()}
             {renderPayday()}
             {renderBeforePayday()}
           </div>

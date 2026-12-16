@@ -270,7 +270,7 @@
             </div>
             <div className="pe-3.5 pb-3 ps-9">
               <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
-                <div className="h-full rounded-full transition-all" style={{ width: `${fill}%`, background: over ? COLOR.expense : hex }}></div>
+                <div className="h-full rounded-full transition-all" style={{ width: `${fill}%`, background: over ? COLOR.expense : isVar && gv.target > 0 ? (fill >= 80 ? COLOR.warning : COLOR.income) : hex }}></div>
               </div>
             </div>
 
@@ -390,7 +390,7 @@
         );
       };
 
-      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast, moveItems } = MB;
+      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast, moveItems, flow } = MB;
       const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0;
       // ---- Month summary: where this month ends, or where it stands now (moved here from Home) ----
       const nowMode = availableNow !== null && balanceView === 'now';
@@ -483,6 +483,30 @@
                 ))}
               </div>
             )}
+            {!beforeStart && flow.income > 0.004 && (() => {
+              // The flow bar: this month's income split into bills, everyday spending, plans, savings and what's free.
+              const parts = [
+                ['bills', flow.bills, 'rgb(var(--viz-needs))', 'out'], ['everyday', flow.everyday, 'rgb(var(--viz-wants))', 'out'],
+                ['planned', flow.planned, 'rgb(var(--viz-once))', 'out'], ['saved', flow.saved, 'rgb(var(--viz-debt))', 'moves'],
+                ['free', Math.max(0, flow.free), 'rgb(var(--viz-left))', 'all']
+              ].filter(x => x[1] > 0.004);
+              const total = Math.max(flow.income, parts.reduce((a, x) => a + x[1], 0));
+              return (
+                <div className="space-y-2">
+                  <div className="flex h-2.5 rounded-full overflow-hidden bg-subtle gap-px" role="img" aria-label={t('flowTitle')}>
+                    {parts.map(([k, v, c]) => <div key={k} style={{ width: `${v / total * 100}%`, background: c }}></div>)}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1">
+                    {parts.map(([k, v, c, focus]) => (
+                      <button key={k} type="button" onClick={() => openHow(focus)} className="flex items-center gap-1.5 text-small text-secondary hover:text-primary">
+                        <span className="w-2 h-2 rounded-full" style={{ background: c }}></span>{t('flow_' + k)} <span className="font-mono text-primary">{fmt(v)}</span>
+                      </button>
+                    ))}
+                    {flow.free < -0.004 && <span className="text-small font-medium text-expense">{t('flowShort', { amount: fmt(-flow.free) })}</span>}
+                  </div>
+                </div>
+              );
+            })()}
             {heroDetails && !beforeStart && (
               <div className="rounded-xl border border-subtle p-3 text-small font-mono space-y-1.5">
                 {detailRows.map(l => (
@@ -605,7 +629,17 @@
                   </div>
                 );
               })()}
-              {activeGroups.map(renderGroup)}
+              {activeGroups.map((gv, i) => {
+                // A small heading where the kind changes: bills, everyday spending, one-offs.
+                const kind = gv.g.kind, first = i === 0 || activeGroups[i - 1].g.kind !== kind;
+                const label = kind === 'fixed' ? t('kindFixed') : kind === 'oneoff' ? t('kindOneoff') : t('kindVariable');
+                return (
+                  <React.Fragment key={gv.g.id}>
+                    {first && expFilter === 'all' && <h3 className="pt-1 px-1 text-small font-semibold uppercase tracking-wide text-tertiary">{label}</h3>}
+                    {renderGroup(gv)}
+                  </React.Fragment>
+                );
+              })}
               {emptyGroups.length > 0 && (
                 <div className="rounded-2xl border border-dashed border-strong/60 p-3">
                   <button onClick={() => setShowEmpty(p => ({ ...p, __groups: !p.__groups }))} aria-expanded={!!showEmpty.__groups}
