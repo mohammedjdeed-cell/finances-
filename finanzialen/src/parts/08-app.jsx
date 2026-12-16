@@ -656,6 +656,7 @@
           projectedEx += planned;
           flex.plan += planned;
           flex.expected += planned;
+          flex.planned = planned;
 
           const actualNet = actualIn - actualEx;
           const projectedNet = projectedIn - projectedEx;
@@ -3224,7 +3225,9 @@
           { label: carriedLabel, text: fmtBalance(cm.startBal), cls: cm.startBal < 0 ? 'text-expense' : 'text-primary' },
           { label: t('lineIncome'), text: `+ ${fmt(cm.projectedIn)}`, cls: 'text-income' },
           { label: t('lineFixed'), text: `− ${fmt(cm.fixed.expected)}`, cls: 'text-expense' },
-          { label: t('lineFlex'), text: `− ${fmt(cm.flex.expected)}`, cls: 'text-expense' }
+          { label: t('lineFlex'), text: `− ${fmt(cm.flex.expected - (cm.flex.planned || 0))}`, cls: 'text-expense' },
+          // Open plans stand alone; once paid they are entries on their item and count above.
+          ...(cm.flex.planned > 0 ? [{ label: t('linePlanned'), text: `− ${fmt(cm.flex.planned)}`, cls: 'text-expense', planned: true }] : [])
         ];
         // What should be in the accounts right now, according to what's recorded so far.
         const availableNow = !beforeStart && monthStatus(selectedYear, selectedMonth) === 'current'

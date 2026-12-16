@@ -472,7 +472,7 @@
               <div className="rounded-xl border border-subtle p-3 text-small font-mono space-y-1.5">
                 {detailRows.map(l => (
                   <div key={l.label} className="flex items-center justify-between gap-3">
-                    <span className="font-sans text-secondary">{l.label}</span><span className={l.cls}>{l.text}</span>
+                    <span className={`font-sans ${l.planned ? 'text-warning-ink' : 'text-secondary'}`}>{l.planned && <i className="fa-solid fa-flag text-micro me-1.5"></i>}{l.label}</span><span className={l.cls}>{l.text}</span>
                   </div>
                 ))}
                 <div className="flex items-center justify-between gap-3 border-t border-strong pt-1.5 font-semibold">
