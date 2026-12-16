@@ -82,12 +82,12 @@
       };
       // The savings item for moves into a savings account (expense) and back out (income).
       const ensureSavingsItem = (d, type) => {
-        const existing = d.categories[type].find(c => SAVINGS_RE.test(c));
-        if (existing) return existing;
+        const existing = d.categories[type].find(c => d.meta[type][c]?.move === 'savings') || d.categories[type].find(c => SAVINGS_RE.test(c));
+        if (existing) { if (d.meta[type][existing]) d.meta[type][existing].move = 'savings'; return existing; }
         const name = type === 'expenses' ? t('savingsOutItem') : t('savingsInItem');
         d.categories[type].push(name);
-        d.meta[type][name] = type === 'expenses' ? metaForGroup(d.groups, resolveGroup(d.groups, 'savings|oneoff').id, null, false)
-          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null };
+        d.meta[type][name] = type === 'expenses' ? { ...metaForGroup(d.groups, resolveGroup(d.groups, 'savings|oneoff').id, null, false), move: 'savings' }
+          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null, move: 'savings' };
         TIMELINE.forEach(({ yr, m }) => { const byCat = d.values[yr][type][name] || (d.values[yr][type][name] = {}); if (!byCat[m]) byCat[m] = emptyNode(); });
         return name;
       };
@@ -148,9 +148,10 @@
         if (parts.length && partSum >= amount - 0.004) { haptic('error'); setBk(prev => ({ ...prev, err: 'split' })); return; }
         const mainAmount = Math.round((amount - partSum) * 100) / 100;
         // Bought at a shop that sells everything: the shop goes into the note.
-        const shop = (bk.shop || '').trim();
-        const note = [shop && !bk.note.toLowerCase().includes(shop.toLowerCase()) ? shop : '', bk.note.trim()].filter(Boolean).join(' · ');
-        const base = { date: bk.date, type, who: WHO.includes(bk.who) ? bk.who : null, note, source: 'manual', account: bk.account || null };
+        // The shop is kept as the entry's payee (the item says what was bought).
+        const shop = type === 'expenses' ? (bk.shop || '').trim().slice(0, 60) : '';
+        const note = bk.note.trim();
+        const base = { date: bk.date, type, who: WHO.includes(bk.who) ? bk.who : null, note, source: 'manual', account: bk.account || null, ...(shop ? { payee: shop } : {}) };
         const tx = { id: newTxId(), cat, amount: mainAmount, ...base };
         const partTx = parts.map((p, i) => ({ id: newTxId() + '_' + i, cat: p.cat, amount: p.amount, ...base }));
         mutateWithUndo(d => {
@@ -199,6 +200,27 @@
       const curKind = bk.kind || (type === 'incomes' ? 'oneoff' : 'purchase');
       const isPlan = type === 'expenses' && bk.mode === 'plan';
       const filtered = q ? items.filter(c => c.toLowerCase().includes(q)).sort((a, b) => matchRank(b) - matchRank(a)) : items.filter(c => kindOf(c) === curKind);
+      // Shops you've bought at (payees), each with the item it's used for most: tap one to fill both.
+      const payees = useMemo(() => {
+        const by = {};
+        (data.tx || []).forEach(x => {
+          if (x.type !== 'expenses' || !x.payee || !data.categories.expenses.includes(x.cat)) return;
+          const k = x.payee.toLowerCase(), e = by[k] || (by[k] = { name: x.payee, n: 0, cats: {} });
+          e.n++; e.cats[x.cat] = (e.cats[x.cat] || 0) + 1;
+        });
+        return Object.values(by).map(e => ({ name: e.name, n: e.n, cat: Object.entries(e.cats).sort((a, b) => b[1] - a[1])[0][0] }))
+          .filter(e => !data.categories.expenses.some(c => c.toLowerCase() === e.name.toLowerCase())).sort((a, b) => b.n - a.n);
+      }, [data.tx, data.categories.expenses]);
+      const payeeTiles = type !== 'expenses' ? [] : q ? payees.filter(e => e.name.toLowerCase().includes(q)).slice(0, 8)
+        : curKind === 'purchase' && data.tidied ? payees.slice(0, 6) : [];
+      // After tidying, a shop from the directory goes to the item for its kind of thing (Rewe → Groceries).
+      const tidyItemFor = (name) => {
+        if (!data.tidied) return null;
+        const tg = tidyTargetFor(name);
+        if (!tg) return null;
+        const want = t('tidy_' + tg.key).toLowerCase();
+        return data.categories.expenses.find(c => c.toLowerCase() === want) || null;
+      };
       let shown = q || bk.all ? filtered : filtered.slice(0, 11);
       // An item picked from elsewhere (e.g. "+" in Month) is always visible and selected.
       if (bk.cat && bk.cat !== '__new' && !shown.includes(bk.cat) && items.includes(bk.cat)) shown = [bk.cat, ...shown.slice(0, 10)];
@@ -331,7 +353,7 @@
                   </button>
                 )}
               </div>
-              {q && <div className="text-small text-tertiary">{t('bkFound', { n: filtered.length })}</div>}
+              {q && <div className="text-small text-tertiary">{t('bkFound', { n: filtered.length + payeeTiles.length })}</div>}
               <div className={`grid grid-cols-3 sm:grid-cols-4 gap-1.5 ${bk.err === 'cat' ? 'rounded-xl ring-2 ring-expense/40 p-1' : ''}`}>
                 {shown.map(c => {
                   const on = bk.cat === c;
@@ -342,6 +364,17 @@
                       className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
                       <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
                       <span className="w-full text-center text-small leading-tight truncate">{c}</span>
+                    </button>
+                  );
+                })}
+                {payeeTiles.map(e => {
+                  const on = bk.cat === e.cat && bk.shop === e.name;
+                  return (
+                    <button key={'p:' + e.name} type="button" onClick={() => setB({ cat: e.cat, shop: e.name, newName: '', kind: kindOf(e.cat), paidNow: true })}
+                      className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
+                      <ItemIcon spec={autoIcon(e.name) || iconFor('expenses', e.cat)} tint={tintFor('expenses', e.cat)} size={30} />
+                      <span className="w-full text-center text-small leading-tight truncate">{e.name}</span>
+                      <span className="w-full text-center text-micro text-tertiary leading-tight truncate">{e.cat}</span>
                     </button>
                   );
                 })}
@@ -361,7 +394,7 @@
                   // Everyday shopping (supermarkets, drugstores) is what people add most.
                   return m + Math.min(8, gUse[resolveGroup(data.groups, e[1]).id] || 0) + (e[1] === 'groceries' ? 4 : 0);
                 };
-                const all = merchantMatch(bk.q, data.categories[type] || [], type).sort((a, b) => score(b) - score(a) || MERCHANTS.indexOf(a) - MERCHANTS.indexOf(b));
+                const all = merchantMatch(bk.q, data.categories[type] || [], type).filter(e => !payeeTiles.some(p => p.name.toLowerCase() === e[0].toLowerCase())).sort((a, b) => score(b) - score(a) || MERCHANTS.indexOf(a) - MERCHANTS.indexOf(b));
                 // With your own items already matching, keep the extra ideas short.
                 const limit = bk.moreSugg ? 20 : filtered.length ? 3 : 6;
                 const sugg = all.slice(0, limit);
@@ -375,7 +408,8 @@
                         const spec = autoIcon(name) || (dom ? { kind: 'brand', text: name.slice(0, 2), bg: '#334155', fg: '#FFFFFF', logo: 'web:' + dom } : null) || { kind: 'symbol', icon: GROUP_ICONS[g.id] || 'fa-tag' };
                         const on = bk.cat === '__new' && bk.newName === name;
                         return (
-                          <button key={name} type="button" onClick={() => { const k = kindForGroup(type, g.id); setB({ cat: '__new', autoNew: false, newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
+                          <button key={name} type="button" onClick={() => { const own = type === 'expenses' && tidyItemFor(name); if (own) { setB({ cat: own, shop: name, newName: '', kind: kindOf(own), paidNow: true }); return; }
+                            const k = kindForGroup(type, g.id); setB({ cat: '__new', autoNew: false, newName: name, newGroup: g.id, kind: k, paidNow: k !== 'onebill' }); }}
                             className={`flex items-center gap-2 ps-1.5 pe-3 py-1 rounded-full ${optionCls(on)}`}>
                             <ItemIcon spec={spec} tint={type === 'incomes' ? COLOR.income : GROUP_HEX[g.color] || COLOR.muted} size={22} />
                             <span className="text-small text-primary">{name}</span>

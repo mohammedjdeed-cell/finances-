@@ -73,6 +73,38 @@
       const delta = Math.round(since.reduce((s, x) => s + (x.type === 'incomes' ? x.amount : -x.amount), 0) * 100) / 100;
       return { balance: Math.round((base + delta) * 100) / 100, since, delta };
     };
+    // Money moves: money that changes hands but is neither earned nor spent. A loan (borrowed, lent,
+    // paid back), money taken from or put into savings, and a rent deposit you get back one day.
+    // They still move the balance, but they never count as income or spending.
+    const MOVE_KINDS = ['loan', 'savings', 'deposit'];
+    const MOVE_SAVINGS_RE = /saving|spar(?!kasse)|ersparnis|ادخار|توفير/i;
+    const MOVE_LOAN_RE = /loan|darlehen|verliehen|geliehen|lent to|borrow|rückzahlung|repayment|دين|سداد|إقراض|قرض/i;
+    const MOVE_DEPOSIT_RE = /kaution|deposit|تأمين/i;
+    // A first guess from the item's name (and loans booked from the IOU list); the item's settings can change it.
+    const guessMove = (cat, loanItems = []) => {
+      if (loanItems.includes(cat) || MOVE_LOAN_RE.test(cat)) return 'loan';
+      if (MOVE_SAVINGS_RE.test(cat)) return 'savings';
+      if (MOVE_DEPOSIT_RE.test(cat)) return 'deposit';
+      return null;
+    };
+    // Tidy up items: one item per kind of thing bought, and the shop kept on each entry as its payee.
+    // First rule that matches wins (so "christmas markt" is fun, not food, and DM is care, not groceries).
+    // group: where a new target item goes (made when missing). generic: a name that is a kind of thing,
+    // not a shop, so it doesn't become a payee.
+    const TIDY_TARGETS = [
+      { key: 'entertainment', group: 'leisure', re: /christmas|weihnacht|kino|cinema|unterhaltung|entertain|konzert|concert|freizeit|ترفيه/i },
+      { key: 'eatingOut', group: 'leisure', re: /essen im|eating out|restaurant|caf[eé](?![a-z])|imbiss|burger|pizza|d[öo]ner|lieferando|wolt|mcdonald|\bkfc\b|bistro|مطعم/i },
+      { key: 'gifts', group: 'leisure', re: /geschenk|gift|toys|spielzeug|smyths|هدي/i },
+      { key: 'familySupport', group: 'family', re: /syria|syrien|family|familie|eltern|parents|سوريا|أهل/i },
+      { key: 'care', group: 'personal', re: /\bdm\b|rossmann|drogerie|apothe|pharm|gesundheit|health|beauty|kosmetik|medical|medizin|\barzt|iud|intrauterine|friseur|barber|صحة|صيدلية/i },
+      { key: 'clothes', group: 'clothing', re: /kleid|cloth|klamott|schuh|shoe|jacke|jeans|new\s*yorker|c\s*&\s*a\b|deichmann|jack\s*&\s*jones|h\s*&\s*m\b|primark|zara|\bkik\b|takko|zalando|ملابس/i },
+      { key: 'furniture', group: 'household', re: /furniture|m[öo]bel|jysk|ikea|\bpoco\b|sofa|matratze|أثاث/i },
+      { key: 'homeElectronics', group: 'household', re: /electronic|elektro|media\s*markt|saturn|conrad/i },
+      { key: 'householdItems', group: 'household', re: /\baction\b|\btedi\b|\bkodi\b|kitchen|k[üu]che|amazon|haushalt|household|hausrat|personal items|woolworth|tk\s*maxx|\bdeko/i },
+      { key: 'groceries', group: 'groceries', re: /lebensmittel|grocer|\bfood|b[äa]cker|bakery|butcher|metzger|fleisch|asia|markt|\bmate\b|netto|\blidl|edeka|\baldi\b(?!\s*talk)|\brewe|kaufland|penny|obst|gem[üu]se|supermar|خضار|بقال/i }
+    ];
+    const TIDY_GENERIC_RE = /lebensmittel|kleidung|geschenk|unterhaltung|gesundheit|electronic|furniture|items|essen im|sending|family|familie|christmas|weihnacht/i;
+    const tidyTargetFor = (cat) => TIDY_TARGETS.find(x => x.re.test(cat)) || null;
     const variableExpected = (spent, target, yr, m) =>
       monthStatus(yr, m) === 'past' ? spent : Math.max(spent, target);
 

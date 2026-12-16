@@ -10,6 +10,7 @@
         ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT,
       } = useContext(AppContext);
 
+      const [tidyOpen, setTidyOpen] = useState(false);
       const handleSettleIou = (id) => {
         mutateWithUndo(d => {
           const x = d.ious.find(i => i.id === id);
@@ -366,6 +367,7 @@
                   ['fa-wand-magic-sparkles', t('askTitle'), () => { setAskError(''); setAskModal(true); }],
                   ['fa-icons', iconBusy ? t('askThinking') : `${t('iconsAiTool')}${unmatchedItems().length ? ` (${unmatchedItems().length})` : ''}`, () => suggestIcons(unmatchedItems())],
                   ['fa-file-import', t('importTitle'), openImport],
+                  ['fa-broom', t('tdyTitle'), () => setTidyOpen(true)],
                   ['fa-folder-plus', t('toolGroups'), () => openGroupModal()],
                   ['fa-gear', t('toolSettings'), () => setIsBurgerOpen(true)]
                 ].map(([icon, label, fn]) => (
@@ -378,6 +380,7 @@
               </div>
             ))}
           </div>
+          {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
         </div>
       );
     }
