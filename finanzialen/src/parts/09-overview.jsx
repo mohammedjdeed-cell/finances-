@@ -184,41 +184,63 @@
       const [dueAll, setDueAll] = useState(false);
       const loc = LOC_OF[lang] || 'de-DE';
       const dayText = (d) => d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
+      const [freeOpen, setFreeOpen] = useState(false);
+      // Free money: what you can spend today without touching a bill, a plan, a spending limit or savings.
       const renderPayday = () => {
         if (!up) return null;
-        const short = up.left < 0;
-        const rows = [
-          [up.real ? t('upMoneyReal') : t('upMoneyApp'), up.money, '', 'text-primary'],
-          [t('upDue'), up.dueSum, '− ', 'text-expense'],
-          ...(up.inSum > 0 ? [[t('upIn'), up.inSum, '+ ', 'text-income']] : [])
-        ];
+        const short = up.free < 0;
+        const line = (label, v, sign, cls, extra) => (
+          <div className="flex items-center justify-between gap-3 text-small">
+            <span className="text-secondary flex items-center gap-1.5 min-w-0">{label}{extra}</span>
+            <span className={`font-mono shrink-0 ${cls}`}>{sign}{fmt(v)}</span>
+          </div>
+        );
+        const sub = (label, v, neg) => (
+          <div className="flex items-center justify-between gap-3 border-t border-subtle pt-1.5 text-small font-semibold">
+            <span className="text-primary">= {label}</span>
+            <span className={`font-mono ${neg ? 'text-expense' : 'text-primary'}`}>{fmt(v)}</span>
+          </div>
+        );
         return (
           <section className="card p-5 space-y-4">
             <div>
-              <div className="text-small text-secondary">{t('upTitle')}</div>
+              <div className="text-small text-secondary">{t('freeTitle')}</div>
               <div className={`mt-1.5 text-display leading-none font-semibold tracking-tight font-mono ${short ? 'text-expense' : 'text-primary'}`}>
-                <AnimatedNumber value={up.left} format={fmtBalance} />
+                <AnimatedNumber value={up.free} format={fmtBalance} />
               </div>
               <div className="mt-2 text-small text-secondary">
                 {up.daysLeft === 1 ? t('upSub1', { date: dayText(up.payDate) }) : t('upSub', { date: dayText(up.payDate), n: up.daysLeft })}
-                {!short && up.left > 0 && <> · <span className="text-primary font-medium">{t('upPerDay', { amount: fmt(up.perDay) })}</span></>}
               </div>
-              {short && <div className="mt-1 text-small font-medium text-expense">{t('upShort', { amount: fmt(-up.left) })}</div>}
+              {up.limitSum > 0 && (
+                <div className="mt-1 text-small text-secondary">{t('freeLimitsLine', { amount: fmt(up.limitSum), day: fmt(up.perDayLimits) })}</div>
+              )}
+              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
             </div>
             <div className="rounded-xl bg-subtle/60 px-3.5 py-3 space-y-1.5">
-              {rows.map(([label, v, sign, cls]) => (
-                <div key={label} className="flex items-center justify-between gap-3 text-small">
-                  <span className="text-secondary">{label}</span>
-                  <span className={`font-mono ${cls}`}>{sign}{fmt(v)}</span>
+              {line(up.real ? t('upMoneyReal') : t('upMoneyApp'), up.money, '', 'text-primary')}
+              {line(t('upDue'), up.dueSum, '− ', 'text-expense')}
+              {up.inSum > 0 && line(t('upIn'), up.inSum, '+ ', 'text-income')}
+              {sub(t('freeAfterBills'), up.left, up.left < 0)}
+              {up.limits.length > 0 && (
+                <button type="button" onClick={() => setFreeOpen(v => !v)} aria-expanded={freeOpen} className="w-full text-start">
+                  {line(t('freeLimits'), up.limitSum, '− ', 'text-expense', <i className={`fa-solid fa-chevron-down text-micro text-tertiary transition-transform ${freeOpen ? 'rotate-180' : ''}`}></i>)}
+                </button>
+              )}
+              {freeOpen && (
+                <div className="ps-3 space-y-1 border-s-2 border-subtle">
+                  {up.limits.map(x => (
+                    <div key={x.g.id} className="flex items-center justify-between gap-3 text-small">
+                      <span className="text-tertiary truncate">{groupName(x.g)} · {t('freeLimitRow', { rest: fmt(x.restMonth), target: fmt(x.target) })}</span>
+                      <span className="font-mono text-tertiary shrink-0">{fmt(x.share)}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-              <div className="flex items-center justify-between gap-3 border-t border-subtle pt-1.5 text-small font-semibold">
-                <span className="text-primary">= {t('upTitle')}</span>
-                <span className={`font-mono ${short ? 'text-expense' : 'text-primary'}`}>{fmt(up.left)}</span>
-              </div>
+              )}
+              {up.saveSum > 0 && line(t('freeSave'), up.saveSum, '− ', 'text-expense')}
+              {sub(t('freeTitle'), up.free, short)}
             </div>
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <Hint label={t('howCalc')} text={t('upHint')} />
+              <Hint label={t('howCalc')} text={t('freeHint')} />
               <button onClick={openBalanceModal} className="text-small text-accent hover:underline">✎ {t('fixBalanceBtn')}</button>
             </div>
           </section>
@@ -309,9 +331,9 @@
           {!recentTx.length && <p className="text-small text-tertiary py-1">{t('recentNone')}</p>}
           {recentTx.map(x => (
             <button key={x.id} onClick={() => showItem(x.type, x.cat)} className="w-full grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1 text-start rounded-lg hover:bg-subtle/60">
-              <ItemIcon spec={iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />
+              <ItemIcon spec={(x.payee && autoIcon(x.payee)) || iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />
               <span className="min-w-0">
-                <span className="block text-body text-primary truncate">{x.cat}{x.note ? <span className="text-tertiary"> · {x.note}</span> : null}</span>
+                <span className="block text-body text-primary truncate">{x.payee ? <>{x.payee}<span className="text-tertiary"> · {x.cat}</span></> : x.cat}{x.note ? <span className="text-tertiary"> · {x.note}</span> : null}</span>
                 <span className="block text-small text-tertiary truncate">{[new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), x.who ? whoLabel(x.who) : ''].filter(Boolean).join(' · ')}</span>
               </span>
               <span className={`font-mono text-body ${x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{x.type === 'incomes' ? '+' : '−'} {fmtCents(x.amount)}</span>

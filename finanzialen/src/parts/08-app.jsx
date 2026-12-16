@@ -2929,7 +2929,30 @@
         const dueSum = round2(due.reduce((a, x) => a + x.amount, 0));
         const inSum = round2(incoming.reduce((a, x) => a + x.amount, 0));
         const left = round2(money - dueSum + inSum);
-        return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft };
+        // Free money: what's left once the spending limits until payday are also kept back, and the savings
+        // still to set aside this month. Limits count only their part up to payday (a limit is per month).
+        const pos = TIMELINE[nowIdx], dim = getDaysInMonth(pos.yr, pos.m), restDays = dim - today + 1;
+        const next = TIMELINE[nowIdx + 1];
+        const limits = data.groups.filter(g => g.kind === 'variable').map(g => {
+          const cats = data.categories.expenses.filter(c => { const mt = getMeta('expenses', c); return mt.bracket === g.id && !mt.move && !mt.oneTime; });
+          const target = getTarget(g.id, pos.yr, pos.m);
+          const spent = cats.reduce((a2, c) => a2 + periodSpent(c, pos.yr, pos.m), 0);
+          const restMonth = Math.max(0, target - spent);
+          // Before payday this month: the share of what's left for the days until payday.
+          // From payday on: the rest of this month, plus next month's limit up to the day before payday.
+          const share = afterPay
+            ? restMonth + (next ? getTarget(g.id, next.yr, next.m) * Math.max(0, pd - 1) / getDaysInMonth(next.yr, next.m) : 0)
+            : restMonth * Math.min(1, daysLeft / restDays);
+          return { g, target, spent: round2(spent), restMonth: round2(restMonth), share: round2(share) };
+        }).filter(x => x.target > 0 || x.spent > 0);
+        const limitSum = round2(limits.reduce((a2, x) => a2 + x.share, 0));
+        // Savings first: the share of this month's real income to save, minus what already went to savings.
+        const realIncome = data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((a2, c) => a2 + expectedIncome(getNode('incomes', c, pos.yr, pos.m)), 0);
+        const saved = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((a2, c) => a2 + getNode('expenses', c, pos.yr, pos.m).actual, 0);
+        const saveSum = data.health.savePct > 0 ? round2(Math.max(0, realIncome * data.health.savePct / 100 - saved)) : 0;
+        const free = round2(left - limitSum - saveSum);
+        return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft,
+          limits, limitSum, saveSum, free, perDayLimits: limitSum / daysLeft };
       }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
       // The last few entries, newest first (entries booked for later days wait for their day).
       const recentTx = useMemo(() => {
