@@ -224,6 +224,16 @@
         imported: Array.isArray(raw?.imported) ? raw.imported.filter(k => typeof k === 'string') : [],
         // Bank lines from an import that still wait for an item (sorted later from Today).
         inbox: Array.isArray(raw?.inbox) ? raw.inbox.filter(x => x && typeof x.id === 'string' && typeof x.date === 'string' && typeof x.amount === 'number') : [],
+        // Banks connected through Enable Banking: one entry per bank sign-in (session), with its accounts
+        // and which app account and person each one feeds.
+        bank: { links: (Array.isArray(raw?.bank?.links) ? raw.bank.links : [])
+          .filter(l => l && typeof l.session === 'string' && Array.isArray(l.accounts))
+          .map(l => ({ session: l.session, bank: typeof l.bank === 'string' ? l.bank : '', country: typeof l.country === 'string' ? l.country : 'DE',
+            validUntil: typeof l.validUntil === 'string' ? l.validUntil : '',
+            accounts: l.accounts.filter(a => a && typeof a.uid === 'string').map(a => ({
+              uid: a.uid, name: typeof a.name === 'string' ? a.name : '', iban: typeof a.iban === 'string' ? a.iban : '',
+              appAcct: typeof a.appAcct === 'string' ? a.appAcct : '', who: WHO.includes(a.who) ? a.who : 'me',
+              on: a.on !== false, lastSync: typeof a.lastSync === 'string' ? a.lastSync : '' })) })) },
         // Change history: when which amount was changed, by whom (newest last).
         log: pruneDeletedFromLog((Array.isArray(raw?.log) ? raw.log : []).filter(e => e && typeof e.t === 'string' && typeof e.k === 'string'), Array.isArray(raw?.tx) ? raw.tx.filter(x => x && typeof x.id === 'string') : []).slice(-LOG_MAX),
         // Icon chosen per item name (by hand or by the AI); others are picked automatically.

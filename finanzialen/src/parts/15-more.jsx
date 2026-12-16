@@ -8,7 +8,7 @@
         setNewLoan, setLoanBookPos, applyLoanMoney, loanMoneyState, iconBusy, suggestIcons, panel,
         accountsTotal, savingsTotal, appNow, accountCheck, liveBal, useAccountsAsReal, tidyMoves, renderHealthLink,
         ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT,
-        setRulesOpen, setInboxOpen,
+        setRulesOpen, setInboxOpen, setBankOpen,
       } = useContext(AppContext);
 
       const [tidyOpen, setTidyOpen] = useState(false);
@@ -91,6 +91,12 @@
                 <button onClick={openImport} className="w-full flex items-center gap-3 rounded-xl bg-accent/10 border border-accent/30 px-3 py-2.5 text-start">
                   <span className="w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center shrink-0"><i className="fa-solid fa-file-import text-body"></i></span>
                   <span className="flex-1 min-w-0"><span className="block text-body font-semibold text-primary">{t('importTitle')}</span><span className="block text-small text-secondary">{t('acctImportHint')}</span></span>
+                  <i className="fa-solid fa-chevron-right rtl:rotate-180 text-micro text-tertiary"></i>
+                </button>
+                <button onClick={() => setBankOpen(true)} className="w-full flex items-center gap-3 rounded-xl border border-subtle px-3 py-2.5 text-start hover:bg-subtle/60">
+                  <span className="w-8 h-8 rounded-full bg-subtle text-secondary flex items-center justify-center shrink-0"><i className="fa-solid fa-building-columns text-body"></i></span>
+                  <span className="flex-1 min-w-0"><span className="block text-body font-semibold text-primary">{t('bankTitle')}</span>
+                    <span className="block text-small text-secondary">{data.bank.links.length ? data.bank.links.map(l => l.bank).join(', ') : t('bankHint')}</span></span>
                   <i className="fa-solid fa-chevron-right rtl:rotate-180 text-micro text-tertiary"></i>
                 </button>
                 {data.accounts.length === 0 ? (

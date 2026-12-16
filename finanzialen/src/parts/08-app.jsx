@@ -1711,6 +1711,75 @@
         document.head.appendChild(el);
       });
 
+      // Turns bank lines (from a statement file or straight from the bank) into the import review rows.
+      const prepareLines = (lines, src) => {
+        const seen = new Set([...data.imported, ...(data.inbox || []).map(x => x.importKey)]);
+        const counts = {};
+        const account = src.account;
+        const today = todayISO();
+        const whoOf = (line) => {
+          // Consolidated statements say which account each table is.
+          if (line.section && /joint|gemeinsam/i.test(line.section)) return 'joint';
+          if (src.who) return src.who;
+          if (!line.mm) return account;
+          const a = line.mm.account.toLowerCase();
+          const partner = (data.members.partner || '').trim().split(/\s+/)[0].toLowerCase();
+          if (/joint|gemeinsam/.test(a)) return 'joint';
+          if (/\bmai\b|mayo/.test(a) || (partner && a.includes(partner))) return 'partner';
+          return 'me';
+        };
+        // Already in the app as an entry with the same day and amount (typed in by hand)?
+        const entered = (line) => data.tx.some(x => x.date === line.date && Math.abs(x.amount - Math.abs(line.amount)) < 0.005
+          && x.type === (line.amount > 0 ? 'incomes' : 'expenses'));
+        // Entries typed by hand that this statement also contains (same amount, within 2 days):
+        // offered for fixing who paid and which account, from the statement.
+        const claimed = new Set();
+        const dayDiff = (a, b) => Math.abs((new Date(a + 'T12:00') - new Date(b + 'T12:00')) / 864e5);
+        const typedMatch = (line) => {
+          const type = line.amount > 0 ? 'incomes' : 'expenses', amt = Math.abs(line.amount);
+          const c = data.tx.filter(x => !claimed.has(x.id) && x.type === type && x.source !== 'import' && Math.abs(x.amount - amt) < 0.005 && dayDiff(x.date, line.date) <= 2)
+            .sort((a, b) => dayDiff(a.date, line.date) - dayDiff(b.date, line.date))[0];
+          if (c) claimed.add(c.id);
+          return c ? c.id : null;
+        };
+        const bankRe = /wise/i.test(src.fileName) ? /wise/i : /sparkasse|konto_\d/i.test(src.fileName) ? /sparkasse/i : /volksbank|vr/i.test(src.fileName) ? /volksbank|\bvr\b/i : /revolut/i;
+        const first = (n) => (n || '').trim().split(/\s+/)[0].toLowerCase();
+        const acctFor = (who) => {
+          const personRe = who === 'joint' ? /joint|gemeinsam|مشترك/i : new RegExp(escapeRe(first(who === 'me' ? data.members.me : data.members.partner)) || '^$', 'i');
+          return (data.accounts.find(a => bankRe.test(a.name) && personRe.test(a.name)) || data.accounts.find(a => personRe.test(a.name) && a.kind !== 'cash') || {}).id || '';
+        };
+        const prepared = lines.map((line, i) => {
+          const who = whoOf(line);
+          const matchId = !line.mm && !isOwnTransfer(line) && !/EXCHANGE|UMTAUSCH|TOP.?UP/.test(line.kind || '') ? typedMatch(line) : null;
+          const fixAcct = src.acctId || acctFor(who);
+          const base = src.keyBase ? `${src.keyBase}|${line.ref || `${line.date}|${line.desc}|${line.amount}`}` : line.mm ? `mm|${line.date}|${line.desc}|${line.amount}` : `${line.section && /joint/i.test(line.section) ? 'joint' : account}|${line.date}|${line.desc}|${line.amount}`;
+          counts[base] = (counts[base] || 0) + 1;
+          const importKey = `${base}|${counts[base]}`;
+          const done = !line.state || /COMPLETED|ABGESCHLOSSEN|ERLEDIGT|AUSGEFÜHRT/.test(line.state);
+          let skip = '';
+          if (seen.has(importKey)) skip = 'dup';
+          else if (!done) skip = 'state';
+          else if (line.currency && line.currency !== 'EUR') skip = 'currency';
+          else if (!dateToMonth(line.date)) skip = 'range';
+          else if (line.date < src.fromDate) skip = 'before';
+          else if (/EXCHANGE|UMTAUSCH/.test(line.kind)) skip = 'exchange';
+          else if (line.date > today) skip = 'future';
+          else if (entered(line)) skip = 'entered';
+          // Money moved between your own accounts is neither income nor spending for the household.
+          let ownTransfer = !skip && isOwnTransfer(line);
+          // Money into or out of a savings pocket isn't a transfer between spending accounts: it's saving.
+          let savTarget = '';
+          if (ownTransfer && /saving|vault|pocket|spartasche|tagesgeld|\bfunds?\b|ersparnis|sparen/i.test(line.desc)) {
+            const sType = line.amount < 0 ? 'expenses' : 'incomes';
+            const sCat = data.categories[sType].find(c => SAVINGS_RE.test(c));
+            if (sCat) { ownTransfer = false; savTarget = `item:${sCat}`; }
+          }
+          const target = skip || ownTransfer ? '' : savTarget || suggestFor(line);
+          return { ...line, i, who, importKey, skip, ownTransfer, target, include: !skip && !ownTransfer && !!target, matchId, fixAcct, fix: true };
+        }).sort((a, b) => a.date < b.date ? 1 : -1);
+        return prepared;
+      };
+
       const handleStatementFile = async (file) => {
         if (!file) return;
         try {
@@ -1739,69 +1808,7 @@
             setImportModal(m => ({ ...m, error: t('importBadFile') + (cols ? ' ' + t('importBadCols', { cols }) : pdfLines ? ' ' + t('importBadPdf') : '') }));
             return;
           }
-          const seen = new Set([...data.imported, ...(data.inbox || []).map(x => x.importKey)]);
-          const counts = {};
-          const account = importModal.account;
-          const today = todayISO();
-          const whoOf = (line) => {
-            // Consolidated statements say which account each table is.
-            if (line.section && /joint|gemeinsam/i.test(line.section)) return 'joint';
-            if (!line.mm) return account;
-            const a = line.mm.account.toLowerCase();
-            const partner = (data.members.partner || '').trim().split(/\s+/)[0].toLowerCase();
-            if (/joint|gemeinsam/.test(a)) return 'joint';
-            if (/\bmai\b|mayo/.test(a) || (partner && a.includes(partner))) return 'partner';
-            return 'me';
-          };
-          // Already in the app as an entry with the same day and amount (typed in by hand)?
-          const entered = (line) => data.tx.some(x => x.date === line.date && Math.abs(x.amount - Math.abs(line.amount)) < 0.005
-            && x.type === (line.amount > 0 ? 'incomes' : 'expenses'));
-          // Entries typed by hand that this statement also contains (same amount, within 2 days):
-          // offered for fixing who paid and which account, from the statement.
-          const claimed = new Set();
-          const dayDiff = (a, b) => Math.abs((new Date(a + 'T12:00') - new Date(b + 'T12:00')) / 864e5);
-          const typedMatch = (line) => {
-            const type = line.amount > 0 ? 'incomes' : 'expenses', amt = Math.abs(line.amount);
-            const c = data.tx.filter(x => !claimed.has(x.id) && x.type === type && x.source !== 'import' && Math.abs(x.amount - amt) < 0.005 && dayDiff(x.date, line.date) <= 2)
-              .sort((a, b) => dayDiff(a.date, line.date) - dayDiff(b.date, line.date))[0];
-            if (c) claimed.add(c.id);
-            return c ? c.id : null;
-          };
-          const bankRe = /wise/i.test(file.name) ? /wise/i : /sparkasse|konto_\d/i.test(file.name) ? /sparkasse/i : /volksbank|vr/i.test(file.name) ? /volksbank|\bvr\b/i : /revolut/i;
-          const first = (n) => (n || '').trim().split(/\s+/)[0].toLowerCase();
-          const acctFor = (who) => {
-            const personRe = who === 'joint' ? /joint|gemeinsam|مشترك/i : new RegExp(escapeRe(first(who === 'me' ? data.members.me : data.members.partner)) || '^$', 'i');
-            return (data.accounts.find(a => bankRe.test(a.name) && personRe.test(a.name)) || data.accounts.find(a => personRe.test(a.name) && a.kind !== 'cash') || {}).id || '';
-          };
-          const prepared = lines.map((line, i) => {
-            const who = whoOf(line);
-            const matchId = !line.mm && !isOwnTransfer(line) && !/EXCHANGE|UMTAUSCH|TOP.?UP/.test(line.kind || '') ? typedMatch(line) : null;
-            const fixAcct = acctFor(who);
-            const base = line.mm ? `mm|${line.date}|${line.desc}|${line.amount}` : `${line.section && /joint/i.test(line.section) ? 'joint' : account}|${line.date}|${line.desc}|${line.amount}`;
-            counts[base] = (counts[base] || 0) + 1;
-            const importKey = `${base}|${counts[base]}`;
-            const done = !line.state || /COMPLETED|ABGESCHLOSSEN|ERLEDIGT|AUSGEFÜHRT/.test(line.state);
-            let skip = '';
-            if (seen.has(importKey)) skip = 'dup';
-            else if (!done) skip = 'state';
-            else if (line.currency && line.currency !== 'EUR') skip = 'currency';
-            else if (!dateToMonth(line.date)) skip = 'range';
-            else if (line.date < importModal.fromDate) skip = 'before';
-            else if (/EXCHANGE|UMTAUSCH/.test(line.kind)) skip = 'exchange';
-            else if (line.date > today) skip = 'future';
-            else if (entered(line)) skip = 'entered';
-            // Money moved between your own accounts is neither income nor spending for the household.
-            let ownTransfer = !skip && isOwnTransfer(line);
-            // Money into or out of a savings pocket isn't a transfer between spending accounts: it's saving.
-            let savTarget = '';
-            if (ownTransfer && /saving|vault|pocket|spartasche|tagesgeld|\bfunds?\b|ersparnis|sparen/i.test(line.desc)) {
-              const sType = line.amount < 0 ? 'expenses' : 'incomes';
-              const sCat = data.categories[sType].find(c => SAVINGS_RE.test(c));
-              if (sCat) { ownTransfer = false; savTarget = `item:${sCat}`; }
-            }
-            const target = skip || ownTransfer ? '' : savTarget || suggestFor(line);
-            return { ...line, i, who, importKey, skip, ownTransfer, target, include: !skip && !ownTransfer && !!target, matchId, fixAcct, fix: true };
-          }).sort((a, b) => a.date < b.date ? 1 : -1);
+          const prepared = prepareLines(lines, { fileName: file.name, account: importModal.account, fromDate: importModal.fromDate });
           setImportModal(m => ({ ...m, step: 'review', fileName: file.name, rows: prepared, error: '' }));
         } catch (e) {
           console.error(e);
@@ -1874,7 +1881,8 @@
         const chosen = importModal.rows.filter(r => r.include && r.target);
         // Lines nobody sorted yet wait in the inbox (skipped ones, duplicates and own transfers don't).
         const later = importModal.rows.filter(r => !r.include && !r.skip && !r.ownTransfer);
-        if (!chosen.length && !later.length) return;
+        const fromBank = importModal.bank || null;
+        if (!chosen.length && !later.length && !fromBank) return;
         const account = importModal.account;
         const end = statementEndBalance(importModal.rows);
         const acctId = (importModal.rows.find(r => r.fixAcct) || {}).fixAcct || '';
@@ -1886,10 +1894,121 @@
             d.inbox.push({ id: newTxId(), importKey: r.importKey, date: r.date, desc: r.desc, amount: r.amount, fee: r.fee || 0, kind: r.kind || '',
               who: r.who || account, fixAcct: r.fixAcct || '', ruleKey: r.ruleKey || '', mm: r.mm || null, target: r.target || '' });
           });
+          // Synced from the bank: note the sync day and take the bank's balance as the account's real one.
+          if (fromBank) bankSynced(d, fromBank);
         }, t('importDone', { n: chosen.length }) + (later.length ? ' · ' + t('inboxSaved', { n: later.length }) : ''));
         setImportModal(null);
+        if (fromBank) return;
         // The statement says what the account held at its end: offer it as the account's real balance.
         if (end && data.accounts.length) setBalCheck({ acctId, amount: end.amount, date: end.date, keys: chosen.map(r => r.importKey) });
+      };
+
+      // ---- Bank sync (Enable Banking) ----
+      // The server holds the Enable Banking key; the app only keeps the session id and which app
+      // account each bank account feeds. New lines go through the same review as a statement file.
+      const BANK_PENDING = 'budget_bank_pending';
+      const [bankOpen, setBankOpen] = useState(false);
+      const [bankBusy, setBankBusy] = useState('');
+      const bankCall = async (action, body = {}) => {
+        if (!auth?.currentUser) throw new Error('not_signed_in');
+        const token = await auth.currentUser.getIdToken();
+        const resp = await fetch('/api/bank', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action, ...body }) });
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(json.error || 'bank_error');
+        return json;
+      };
+      const bankErrorText = (e) => {
+        const k = { not_signed_in: 'askNeedSignIn', not_configured: 'bankErrSetup', bad_key: 'bankErrSetup', not_allowed: 'bankErrAllowed', access_expired: 'bankErrExpired' }[e?.message];
+        return k ? t(k) : t('bankErr');
+      };
+      const bankRedirect = () => window.location.origin + window.location.pathname;
+      const startBankLink = async (bank, days) => {
+        setBankBusy('link');
+        try {
+          const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+          safeStorage.set(BANK_PENDING, JSON.stringify({ state, bank: bank.name, country: bank.country, household: activeHousehold }));
+          const { url } = await bankCall('start', { bank: bank.name, country: bank.country, days: Math.min(days || 90, bank.days || 90), state, redirect: bankRedirect() });
+          window.location.href = url;
+        } catch (e) { showToast(bankErrorText(e)); setBankBusy(''); }
+      };
+      // Back from the bank's sign-in: ?code=…&state=… (or ?error=…).
+      const bankReturnDone = useRef(false);
+      useEffect(() => {
+        if (bankReturnDone.current || !user) return;
+        const q = new URLSearchParams(window.location.search);
+        if (!q.get('state') || (!q.get('code') && !q.get('error'))) return;
+        bankReturnDone.current = true;
+        let pending = null;
+        try { pending = JSON.parse(safeStorage.get(BANK_PENDING, 'null')); } catch { pending = null; }
+        window.history.replaceState(null, '', bankRedirect());
+        safeStorage.set(BANK_PENDING, '');
+        if (!pending || pending.state !== q.get('state')) return;
+        if (q.get('error')) { showToast(t('bankCancelled')); return; }
+        (async () => {
+          setBankBusy('link');
+          try {
+            const s = await bankCall('finish', { code: q.get('code') });
+            // Wait for the household's data from the cloud, so the new link isn't written over by it.
+            for (let i = 0; i < 40 && db && !remoteLoadedRef.current; i++) await new Promise(r => setTimeout(r, 250));
+            mutate(d => {
+              d.bank.links = d.bank.links.filter(l => l.session !== s.session);
+              d.bank.links.push({ session: s.session, bank: s.bank || pending.bank, country: pending.country || 'DE', validUntil: s.validUntil,
+                accounts: s.accounts.map(a => ({ ...a, appAcct: '', who: 'me', on: true, lastSync: '' })) });
+            });
+            showToast(t('bankLinked', { bank: s.bank || pending.bank }));
+            setBankOpen(true);
+          } catch (e) { showToast(bankErrorText(e)); }
+          setBankBusy('');
+        })();
+      }, [user]);
+      const setBankAccount = (session, uid, patch) => mutate(d => {
+        const a = d.bank.links.find(l => l.session === session)?.accounts.find(x => x.uid === uid);
+        if (a) Object.assign(a, patch);
+      });
+      const removeBankLink = (session) => askConfirm(t('bankRemoveAsk'), async () => {
+        try { await bankCall('remove', { session }); } catch (e) { /* already gone at the bank: forget it here anyway */ }
+        mutate(d => { d.bank.links = d.bank.links.filter(l => l.session !== session); });
+        showToast(t('bankRemoved'));
+      }, t('bankRemove'));
+      // After the review (or straight away when nothing is new): sync day + real balance per account.
+      const bankSynced = (d, info) => {
+        info.accounts.forEach(u => {
+          const a = d.bank.links.find(l => l.session === u.session)?.accounts.find(x => x.uid === u.uid);
+          if (a) a.lastSync = info.day;
+          const acct = u.appAcct && d.accounts.find(x => x.id === u.appAcct);
+          if (acct && u.balance) { acct.balance = round2(u.balance.amount); acct.updated = info.day; acct.checkedAt = Date.now(); }
+        });
+      };
+      const syncBank = async () => {
+        const todo = data.bank.links.flatMap(l => l.accounts.filter(a => a.on).map(a => ({ ...a, session: l.session, bank: l.bank })));
+        if (!todo.length) { setBankOpen(true); return; }
+        setBankBusy('sync');
+        try {
+          const day = todayISO();
+          const monthStart = `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01`;
+          let rows = [], offset = 0;
+          const accounts = [];
+          for (const a of todo) {
+            // From a few days before the last sync (late bookings), first time from the start of this month.
+            const from = a.lastSync ? new Date(new Date(a.lastSync + 'T12:00') - 5 * 864e5).toISOString().slice(0, 10) : monthStart;
+            const r = await bankCall('fetch', { account: a.uid, from });
+            accounts.push({ session: a.session, uid: a.uid, appAcct: a.appAcct, balance: r.balance });
+            const prepared = prepareLines(r.lines, { fileName: a.bank, account: a.who, who: a.who, acctId: a.appAcct, keyBase: `eb|${a.uid}`, fromDate: a.lastSync ? '0000' : monthStart })
+              .map(x => ({ ...x, i: x.i + offset, section: a.name || a.bank }));
+            offset += r.lines.length;
+            rows = rows.concat(prepared);
+          }
+          rows.sort((a, b) => a.date < b.date ? 1 : -1);
+          const info = { day, accounts };
+          if (!rows.some(r => !r.skip)) {
+            mutate(d => bankSynced(d, info));
+            showToast(t('bankUpToDate'));
+          } else {
+            setImportModal({ step: 'review', account: todo[0].who, fileName: [...new Set(todo.map(a => a.bank))].join(', '), rows, error: '', fromDate: monthStart, bank: info });
+          }
+        } catch (e) { showToast(bankErrorText(e)); }
+        setBankBusy('');
       };
 
       // Inbox: bank lines waiting for an item. Booking one teaches its payee, so lines from the same
@@ -4084,6 +4203,7 @@
       // Everything the screens (09-15) read from MainApp.
       const app = {
         incomeEndings,
+        bankOpen, setBankOpen, bankBusy, bankCall, bankErrorText, startBankLink, setBankAccount, removeBankLink, syncBank, signedIn: !!user,
         monthHow, setHowOf, inboxSuggest, bookInbox, dropInbox, setInboxOpen, setRulesOpen, balCheck, setBalCheck, applyBalCheck, liveBalOf: (id) => { const a = data.accounts.find(x => x.id === id); return a ? liveBal(a) : null; },
         itemSwipe, entrySwipe, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
@@ -4868,6 +4988,7 @@
           {quick && <ActionSheet {...quick} onClose={() => setQuick(null)} />}
           {howOf && <AppContext.Provider value={app}><HowSheet {...howOf} onClose={() => setHowOf(null)} /></AppContext.Provider>}
           {inboxOpen && <AppContext.Provider value={app}><InboxSheet onClose={() => setInboxOpen(false)} /></AppContext.Provider>}
+          {bankOpen && <AppContext.Provider value={app}><BankSheet onClose={() => setBankOpen(false)} /></AppContext.Provider>}
           {rulesOpen && <AppContext.Provider value={app}><RulesSheet onClose={() => setRulesOpen(false)} /></AppContext.Provider>}
           {balCheck && <AppContext.Provider value={app}><BalCheckSheet /></AppContext.Provider>}
 

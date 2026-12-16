@@ -12,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, untilPayday, recentTx, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
+        setInsightsOpen, untilPayday, recentTx, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount, bankBusy, syncBank,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -486,7 +486,7 @@
 
       const quick = [
         ['fa-heart-pulse', t('healthTitle'), () => setView('health')],
-        ['fa-file-import', t('quickImport'), openImport],
+        data.bank.links.length ? ['fa-arrows-rotate', bankBusy === 'sync' ? t('bankSyncing') : t('bankSync'), () => { if (!bankBusy) syncBank(); }] : ['fa-file-import', t('quickImport'), openImport],
         ['fa-wand-magic-sparkles', t('quickAsk'), () => { setAskError(''); setAskModal(true); }],
         ['fa-clock-rotate-left', t('quickHistory'), () => { setActivityTab('history'); setView('activity'); }]
       ];
