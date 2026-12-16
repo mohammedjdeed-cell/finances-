@@ -8,6 +8,7 @@
         setNewLoan, setLoanBookPos, applyLoanMoney, loanMoneyState, iconBusy, suggestIcons, panel,
         accountsTotal, savingsTotal, appNow, accountCheck, liveBal, useAccountsAsReal, tidyMoves, renderHealthLink,
         ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT,
+        setRulesOpen, setInboxOpen,
       } = useContext(AppContext);
 
       const [tidyOpen, setTidyOpen] = useState(false);
@@ -368,6 +369,9 @@
                   ['fa-icons', iconBusy ? t('askThinking') : `${t('iconsAiTool')}${unmatchedItems().length ? ` (${unmatchedItems().length})` : ''}`, () => suggestIcons(unmatchedItems())],
                   ['fa-file-import', t('importTitle'), openImport],
                   ['fa-broom', t('tdyTitle'), () => setTidyOpen(true)],
+                  // Learned payees: only once an import has taught some.
+                  ...(Object.keys(data.rules || {}).length ? [['fa-wand-magic-sparkles', `${t('rulesRow')} (${Object.keys(data.rules).length})`, () => setRulesOpen(true)]] : []),
+                  ...((data.inbox || []).length ? [['fa-inbox', t('inboxTitle', { n: data.inbox.length }), () => setInboxOpen(true)]] : []),
                   ['fa-folder-plus', t('toolGroups'), () => openGroupModal()],
                   ['fa-gear', t('toolSettings'), () => setIsBurgerOpen(true)]
                 ].map(([icon, label, fn]) => (

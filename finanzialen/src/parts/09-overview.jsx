@@ -12,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, untilPayday, recentTx, setMonthPane,
+        setInsightsOpen, untilPayday, recentTx, setMonthPane, setInboxOpen,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -262,6 +262,21 @@
           </section>
         );
       };
+      // ---- Inbox: bank lines from an import still waiting for an item ----
+      const renderInbox = () => {
+        const n = (data.inbox || []).length;
+        if (!n) return null;
+        return (
+          <button onClick={() => setInboxOpen(true)} className="w-full card px-4 py-3 flex items-center gap-3 text-start hover:bg-subtle/60 active:scale-[.99] transition">
+            <span className="w-9 h-9 rounded-full bg-accent/10 text-accent flex items-center justify-center shrink-0"><i className="fa-solid fa-inbox text-body"></i></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-semibold text-primary">{t('inboxCard', { n })}</span>
+              <span className="block text-small text-tertiary">{t('inboxCardSub')}</span>
+            </span>
+            <i className="fa-solid fa-chevron-right text-micro text-tertiary rtl:rotate-180"></i>
+          </button>
+        );
+      };
       // ---- Setup checklist: the few things the app needs to give honest numbers ----
       // Shown only while a step is missing; each step opens the place where it's done.
       const renderSetup = () => {
@@ -455,6 +470,7 @@
               </section>
             )}
             {renderSetup()}
+            {renderInbox()}
             {renderPayday()}
             {renderBeforePayday()}
           </div>

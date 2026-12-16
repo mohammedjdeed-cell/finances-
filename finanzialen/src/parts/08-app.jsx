@@ -1643,6 +1643,12 @@
         const byWord = data.categories[type].find(c => cleanItemName(c).split(' ')
           .some(w => w.length >= 4 && !GENERIC.includes(w) && low.includes(w)));
         if (byWord) return `item:${byWord}`;
+        // Shops the app knows (Lidl, DM, IKEA …) go to the household's tidied item for that kind of thing.
+        if (type === 'expenses') {
+          const tk = tidyTargetFor(line.desc);
+          const tname = tk && data.categories.expenses.find(c => c.toLowerCase() === t('tidy_' + tk.key).toLowerCase());
+          if (tname) return `item:${tname}`;
+        }
         // Same amount as a bill (or income) planned that month and still open, near its due day.
         if (labs.importAmount) {
           const pos = dateToMonth(line.date), amt = Math.abs(line.amount) + (type === 'expenses' ? Math.abs(line.fee || 0) : 0);
@@ -1733,7 +1739,7 @@
             setImportModal(m => ({ ...m, error: t('importBadFile') + (cols ? ' ' + t('importBadCols', { cols }) : pdfLines ? ' ' + t('importBadPdf') : '') }));
             return;
           }
-          const seen = new Set(data.imported);
+          const seen = new Set([...data.imported, ...(data.inbox || []).map(x => x.importKey)]);
           const counts = {};
           const account = importModal.account;
           const today = todayISO();
@@ -1838,33 +1844,88 @@
         return name;
       };
 
+      // Books one bank line on an item: the entry keeps the bank text as its note and a short payee,
+      // goes to the account the line came from, and teaches the payee rule for next time.
+      const bookLine = (d, r, target, account) => {
+        const isRefund = /REFUND|ERSTATTUNG|RÜCKERSTATTUNG/.test(r.kind || '');
+        const type = r.amount > 0 && !isRefund ? 'incomes' : 'expenses';
+        const gross = Math.abs(r.amount) + (type === 'expenses' ? Math.abs(r.fee || 0) : 0);
+        const amount = round2(isRefund ? -Math.abs(r.amount) : gross);
+        let cat;
+        if (target.startsWith('new:')) cat = ensureItem(d, type, prettyPayee(r.desc), target.slice(4));
+        else cat = target.slice(5);
+        if (!d.categories[type].includes(cat)) return false;
+        // A bill ticked as paid by hand (no entries behind it) is replaced by the bank payment, not added to.
+        if (isTickedByHand(d, type, cat, r.date)) {
+          const pos = dateToMonth(r.date);
+          setActualTx(d, type, cat, pos.yr, pos.m, 0);
+        }
+        const payee = r.mm ? '' : payeeFromDesc(r.desc);
+        const tx = { id: newTxId(), date: r.date, type, cat, amount, who: r.who || account, note: r.desc, source: 'import', importKey: r.importKey,
+          ...(payee && payee.toLowerCase() !== cat.toLowerCase() ? { payee } : {}), ...(r.fixAcct ? { account: r.fixAcct } : {}) };
+        d.tx.push(tx);
+        applyTx(d, tx, +1);
+        d.imported.push(r.importKey);
+        d.rules[r.ruleKey || payeeKey(r.desc)] = { type, cat };
+        return true;
+      };
+
       const runImport = () => {
         const chosen = importModal.rows.filter(r => r.include && r.target);
-        if (!chosen.length) return;
+        // Lines nobody sorted yet wait in the inbox (skipped ones, duplicates and own transfers don't).
+        const later = importModal.rows.filter(r => !r.include && !r.skip && !r.ownTransfer);
+        if (!chosen.length && !later.length) return;
         const account = importModal.account;
+        const end = statementEndBalance(importModal.rows);
+        const acctId = (importModal.rows.find(r => r.fixAcct) || {}).fixAcct || '';
         mutateWithUndo(d => {
-          chosen.forEach(r => {
-            const isRefund = /REFUND|ERSTATTUNG|RÜCKERSTATTUNG/.test(r.kind);
-            const type = r.amount > 0 && !isRefund ? 'incomes' : 'expenses';
-            const gross = Math.abs(r.amount) + (type === 'expenses' ? Math.abs(r.fee || 0) : 0);
-            const amount = round2(isRefund ? -Math.abs(r.amount) : gross);
-            let cat;
-            if (r.target.startsWith('new:')) cat = ensureItem(d, type, prettyPayee(r.desc), r.target.slice(4));
-            else cat = r.target.slice(5);
-            if (!d.categories[type].includes(cat)) return;
-            // A bill ticked as paid by hand (no entries behind it) is replaced by the bank payment, not added to.
-            if (isTickedByHand(d, type, cat, r.date)) {
-              const pos = dateToMonth(r.date);
-              setActualTx(d, type, cat, pos.yr, pos.m, 0);
-            }
-            const tx = { id: newTxId(), date: r.date, type, cat, amount, who: r.who || account, note: r.desc, source: 'import' };
-            d.tx.push(tx);
-            applyTx(d, tx, +1);
-            d.imported.push(r.importKey);
-            d.rules[r.ruleKey || payeeKey(r.desc)] = { type, cat };
+          chosen.forEach(r => bookLine(d, r, r.target, account));
+          if (!d.inbox) d.inbox = [];
+          later.forEach(r => {
+            if (d.inbox.some(x => x.importKey === r.importKey)) return;
+            d.inbox.push({ id: newTxId(), importKey: r.importKey, date: r.date, desc: r.desc, amount: r.amount, fee: r.fee || 0, kind: r.kind || '',
+              who: r.who || account, fixAcct: r.fixAcct || '', ruleKey: r.ruleKey || '', mm: r.mm || null, target: r.target || '' });
           });
-        }, t('importDone', { n: chosen.length }) + ' · ' + t('importThenBalance'));
+        }, t('importDone', { n: chosen.length }) + (later.length ? ' · ' + t('inboxSaved', { n: later.length }) : ''));
         setImportModal(null);
+        // The statement says what the account held at its end: offer it as the account's real balance.
+        if (end && data.accounts.length) setBalCheck({ acctId, amount: end.amount, date: end.date, keys: chosen.map(r => r.importKey) });
+      };
+
+      // Inbox: bank lines waiting for an item. Booking one teaches its payee, so lines from the same
+      // shop get the same suggestion right away.
+      const inboxSuggest = (x) => {
+        const rule = data.rules[x.ruleKey || payeeKey(x.desc)];
+        const type = x.amount > 0 ? 'incomes' : 'expenses';
+        if (rule && rule.type === type && data.categories[type].includes(rule.cat)) return `item:${rule.cat}`;
+        return x.target || suggestFor(x);
+      };
+      const bookInbox = (id, target) => {
+        const x = (data.inbox || []).find(i => i.id === id);
+        if (!x || !target) return;
+        mutate(d => {
+          if (bookLine(d, x, target, x.who)) d.inbox = d.inbox.filter(i => i.id !== id);
+        });
+      };
+      const dropInbox = (id) => mutateWithUndo(d => {
+        const x = d.inbox.find(i => i.id === id);
+        if (x) { d.imported.push(x.importKey); d.inbox = d.inbox.filter(i => i.id !== id); }
+      }, t('inboxDropped'));
+      const [inboxOpen, setInboxOpen] = useState(false);
+      const [balCheck, setBalCheck] = useState(null);
+      const [rulesOpen, setRulesOpen] = useState(false);
+      // Statement balance taken as the account's real balance on the statement's last day.
+      const applyBalCheck = (acctId) => {
+        const b = balCheck;
+        if (!b || !acctId) return;
+        mutateWithUndo(d => {
+          const a = d.accounts.find(x => x.id === acctId);
+          if (a) { a.balance = round2(b.amount); a.updated = b.date; a.checkedAt = Date.now(); }
+          // The entries from this statement belong to that account (when the import couldn't tell).
+          const keys = new Set(b.keys || []);
+          d.tx.forEach(x => { if (x.source === 'import' && !x.account && keys.has(x.importKey)) x.account = acctId; });
+        }, t('balCheckDone'));
+        setBalCheck(null);
       };
 
       // Paid / received toggle: ticking copies the plan, unticking clears the amount.
@@ -4022,7 +4083,7 @@
 
       // Everything the screens (09-15) read from MainApp.
       const app = {
-        monthHow, setHowOf,
+        monthHow, setHowOf, inboxSuggest, bookInbox, dropInbox, setInboxOpen, setRulesOpen, balCheck, setBalCheck, applyBalCheck, liveBalOf: (id) => { const a = data.accounts.find(x => x.id === id); return a ? liveBal(a) : null; },
         itemSwipe, entrySwipe, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
         setActivityTab, activityTab, monthPane, setMonthPane, heroDetails, setHeroDetails, setShowEmpty,
@@ -4805,6 +4866,9 @@
 
           {quick && <ActionSheet {...quick} onClose={() => setQuick(null)} />}
           {howOf && <AppContext.Provider value={app}><HowSheet {...howOf} onClose={() => setHowOf(null)} /></AppContext.Provider>}
+          {inboxOpen && <AppContext.Provider value={app}><InboxSheet onClose={() => setInboxOpen(false)} /></AppContext.Provider>}
+          {rulesOpen && <AppContext.Provider value={app}><RulesSheet onClose={() => setRulesOpen(false)} /></AppContext.Provider>}
+          {balCheck && <AppContext.Provider value={app}><BalCheckSheet /></AppContext.Provider>}
 
           {paySheet && (() => {
             const f = paySheet;
