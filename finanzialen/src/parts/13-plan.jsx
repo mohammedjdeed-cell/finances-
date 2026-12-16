@@ -121,7 +121,7 @@
                           </div>
                         ))}
                       </div>
-                      {yearReport.byWho.some(x => x.total > 0) && <div className="card p-4 space-y-1.5">
+                      {yearReport.byWho.filter(x => x.total > 0).length > 1 && <div className="card p-4 space-y-1.5">
                         <div className="text-body font-semibold text-primary">{t('whoPaidTitle')}</div>
                         <div className="grid grid-cols-3 gap-1.5">
                           {yearReport.byWho.map(x => (

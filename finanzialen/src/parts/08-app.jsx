@@ -3362,7 +3362,15 @@
           .filter(x => x.node.budget > 0 || x.node.actual > 0);
         const filtered = groupView.filter(gv => expFilter === 'all' || (expFilter === 'fixed' ? gv.g.kind === 'fixed' : gv.g.kind !== 'fixed'));
         const isActive = (gv) => gv.items.some(i => i.node.budget > 0 || i.node.actual > 0) || (gv.g.kind === 'variable' && gv.target > 0) || gv.planned > 0;
-        const activeGroups = filtered.filter(isActive);
+        // Same order everywhere: bills first, then everyday spending, then one-offs.
+        const KIND_RANK = { fixed: 0, variable: 1, oneoff: 2 };
+        const activeGroups = filtered.filter(isActive).map((gv, i) => [gv, i])
+          .sort((a, b) => ((KIND_RANK[a[0].g.kind] ?? 1) - (KIND_RANK[b[0].g.kind] ?? 1)) || a[1] - b[1]).map(x => x[0]);
+        // The flow: where this month's income goes, in the order money leaves.
+        const savedOut = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings')
+          .reduce((a, c) => { const n = getNode('expenses', c, selectedYear, selectedMonth); return a + (isPast ? n.actual : knownAmount(n)); }, 0);
+        const flow = { income: cm.realIn, bills: cm.fixed.expected, everyday: cm.flex.expected - (cm.flex.planned || 0), planned: cm.flex.planned || 0, saved: round2(savedOut) };
+        flow.free = round2(flow.income - flow.bills - flow.everyday - flow.planned - flow.saved);
         // One-time groups with nothing this month don't belong to the month at all.
         const emptyGroups = filtered.filter(gv => !isActive(gv) && gv.g.kind !== 'oneoff');
         const meters = [
@@ -3373,7 +3381,7 @@
           { label: t('lineFlex'), done: cm.flex.spent, total: cm.flex.plan, color: flexLeft < 0 ? COLOR.expense : COLOR.warning, over: flexLeft < 0,
             sub: flexLeft < 0 ? t('targetOver', { amount: fmt(-flexLeft) }) : t('targetLeft', { amount: fmt(flexLeft) }) }
         ];
-        return { cm, isPast, beforeStart, carriedLabel, lines, availableNow, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, meters, moveItems };
+        return { cm, isPast, beforeStart, carriedLabel, lines, availableNow, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, meters, moveItems, flow };
       })();
 
       const NAV = [
@@ -3381,11 +3389,12 @@
         ['month', 'fa-layer-group', t('navMonth')],
         ['book', 'fa-plus', t('navBook')],
         ['activity', 'fa-receipt', t('navActivity')],
-        ['plan', 'fa-chart-line', t('navPlan')],
-        ['health', 'fa-heart-pulse', t('healthTitle')],
-        ['more', 'fa-wallet', t('navMore')]
+        // Insights: Money health and the year plan, two panes of one tab.
+        ['health', 'fa-chart-line', t('navInsights')],
+        ['more', 'fa-ellipsis', t('navMore')]
       ];
-      const viewTitle = (NAV.find(n => n[0] === view) || NAV[0])[2];
+      const navOn = (id) => view === id || (id === 'health' && view === 'plan');
+      const viewTitle = view === 'plan' ? t('navInsights') : (NAV.find(n => n[0] === view) || NAV[0])[2];
       // Large title area (phones): the small title in the bar appears once the big one has scrolled away.
       const [scrolled, setScrolled] = useState(false);
       useEffect(() => {
@@ -4055,8 +4064,8 @@
             </div>
             <nav className="px-3 space-y-0.5">
               {NAV.map(([id, icon, label]) => (
-                <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
-                  className={`w-full h-9 px-3 rounded-lg flex items-center gap-3 text-body transition ${view === id ? 'bg-subtle text-primary font-semibold' : 'text-secondary hover:text-primary hover:bg-subtle/60'}`}>
+                <button key={id} onClick={() => setView(id)} aria-current={navOn(id) ? 'page' : undefined}
+                  className={`w-full h-9 px-3 rounded-lg flex items-center gap-3 text-body transition ${navOn(id) ? 'bg-subtle text-primary font-semibold' : 'text-secondary hover:text-primary hover:bg-subtle/60'}`}>
                   <i className={`fa-solid ${icon} w-4 text-center text-body`}></i><span>{label}</span>
                 </button>
               ))}
@@ -4107,6 +4116,9 @@
                 {view === 'month' && MB && <MonthScreen />}
                 {view === 'book' && <BookScreen />}
                 {view === 'activity' && <ActivityScreen />}
+                {(view === 'plan' || view === 'health') && (
+                  <div className="mb-4"><Segmented options={[['health', t('healthTitle')], ['plan', t('insYear')]]} value={view} onChange={setView} /></div>
+                )}
                 {view === 'plan' && <PlanScreen />}
                 {view === 'health' && <HealthScreen />}
                 {view === 'more' && <MoreScreen />}
@@ -4116,8 +4128,8 @@
 
           {/* TAB BAR (phone) */}
           <nav ref={tabsRef} className="oneui-tabs lg:hidden fixed inset-x-0 z-40">
-            <div className="oneui-tabs-in grid grid-cols-5 h-16">
-              {NAV.filter(([id]) => id !== 'health' && id !== 'activity').map(([id, icon, label]) => id === 'book' ? (
+            <div className="oneui-tabs-in grid grid-cols-6 h-16">
+              {NAV.map(([id, icon, label]) => id === 'book' ? (
                 <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
                   className="relative flex flex-col items-center justify-center gap-1 text-small font-medium text-primary">
                   <span className={`w-12 h-12 -mt-5 rounded-full flex items-center justify-center shadow-lg transition-transform active:scale-95 ${view === id ? 'bg-accent text-white' : 'bg-primary text-surface'}`}>
@@ -4126,13 +4138,13 @@
                   <span>{label}</span>
                 </button>
               ) : (
-                <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-small font-medium transition ${view === id ? 'text-primary' : 'text-tertiary hover:text-secondary'}`}>
-                  <span className={`absolute top-0 h-[3px] w-8 rounded-b-full bg-accent transition-transform duration-200 ${view === id ? 'scale-x-100' : 'scale-x-0'}`}></span>
-                  <span className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors duration-200 ${view === id ? 'bg-subtle' : ''}`}>
+                <button key={id} onClick={() => setView(id)} aria-current={navOn(id) ? 'page' : undefined}
+                  className={`relative min-w-0 flex flex-col items-center justify-center gap-1 text-small font-medium transition ${navOn(id) ? 'text-primary' : 'text-tertiary hover:text-secondary'}`}>
+                  <span className={`absolute top-0 h-[3px] w-8 rounded-b-full bg-accent transition-transform duration-200 ${navOn(id) ? 'scale-x-100' : 'scale-x-0'}`}></span>
+                  <span className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors duration-200 ${navOn(id) ? 'bg-subtle' : ''}`}>
                     <i className={`fa-solid ${icon} text-title`}></i>
                   </span>
-                  <span>{label}</span>
+                  <span className="max-w-full truncate px-0.5">{label}</span>
                 </button>
               ))}
             </div>

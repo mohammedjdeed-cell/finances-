@@ -227,7 +227,7 @@
                     <button onClick={openNewLoan} className="w-full h-10 rounded-xl bg-primary text-surface text-body font-semibold flex items-center justify-center gap-2">
                       <i className="fa-solid fa-plus text-small"></i>{t('loanNewBtn')}
                     </button>
-                    {activeIous.length === 0 && <p className="text-small text-tertiary">{t('loanNoneOpen')}</p>}
+                    {activeIous.length === 0 && (data.ious || []).length > 0 && <p className="text-small text-tertiary">{t('loanNoneOpen')}</p>}
                     {(() => {
                       // Settled (and paid-off) loans: kept for history, and so duplicates can be removed.
                       const done = (data.ious || []).filter(i => !activeIous.includes(i));
