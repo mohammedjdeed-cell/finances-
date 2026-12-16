@@ -73,6 +73,20 @@
       const delta = Math.round(since.reduce((s, x) => s + (x.type === 'incomes' ? x.amount : -x.amount), 0) * 100) / 100;
       return { balance: Math.round((base + delta) * 100) / 100, since, delta };
     };
+    // Money moves: money that changes hands but is neither earned nor spent. A loan (borrowed, lent,
+    // paid back), money taken from or put into savings, and a rent deposit you get back one day.
+    // They still move the balance, but they never count as income or spending.
+    const MOVE_KINDS = ['loan', 'savings', 'deposit'];
+    const MOVE_SAVINGS_RE = /saving|spar(?!kasse)|ersparnis|ادخار|توفير/i;
+    const MOVE_LOAN_RE = /loan|darlehen|verliehen|geliehen|lent to|borrow|rückzahlung|repayment|دين|سداد|إقراض|قرض/i;
+    const MOVE_DEPOSIT_RE = /kaution|deposit|تأمين/i;
+    // A first guess from the item's name (and loans booked from the IOU list); the item's settings can change it.
+    const guessMove = (cat, loanItems = []) => {
+      if (loanItems.includes(cat) || MOVE_LOAN_RE.test(cat)) return 'loan';
+      if (MOVE_SAVINGS_RE.test(cat)) return 'savings';
+      if (MOVE_DEPOSIT_RE.test(cat)) return 'deposit';
+      return null;
+    };
     const variableExpected = (spent, target, yr, m) =>
       monthStatus(yr, m) === 'past' ? spent : Math.max(spent, target);
 

@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -37,6 +37,13 @@ const eq = (name, got, want) => {
   eq("account never checked stays", core.accountLive({ id: 'a1', balance: 0, updated: null }, tx, [], '2026-12-15').balance, 0);
   eq("account edit/delete follows", core.accountLive(acc, tx.slice(1, 2), [], '2026-12-15').balance, 1200);
   eq("tx id time", core.txCreatedAt(at('2026-12-11T09:00:00Z')), Date.parse('2026-12-11T09:00:00Z'));
+}
+
+// Money moves: loans, savings and deposits are found by name (and by the IOU list)
+{
+  const g = (c, l) => core.guessMove(c, l);
+  eq("move guesses", ["savings", "Sister Loan (Inflow)", "Sister Repayment", "Lent to djani", "Hause kaution", "sparkasse", "Netto", "Mai  arbeit", "Tante Hilfe"].map(c => g(c, ["Tante Hilfe"])),
+    ["savings", "loan", "loan", "loan", "deposit", null, null, null, "loan"]);
 }
 
 const rows = (csv) => core.readStatement(core.parseCsv(csv)).map(x => [x.date, x.desc, x.amount]);

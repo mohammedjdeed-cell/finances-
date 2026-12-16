@@ -30,12 +30,12 @@
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   <div className="p-3 card bg-surface-elevated">
                     <div className="text-secondary text-small">⚖️ {t('annualNet')}</div>
-                    <div className={`text-heading font-mono font-bold mt-1 ${currentMetrics.actualNet >= 0 ? 'text-income' : 'text-expense'}`}>{fmt(currentMetrics.actualNet)}</div>
-                    <span className="text-small font-mono text-tertiary">{t('kpiIn')} {fmt(currentMetrics.actualIn)} · {t('kpiOut')} {fmt(currentMetrics.actualEx)}</span>
+                    <div className={`text-heading font-mono font-bold mt-1 ${(currentMetrics.realInActual - currentMetrics.realExActual) >= 0 ? 'text-income' : 'text-expense'}`}>{fmt((currentMetrics.realInActual - currentMetrics.realExActual))}</div>
+                    <span className="text-small font-mono text-tertiary">{t('kpiIn')} {fmt(currentMetrics.realInActual)} · {t('kpiOut')} {fmt(currentMetrics.realExActual)}</span>
                   </div>
                   <div className="p-3 card bg-surface-elevated">
                     <div className="text-secondary text-small">📈 {t('kpiProjectedNet')}</div>
-                    <div className={`text-heading font-mono font-bold mt-1 ${currentMetrics.projectedNet >= 0 ? 'text-accent' : 'text-expense'}`}>{fmt(currentMetrics.projectedNet)}</div>
+                    <div className={`text-heading font-mono font-bold mt-1 ${(currentMetrics.realIn - currentMetrics.realEx) >= 0 ? 'text-accent' : 'text-expense'}`}>{fmt((currentMetrics.realIn - currentMetrics.realEx))}</div>
                   </div>
                   <div className="p-3 card bg-surface-elevated">
                     <div className="text-secondary text-small">💾 {t('annualSavingsRate')}</div>
@@ -71,20 +71,20 @@
                             <td className={`px-3 py-1.5 font-sans ${status === 'future' ? 'text-secondary' : 'text-primary font-medium'}`}>
                               {formatMonth(r.month, lang)}{status === 'current' && ' •'}
                             </td>
-                            <td className="text-end px-2 py-1.5 text-income">{fmt(r.actualIn)}</td>
-                            <td className="text-end px-2 py-1.5 text-expense">{fmt(r.actualEx)}</td>
-                            <td className={`text-end px-2 py-1.5 ${r.actualNet >= 0 ? 'text-primary' : 'text-expense'}`}>{fmt(r.actualNet)}</td>
-                            <td className={`text-end px-2 py-1.5 ${r.projectedNet >= 0 ? 'text-accent' : 'text-expense'}`}>{fmt(r.projectedNet)}</td>
+                            <td className="text-end px-2 py-1.5 text-income">{fmt(r.realInActual)}</td>
+                            <td className="text-end px-2 py-1.5 text-expense">{fmt(r.realExActual)}</td>
+                            <td className={`text-end px-2 py-1.5 ${(r.realInActual - r.realExActual) >= 0 ? 'text-primary' : 'text-expense'}`}>{fmt((r.realInActual - r.realExActual))}</td>
+                            <td className={`text-end px-2 py-1.5 ${(r.realIn - r.realEx) >= 0 ? 'text-accent' : 'text-expense'}`}>{fmt((r.realIn - r.realEx))}</td>
                             <td className={`text-end px-3 py-1.5 font-semibold ${r.endProjectedBalance == null ? 'text-tertiary' : r.endProjectedBalance >= 0 ? 'text-primary' : 'text-expense'}`}>{fmtBalance(r.endProjectedBalance)}</td>
                           </tr>
                         );
                       })}
                       <tr className="border-t border-strong font-semibold">
                         <td className="px-3 py-2 font-sans text-primary">{t('annualTotal')}</td>
-                        <td className="text-end px-2 py-2 text-income">{fmt(currentMetrics.actualIn)}</td>
-                        <td className="text-end px-2 py-2 text-expense">{fmt(currentMetrics.actualEx)}</td>
-                        <td className="text-end px-2 py-2 text-primary">{fmt(currentMetrics.actualNet)}</td>
-                        <td className="text-end px-2 py-2 text-accent">{fmt(currentMetrics.projectedNet)}</td>
+                        <td className="text-end px-2 py-2 text-income">{fmt(currentMetrics.realInActual)}</td>
+                        <td className="text-end px-2 py-2 text-expense">{fmt(currentMetrics.realExActual)}</td>
+                        <td className="text-end px-2 py-2 text-primary">{fmt((currentMetrics.realInActual - currentMetrics.realExActual))}</td>
+                        <td className="text-end px-2 py-2 text-accent">{fmt((currentMetrics.realIn - currentMetrics.realEx))}</td>
                         <td className="text-end px-3 py-2 text-primary">{fmtBalance(currentMetrics.endProjectedBalance)}</td>
                       </tr>
                     </tbody>

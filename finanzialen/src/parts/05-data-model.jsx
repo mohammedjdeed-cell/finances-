@@ -116,8 +116,10 @@
     const MULTI_SHOP_RE = /amazon|\bamzn\b|ebay|temu|shein|aliexpress|kaufland|\blidl\b|\baldi\b|\botto\b|\baction\b|\btedi\b|woolworth|galeria|kaufhof|tk\s*maxx|kleinanzeigen|marktkauf|globus|thomas\s*philipps|primark|zalando|about\s*you|\bkik\b/i;
 
     // Which account a bill is usually paid from (and so who paid it); kept on the item.
+    // Also keeps whether the item is a money move (loan, savings, deposit), so regrouping never loses it.
     const payFrom = (src) => ({ ...(typeof src.payAccount === 'string' && src.payAccount ? { payAccount: src.payAccount } : {}),
-      ...(['me', 'partner', 'joint'].includes(src.payWho) ? { payWho: src.payWho } : {}) });
+      ...(['me', 'partner', 'joint'].includes(src.payWho) ? { payWho: src.payWho } : {}),
+      ...(MOVE_KINDS.includes(src.move) ? { move: src.move } : {}) });
 
     const normalizeState = (raw) => {
       const isLegacy = !!raw && !raw.meta;
@@ -410,6 +412,17 @@
       state.plansV = raw ? (+raw.plansV || 0) : 1;
       if (!state.plansV) { const d = new Date(); migratePlans(state, ymAdd(ymOf(d.getFullYear(), ALL_MONTHS[d.getMonth()]), -3), (i) => 'pl' + Date.now().toString(36) + i); }
       state.plans = state.plans.filter(p => state.categories.expenses.includes(p.cat));
+      // Money moves (once): loans, savings and deposits found by name stop counting as income or spending.
+      if (raw && !raw.movesV1) {
+        const loanItems = state.ious.flatMap(i => [i.repayCat, i.booked && i.booked.cat]).filter(c => typeof c === 'string');
+        TYPES.forEach(type => state.categories[type].forEach(cat => {
+          const m = state.meta[type][cat];
+          if (!m || m.move) return;
+          const guess = guessMove(cat, loanItems);
+          if (guess) m.move = guess;
+        }));
+      }
+      state.movesV1 = true;
       return state;
     };
 

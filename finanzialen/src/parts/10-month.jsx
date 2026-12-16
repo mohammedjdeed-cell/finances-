@@ -390,7 +390,8 @@
         );
       };
 
-      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast } = MB;
+      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast, moveItems } = MB;
+      const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0;
       // ---- Month summary: where this month ends, or where it stands now (moved here from Home) ----
       const nowMode = availableNow !== null && balanceView === 'now';
       const hero = nowMode ? availableNow : cm.endProjectedBalance;
@@ -399,7 +400,8 @@
       const { inSoFar, outSoFar } = fig;
       const stats = nowMode
         ? [[t('heroStart'), cm.startBal, ''], [t('nowReceived'), inSoFar, '+'], [t('nowPaid'), outSoFar, '−']]
-        : [[t('heroStart'), cm.startBal, ''], [t('heroIn'), cm.projectedIn, '+'], [t('heroOut'), cm.projectedEx, '−']];
+        : [[t('heroStart'), cm.startBal, ''], [t('heroIn'), cm.realIn, '+'], [t('heroOut'), cm.realEx, '−'],
+            ...(Math.abs(movesNet) > 0.004 ? [[t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '−' : '+', true]] : [])];
       const detailRows = nowMode
         ? [
             { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
@@ -411,7 +413,7 @@
         <section className="card p-1.5">
           <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5">
             <h2 className="text-body font-semibold text-primary">{t('incomesHeader')}</h2>
-            <span className="text-body font-mono font-semibold text-income">{fmt(cm.projectedIn)}</span>
+            <span className="text-body font-mono font-semibold text-income">{fmt(cm.realIn)}</span>
           </div>
           {visibleIncomes.map(cat => renderItemRow('incomes', cat, 'income'))}
           {visibleIncomes.length === 0 && <p className="px-2.5 py-2 text-small text-tertiary">{t('groupNothingPlanned')}</p>}
@@ -425,6 +427,17 @@
             )}
             {addPill(t('addIncomeItem'), COLOR.income, () => startNewItem('incomes'))}
           </div>
+        </section>
+      );
+      // Loans, savings and deposits: real money moving, but neither income nor spending.
+      const movesCard = hasMoves && (
+        <section className="card p-1.5">
+          <div className="flex items-center justify-between px-2.5 pt-2 pb-0.5">
+            <h2 className="text-body font-semibold text-primary">{t('movesHeader')}</h2>
+            <span className="text-body font-mono font-semibold text-secondary">{movesNet < 0 ? '− ' : '+ '}{fmt(Math.abs(movesNet))}</span>
+          </div>
+          <p className="px-2.5 pb-1.5 text-small text-tertiary leading-snug">{t('movesHint')}</p>
+          {moveItems.map(x => renderItemRow(x.type, x.cat, x.type === 'incomes' ? 'income' : isReceiptItem(x.cat) ? 'variable' : 'fixed'))}
         </section>
       );
       const iconBtn = 'h-8 w-8 rounded-lg border border-subtle bg-surface text-secondary hover:text-primary hover:bg-subtle';
@@ -457,11 +470,11 @@
               )}
             </div>
             {!beforeStart && (
-              <div className="grid grid-cols-3 gap-2">
-                {stats.map(([label, v, sign]) => (
+              <div className={`grid gap-2 ${stats.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
+                {stats.map(([label, v, sign, move]) => (
                   <div key={label} className="rounded-xl bg-subtle/70 px-3 py-2.5 min-w-0">
                     <div className="text-small text-secondary truncate">{label}</div>
-                    <div className={`mt-0.5 text-body font-semibold font-mono truncate ${sign === '+' ? 'text-income' : sign === '−' ? 'text-expense' : 'text-primary'}`}>
+                    <div className={`mt-0.5 text-body font-semibold font-mono truncate ${move ? 'text-secondary' : sign === '+' ? 'text-income' : sign === '−' ? 'text-expense' : 'text-primary'}`}>
                       {sign ? `${sign} ` : ''}<AnimatedNumber value={v} format={fmtBalance} />
                     </div>
                   </div>
@@ -549,14 +562,14 @@
             );
           })()}
           <div className="lg:hidden">
-            <Segmented full options={[['expenses', t('expensesHeader'), fmt(cm.projectedEx)], ['incomes', t('incomesHeader'), fmt(cm.projectedIn)]]} value={monthPane} onChange={setMonthPane} />
+            <Segmented full options={[['expenses', t('expensesHeader'), fmt(cm.realEx)], ['incomes', t('incomesHeader'), fmt(cm.realIn)]]} value={monthPane} onChange={setMonthPane} />
           </div>
           <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] items-start">
-            <div className={`${monthPane === 'incomes' ? '' : 'hidden'} lg:block lg:sticky lg:top-20 min-w-0`}>{incomeCard}</div>
+            <div className={`${monthPane === 'incomes' ? '' : 'hidden'} lg:block lg:sticky lg:top-20 min-w-0 space-y-3`}>{incomeCard}{movesCard}</div>
             <div className={`${monthPane === 'expenses' ? '' : 'hidden'} lg:block space-y-3 min-w-0`}>
               <div className="hidden lg:flex items-center justify-between">
                 <h2 className="text-body font-semibold text-primary">{t('expensesHeader')}</h2>
-                <span className="text-body font-mono font-semibold text-expense">{fmt(cm.projectedEx)}</span>
+                <span className="text-body font-mono font-semibold text-expense">{fmt(cm.realEx)}</span>
               </div>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <Segmented size="sm" options={[['all', t('filterAll')], ['fixed', t('filterFixed')], ['variable', t('filterVariable')]]} value={expFilter} onChange={setExpFilter} />

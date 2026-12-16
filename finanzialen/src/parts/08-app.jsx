@@ -459,6 +459,8 @@
       };
 
       const getTarget = (gid, yr, m) => data.targets?.[gid]?.[yr]?.[m] || 0;
+      // Loans, savings and deposits: they move the balance but are never income or spending.
+      const isMove = (type, cat) => !!getMeta(type, cat).move;
 
       // Everything counts in the calendar month it happens (payday shifting switched off).
       const payday = null;
@@ -562,6 +564,8 @@
           const inc = (node) => past ? node.actual : expectedIncome(node);
           const known = (node) => past ? node.actual : knownAmount(node);
           let budgetEx = 0, actualEx = 0, projectedEx = 0;
+          // Money moves inside the totals above (cash still moves), kept apart so income and spending can leave them out.
+          let moveIn = 0, moveInActual = 0, moveOut = 0, moveOutActual = 0;
           const fixed = { plan: 0, paid: 0, expected: 0, items: 0, paidItems: 0 };
           const flex = { plan: 0, spent: 0, expected: 0 };
 
@@ -587,6 +591,7 @@
             budgetIn += node.budget;
             actualIn += node.actual;
             projectedIn += inc(node);
+            if (isMove('incomes', cat)) { moveIn += inc(node); moveInActual += node.actual; }
           });
 
           const spentByGroup = {};
@@ -609,6 +614,13 @@
               projectedEx += expected;
               shiftedEx += expected;
               shiftedExActual += node.actual;
+              return;
+            }
+            if (meta.move) {
+              // A money move counts what really moved, or its plan: never part of a group's target or totals.
+              const v = known(node);
+              actualEx += node.actual; budgetEx += node.budget; projectedEx += v;
+              moveOut += v; moveOutActual += node.actual;
               return;
             }
             if (g && g.kind === 'variable' && !meta.oneTime) {
@@ -670,6 +682,10 @@
             shiftedIn, shiftedActual, arrivingForNext, arrivedForNextActual,
             shiftedEx, shiftedExActual, leavingForNext, leftForNextActual, lateVarPrev, lateVarHere,
             actualNet, projectedNet, isAnchor: idx === anchorIdx,
+            moveIn, moveInActual, moveOut, moveOutActual,
+            // Real income and spending: without loans, savings and deposits.
+            realIn: projectedIn - moveIn, realEx: projectedEx - moveOut,
+            realInActual: actualIn - moveInActual, realExActual: actualEx - moveOutActual,
             startBal, endProjectedBalance: counted ? runningBalance : null
           };
         });
@@ -694,6 +710,8 @@
         return {
           actualIn: sum('actualIn'), actualEx: sum('actualEx'), actualNet: sum('actualNet'),
           projectedIn: sum('projectedIn'), projectedEx: sum('projectedEx'), projectedNet: sum('projectedNet'),
+          moveIn: sum('moveIn'), moveOut: sum('moveOut'), realIn: sum('realIn'), realEx: sum('realEx'),
+          realInActual: sum('realInActual'), realExActual: sum('realExActual'),
           endProjectedBalance: yearRows[yearRows.length - 1]?.endProjectedBalance ?? null
         };
       }, [forwardTimeline, yearRows, selectedYear, selectedMonth, isAnnual]);
@@ -702,7 +720,7 @@
         if (isAnnual) return [];
         return data.groups.map(g => {
           const items = data.categories.expenses
-            .filter(cat => getMeta('expenses', cat).bracket === g.id)
+            .filter(cat => getMeta('expenses', cat).bracket === g.id && !isMove('expenses', cat))
             .map(cat => ({ cat, node: getNode('expenses', cat, selectedYear, selectedMonth), once: !!getMeta('expenses', cat).oneTime }));
           // Planned spending on these items, not paid yet: part of what the group still expects.
           const names = new Set(items.map(i => i.cat));
@@ -1064,7 +1082,8 @@
           pDay: meta.payDay || "",
           wasOneTime: !!meta.oneTime,
           notes: [...getNotes(type, cat)],
-          payAccount: meta.payAccount || '', payFill: true
+          payAccount: meta.payAccount || '', payFill: true,
+          move: meta.move || ''
         });
         setNewBulletText("");
         setIconQuery('');
@@ -1120,7 +1139,8 @@
           const day = parseInt(editCatForm.pDay);
           const payDay = day >= 1 && day <= 31 ? day : null;
           const payAcct = d.accounts.find(a => a.id === editCatForm.payAccount);
-          const payExtra = payAcct ? { payAccount: payAcct.id, ...(acctWho(payAcct) ? { payWho: acctWho(payAcct) } : {}) } : {};
+          const payExtra = { ...(payAcct ? { payAccount: payAcct.id, ...(acctWho(payAcct) ? { payWho: acctWho(payAcct) } : {}) } : {}),
+            ...(MOVE_KINDS.includes(editCatForm.move) ? { move: editCatForm.move } : {}) };
           const targetGroup = type === 'expenses' ? d.groups.find(g => g.id === editCatForm.bracket) : null;
           d.meta[type][newName] = type === 'expenses'
             ? { ...metaForGroup(d.groups, editCatForm.bracket, payDay, editCatForm.isOneTime && targetGroup?.kind !== 'oneoff', !!editCatForm.forNext), ...payExtra }
@@ -2224,11 +2244,12 @@
       };
       const ensureLoanItem = (d, type, name) => {
         const existing = d.categories[type].find(c => c.toLowerCase() === name.toLowerCase());
-        if (existing) return existing;
+        if (existing) { if (d.meta[type][existing] && !d.meta[type][existing].move) d.meta[type][existing].move = 'loan'; return existing; }
         d.categories[type].push(name);
         const g = d.groups.find(x => x.id === 'family') || d.groups.find(x => x.kind === 'oneoff') || d.groups[0];
-        d.meta[type][name] = type === 'expenses' ? metaForGroup(d.groups, g.id, null, false)
-          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null };
+        // Loan money is a money move: never income or spending.
+        d.meta[type][name] = type === 'expenses' ? { ...metaForGroup(d.groups, g.id, null, false), move: 'loan' }
+          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null, move: 'loan' };
         TIMELINE.forEach(({ yr, m }) => {
           const byCat = d.values[yr][type][name] || (d.values[yr][type][name] = {});
           if (!byCat[m]) byCat[m] = emptyNode();
@@ -2340,7 +2361,7 @@
           const ensure = (type, name, meta) => {
             if (!d.categories[type].includes(name)) {
               d.categories[type].push(name);
-              d.meta[type][name] = meta;
+              d.meta[type][name] = { ...meta, move: 'loan' };
             }
             TIMELINE.forEach(({ yr, m }) => {
               const byCat = d.values[yr][type][name] || (d.values[yr][type][name] = {});
@@ -2922,10 +2943,10 @@
         const pos = TIMELINE[nowIdx];
         const past = TIMELINE.slice(0, nowIdx).filter(({ yr, m }) => monthStatus(yr, m) === 'past');
         const groupOfCat = (cat) => data.groups.find(g => g.id === getMeta('expenses', cat).bracket);
-        const loanItems = new Set([...(data.ious || []).map(i => repayItemOf(i)), ...data.categories.expenses.filter(c => LOAN_MONEY_RE.test(c))].filter(Boolean));
-        const incomeOk = (c) => !SAVINGS_RE.test(c) && !LOAN_MONEY_RE.test(c);
-        // Day-to-day spending: everything except moving money to savings and paying back loans.
-        const spendOk = (c) => !SAVINGS_RE.test(c) && !loanItems.has(c);
+        const loanItems = new Set([...(data.ious || []).map(i => repayItemOf(i)), ...data.categories.expenses.filter(c => getMeta('expenses', c).move === 'loan')].filter(Boolean));
+        // Real income and day-to-day spending: money moves (loans, savings, deposits) are left out.
+        const incomeOk = (c) => !isMove('incomes', c);
+        const spendOk = (c) => !isMove('expenses', c) && !loanItems.has(c);
         const sumIn = ({ yr, m }) => data.categories.incomes.filter(incomeOk).reduce((s, c) => s + getNode('incomes', c, yr, m).actual, 0);
         const sumOut = ({ yr, m }, ok = spendOk) => data.categories.expenses.filter(ok).reduce((s, c) => s + getNode('expenses', c, yr, m).actual, 0);
         const regular = (c) => { const g = groupOfCat(c); return spendOk(c) && g && g.kind !== 'oneoff' && !getMeta('expenses', c).oneTime; };
@@ -2980,7 +3001,7 @@
         // Saving first: share of this month's expected income, and what's gone to savings so far.
         const incomeNow = data.categories.incomes.filter(incomeOk).reduce((s, c) => s + expectedIncome(getNode('incomes', c, pos.yr, pos.m)), 0);
         const setAside = data.health.savePct > 0 ? round2(incomeNow * data.health.savePct / 100) : 0;
-        const movedNow = data.categories.expenses.filter(c => SAVINGS_RE.test(c)).reduce((s, c) => s + getNode('expenses', c, pos.yr, pos.m).actual, 0);
+        const movedNow = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((s, c) => s + getNode('expenses', c, pos.yr, pos.m).actual, 0);
         // Money at each month's end, and net worth now.
         const trend = forwardTimeline.slice(0, nowIdx).filter(r => r.endProjectedBalance != null).slice(-11).map(r => ({ label: r.month, v: r.endProjectedBalance }));
         if (money != null) trend.push({ label: pos.m, v: money, now: true });
@@ -3005,7 +3026,7 @@
           }).filter(x => x.v > 0.005).sort((a, b) => b.v - a.v);
           const sumG = (pred) => groups.filter(pred).reduce((s, x) => s + x.v, 0);
           const income = sumIn(p);
-          const debt = data.categories.expenses.filter(c => loanItems.has(c) && !SAVINGS_RE.test(c)).reduce((s, c) => s + spent(c, p), 0);
+          const debt = data.categories.expenses.filter(c => loanItems.has(c) && getMeta('expenses', c).move !== 'savings').reduce((s, c) => s + spent(c, p), 0);
           const flow = { income, needs: sumG(x => !x.oneoff && !x.want), wants: sumG(x => x.want), once: sumG(x => x.oneoff), debt };
           flow.left = income - flow.needs - flow.wants - flow.once - flow.debt;
           const prevTotal = pp ? sumOut(pp) : 0;
@@ -3223,7 +3244,9 @@
         const flexLeft = cm.flex.plan - cm.flex.spent;
         const lines = [
           { label: carriedLabel, text: fmtBalance(cm.startBal), cls: cm.startBal < 0 ? 'text-expense' : 'text-primary' },
-          { label: t('lineIncome'), text: `+ ${fmt(cm.projectedIn)}`, cls: 'text-income' },
+          { label: t('lineIncome'), text: `+ ${fmt(cm.realIn)}`, cls: 'text-income' },
+          // Loans, savings and deposits: one net line, so the sum still lands on the month-end balance.
+          ...(cm.moveIn > 0.004 || cm.moveOut > 0.004 ? [{ label: t('lineMoves'), text: `${cm.moveIn - cm.moveOut < 0 ? '−' : '+'} ${fmt(Math.abs(cm.moveIn - cm.moveOut))}`, cls: 'text-secondary', moves: true }] : []),
           { label: t('lineFixed'), text: `− ${fmt(cm.fixed.expected)}`, cls: 'text-expense' },
           { label: t('lineFlex'), text: `− ${fmt(cm.flex.expected - (cm.flex.planned || 0))}`, cls: 'text-expense' },
           // Open plans stand alone; once paid they are entries on their item and count above.
@@ -3233,22 +3256,26 @@
         const availableNow = !beforeStart && monthStatus(selectedYear, selectedMonth) === 'current'
           ? monthFigures(cm, futureSplit).now : null;
         const incomeHasAmount = (cat) => { const n = getNode('incomes', cat, selectedYear, selectedMonth); return n.budget > 0 || n.actual > 0; };
-        const visibleIncomes = data.categories.incomes.filter(cat => incomeHasAmount(cat) || (showEmpty.__incomes && !getMeta('incomes', cat).oneTime));
-        const hiddenIncomes = data.categories.incomes.filter(cat => !incomeHasAmount(cat) && !getMeta('incomes', cat).oneTime).length;
+        const realIncomes = data.categories.incomes.filter(cat => !isMove('incomes', cat));
+        const visibleIncomes = realIncomes.filter(cat => incomeHasAmount(cat) || (showEmpty.__incomes && !getMeta('incomes', cat).oneTime));
+        const hiddenIncomes = realIncomes.filter(cat => !incomeHasAmount(cat) && !getMeta('incomes', cat).oneTime).length;
+        // Money moves this month, both ways (only those with an amount).
+        const moveItems = TYPES.flatMap(type => data.categories[type].filter(cat => isMove(type, cat)).map(cat => ({ type, cat, node: getNode(type, cat, selectedYear, selectedMonth) })))
+          .filter(x => x.node.budget > 0 || x.node.actual > 0);
         const filtered = groupView.filter(gv => expFilter === 'all' || (expFilter === 'fixed' ? gv.g.kind === 'fixed' : gv.g.kind !== 'fixed'));
         const isActive = (gv) => gv.items.some(i => i.node.budget > 0 || i.node.actual > 0) || (gv.g.kind === 'variable' && gv.target > 0) || gv.planned > 0;
         const activeGroups = filtered.filter(isActive);
         // One-time groups with nothing this month don't belong to the month at all.
         const emptyGroups = filtered.filter(gv => !isActive(gv) && gv.g.kind !== 'oneoff');
         const meters = [
-          { label: t('lineIncome'), done: cm.actualIn, total: cm.projectedIn, color: COLOR.income,
-            sub: cm.projectedIn > cm.actualIn ? t('stillExpected', { amount: fmt(cm.projectedIn - cm.actualIn) }) : t('receivedOf', { done: fmt(cm.actualIn), total: fmt(cm.projectedIn) }) },
+          { label: t('lineIncome'), done: cm.realInActual, total: cm.realIn, color: COLOR.income,
+            sub: cm.realIn > cm.realInActual ? t('stillExpected', { amount: fmt(cm.realIn - cm.realInActual) }) : t('receivedOf', { done: fmt(cm.realInActual), total: fmt(cm.realIn) }) },
           { label: t('lineFixed'), done: cm.fixed.paid, total: cm.fixed.expected, color: COLOR.accent,
             sub: t('paidCount', { n: cm.fixed.paidItems, m: cm.fixed.items }) + (cm.fixed.expected > cm.fixed.paid ? ` · ${t('stillOpen', { amount: fmt(cm.fixed.expected - cm.fixed.paid) })}` : '') },
           { label: t('lineFlex'), done: cm.flex.spent, total: cm.flex.plan, color: flexLeft < 0 ? COLOR.expense : COLOR.warning, over: flexLeft < 0,
             sub: flexLeft < 0 ? t('targetOver', { amount: fmt(-flexLeft) }) : t('targetLeft', { amount: fmt(flexLeft) }) }
         ];
-        return { cm, isPast, beforeStart, carriedLabel, lines, availableNow, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, meters };
+        return { cm, isPast, beforeStart, carriedLabel, lines, availableNow, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, meters, moveItems };
       })();
 
       const NAV = [
@@ -5437,6 +5464,21 @@
                     ? data.groups.map(g => <option key={g.id} value={g.id}>{groupName(g)} · {kindLabel(g.kind)}</option>)
                     : data.brackets.incomes.map(b => <option key={b.id} value={b.id}>{t('brackets.' + b.id)}</option>)}
                 </select>
+              </div>
+
+              <div>
+                {/* Income/spending, or a money move that only shifts money around (never counts as either). */}
+                <label className="text-small text-secondary font-medium block mb-1">{t('moveLabel')}</label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {['', ...MOVE_KINDS].map(k => (
+                    <button key={k || 'none'} type="button" aria-pressed={(editCatForm.move || '') === k}
+                      onClick={() => setEditCatForm(prev => ({ ...prev, move: k }))}
+                      className={`py-1.5 rounded-lg text-small ${optionCls((editCatForm.move || '') === k)}`}>
+                      {k ? t('move_' + k) : (activeEditCat.type === 'incomes' ? t('moveNoneIn') : t('moveNoneOut'))}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-small text-tertiary leading-snug">{t('moveHelp')}</p>
               </div>
 
               {!editIsShop && <div className="grid grid-cols-3 gap-2">

@@ -82,12 +82,12 @@
       };
       // The savings item for moves into a savings account (expense) and back out (income).
       const ensureSavingsItem = (d, type) => {
-        const existing = d.categories[type].find(c => SAVINGS_RE.test(c));
-        if (existing) return existing;
+        const existing = d.categories[type].find(c => d.meta[type][c]?.move === 'savings') || d.categories[type].find(c => SAVINGS_RE.test(c));
+        if (existing) { if (d.meta[type][existing]) d.meta[type][existing].move = 'savings'; return existing; }
         const name = type === 'expenses' ? t('savingsOutItem') : t('savingsInItem');
         d.categories[type].push(name);
-        d.meta[type][name] = type === 'expenses' ? metaForGroup(d.groups, resolveGroup(d.groups, 'savings|oneoff').id, null, false)
-          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null };
+        d.meta[type][name] = type === 'expenses' ? { ...metaForGroup(d.groups, resolveGroup(d.groups, 'savings|oneoff').id, null, false), move: 'savings' }
+          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null, move: 'savings' };
         TIMELINE.forEach(({ yr, m }) => { const byCat = d.values[yr][type][name] || (d.values[yr][type][name] = {}); if (!byCat[m]) byCat[m] = emptyNode(); });
         return name;
       };
