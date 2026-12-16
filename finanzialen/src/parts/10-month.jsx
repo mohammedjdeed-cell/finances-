@@ -232,7 +232,7 @@
           fill = gv.target > 0 ? Math.min(100, (gv.spent / gv.target) * 100) : 0;
         } else {
           amount = fmtCents(gv.total);
-          sub = gv.n === 0 ? t('groupNothingPlanned')
+          sub = gv.n === 0 ? (gv.planned > 0 ? '' : t('groupNothingPlanned'))
             : gv.open > 0 ? t('groupPaidSub', { n: gv.nPaid, m: gv.n, amount: fmtCents(gv.open) })
             : t('groupAllPaid');
           fill = gv.total > 0 ? Math.min(100, (gv.paid / gv.total) * 100) : 0;
@@ -259,7 +259,7 @@
                 </span>
                 <span className="text-end min-w-0 max-w-[60vw] sm:max-w-none">
                   <span className="block font-mono text-title font-semibold text-primary">{amount}</span>
-                  <span className={`block text-small ${over ? 'text-expense' : 'text-secondary'}`}>{sub}</span>
+                  {sub && <span className={`block text-small ${over ? 'text-expense' : 'text-secondary'}`}>{sub}</span>}
                   {plannedSub && <span className="block text-small text-warning-ink">{plannedSub}</span>}
                 </span>
               </button>

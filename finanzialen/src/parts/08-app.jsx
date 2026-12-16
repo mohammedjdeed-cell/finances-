@@ -1493,6 +1493,13 @@
         if (acct) safeStorage.set('budget_last_account', acct.id);
         setPaySheet(null);
       };
+      // Move an expense item to another group (keeps its day and its entries).
+      const setItemGroup = (cat, gid) => mutateWithUndo(d => {
+        const old = d.meta.expenses[cat];
+        if (!old || !d.groups.some(g => g.id === gid) || old.bracket === gid) return;
+        d.meta.expenses[cat] = { ...old, ...metaForGroup(d.groups, gid, old.payDay ?? null, !!old.once, !!old.forNext) };
+      }, t('itemMoved', { item: cat, group: groupName(data.groups.find(g => g.id === gid) || {}) }));
+
       const savePlanSheet = () => {
         const f = planSheet;
         const amount = parseAmount(f.amount);
@@ -4941,6 +4948,15 @@
                 <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhere')}</span>
                   {itemSelect(f.cat, (c) => set({ cat: c }), f.err === 'cat')}
+                  {data.categories.expenses.includes(f.cat) && (
+                    <label className="flex items-center gap-2 pt-1 text-small text-secondary">
+                      <span className="shrink-0">{t('itemGroupLabel', { item: f.cat })}</span>
+                      <select data-free value={getMeta('expenses', f.cat).bracket} onChange={(e) => setItemGroup(f.cat, e.target.value)}
+                        className="flex-1 min-w-0 bg-subtle border border-subtle rounded-lg px-2 py-1.5 text-small text-primary">
+                        {data.groups.map(g => <option key={g.id} value={g.id}>{groupName(g)}</option>)}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 {!f.paid && (
                   <div className="space-y-1.5">
