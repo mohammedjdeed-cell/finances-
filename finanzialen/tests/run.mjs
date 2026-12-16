@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -44,6 +44,18 @@ const eq = (name, got, want) => {
   const g = (c, l) => core.guessMove(c, l);
   eq("move guesses", ["savings", "Sister Loan (Inflow)", "Sister Repayment", "Lent to djani", "Hause kaution", "sparkasse", "Netto", "Mai  arbeit", "Tante Hilfe"].map(c => g(c, ["Tante Hilfe"])),
     ["savings", "loan", "loan", "loan", "deposit", null, null, null, "loan"]);
+}
+
+// Tidy up: shops and loose names find the item they belong to
+{
+  const names = ["Netto", "Türkischer Markt", "Bäckerei Büsch", "butcher", "Go asia", "yerba mate", "Lebensmittel 🍞🍲", "DM", "Gesundheit ❤️(beauty, medical items)",
+    "Intrauterine device (IUD)", "New Yorker", "C&A", "Jack & Jones", "kleidung", "JYSK", "furniture", "MediaMarkt", "electronics", "Action", "kodi", "amazon items",
+    "personal items", "essen im freien 🍔", "Café", "christmas markt", "Unterhaltung 🎊", "Geschenke", "Smyths Toys", "Sending to syria", "Mayo's family",
+    "Emessa köln", "paper work", "Aldi Talk", "Other"];
+  eq("tidy targets", names.map(n => (core.tidyTargetFor(n) || {}).key || null),
+    ["groceries", "groceries", "groceries", "groceries", "groceries", "groceries", "groceries", "care", "care", "care", "clothes", "clothes", "clothes", "clothes",
+     "furniture", "furniture", "homeElectronics", "homeElectronics", "householdItems", "householdItems", "householdItems", "householdItems", "eatingOut", "eatingOut",
+     "entertainment", "entertainment", "gifts", "gifts", "familySupport", "familySupport", null, null, null, null]);
 }
 
 const rows = (csv) => core.readStatement(core.parseCsv(csv)).map(x => [x.date, x.desc, x.amount]);

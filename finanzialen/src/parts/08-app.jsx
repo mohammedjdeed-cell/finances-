@@ -1202,6 +1202,7 @@
           }
           Object.values(d.rules || {}).forEach(r => { if (r && r.type === type && r.cat === from) r.cat = to; });
           (d.ious || []).forEach(i => { if (i.repayCat === from && (i.repayType || 'expenses') === type) i.repayCat = to; });
+          (d.plans || []).forEach(p => { if (type === 'expenses' && p.cat === from) p.cat = to; });
           d.categories[type] = d.categories[type].filter(c => c !== from);
           YEARS.forEach(yr => { delete d.values[yr][type][from]; });
           delete d.meta[type][from];
@@ -1514,6 +1515,8 @@
           if (!cur) return;
           applyTx(d, cur, -1);
           Object.assign(cur, { amount, date: form.date, who: form.who, note: form.note.trim(), cat: form.cat });
+          const payee = (form.payee || '').trim().slice(0, 60);
+          if (payee) cur.payee = payee; else delete cur.payee;
           applyTx(d, cur, +1);
         });
         setEditingTx(null);
@@ -2552,6 +2555,8 @@
                 </select>
               )}
               <WhoPicker value={f.who} onChange={(w) => set({ who: w })} />
+              {x.type === 'expenses' && <input value={f.payee || ''} onChange={(e) => set({ payee: e.target.value })} placeholder={t('payeeLabel')}
+                className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary" />}
               <input value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder={t('noteLabel')}
                 className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary" />
               <div className="flex gap-1.5">
@@ -2567,13 +2572,15 @@
             <span className="font-mono text-tertiary">{fmtDay(x.date)}</span>
             <span className="min-w-0 truncate text-secondary">
               {showItem && <span className="text-primary font-medium">{x.cat}</span>}
-              {showItem && (x.who || x.note) ? ' · ' : ''}
+              {showItem && (x.payee || x.who || x.note) ? ' · ' : ''}
+              {x.payee && <span className="text-primary">{x.payee}</span>}
+              {x.payee && (x.who || x.note) ? ' · ' : ''}
               {[whoLabel(x.who), x.note].filter(Boolean).join(' · ')}
               {x.source === 'import' && <span className="text-tertiary"> · ⬇</span>}
             </span>
             <span className={`font-mono ${x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{fmtCents(x.amount)}</span>
             <button
-              onClick={() => setEditingTx({ id: x.id, date: x.date, amount: String(x.amount).replace('.', ','), who: x.who || 'joint', note: x.note || '', cat: x.cat })}
+              onClick={() => setEditingTx({ id: x.id, date: x.date, amount: String(x.amount).replace('.', ','), who: x.who || 'joint', note: x.note || '', cat: x.cat, payee: x.payee || '' })}
               aria-label={t('actEdit')} className="px-1 text-tertiary hover:text-primary">✎</button>
             <button onClick={() => deleteTx(x.id)} aria-label={t('deleteCategoryBtn')} className="px-1 text-tertiary hover:text-expense">✕</button>
           </div>

@@ -57,7 +57,7 @@
       [/eis\b|ice\s*cream|gelato/i, 'fa-ice-cream'], [/getränk|drinks?\b|wasser\s*kiste/i, 'fa-bottle-water'], [/fisch|fish/i, 'fa-fish'],
       [/schmuck|jewel/i, 'fa-gem'], [/müll|trash|abfall/i, 'fa-trash-can'], [/werkzeug|baumarkt|tools?\b|renovier/i, 'fa-hammer'], [/reise|urlaub|travel|flug/i, 'fa-plane'], [/abo\b|subscription/i, 'fa-repeat'], [/sonstig|other|misc/i, 'fa-ellipsis']
     ];
-    const GROUP_ICONS = { kids: 'fa-children', housing: 'fa-house', bills: 'fa-file-invoice', subs: 'fa-repeat', insurance: 'fa-shield-halved', groceries: 'fa-basket-shopping',
+    const GROUP_ICONS = { personal: 'fa-user', kids: 'fa-children', housing: 'fa-house', bills: 'fa-file-invoice', subs: 'fa-repeat', insurance: 'fa-shield-halved', groceries: 'fa-basket-shopping',
       household: 'fa-couch', clothing: 'fa-shirt', leisure: 'fa-champagne-glasses', oneoff: 'fa-tag', transport: 'fa-train-subway', health: 'fa-heart-pulse',
       education: 'fa-graduation-cap', fees: 'fa-building-columns', family: 'fa-people-roof' };
     // Brand first (a shop name is most specific), then a keyword symbol; null when nothing matches.

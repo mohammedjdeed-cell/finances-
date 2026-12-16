@@ -121,6 +121,58 @@
       ...(['me', 'partner', 'joint'].includes(src.payWho) ? { payWho: src.payWho } : {}),
       ...(MOVE_KINDS.includes(src.move) ? { move: src.move } : {}) });
 
+    // Tidy up: moves every entry, plan, note, rule and amount of item `from` into item `to` (made in group
+    // `gid` when missing), keeps the old name as the payee of its entries (unless it's a kind of thing, not
+    // a shop), and removes `from`. Works on a draft of the state.
+    const tidyMerge = (d, type, from, to, gid, newGroup) => {
+      if (!from || !to || from === to || !d.categories[type].includes(from)) return false;
+      if (!d.categories[type].includes(to)) {
+        if (type === 'expenses' && !d.groups.some(g => g.id === gid)) {
+          const g = newGroup(gid);
+          d.groups.push(g);
+          if (g.kind === 'variable') {
+            d.targets[g.id] = {};
+            Object.keys(d.values).forEach(y => { d.targets[g.id][y] = {}; Object.keys(d.values[y].expenses[from] || {}).forEach(m => { d.targets[g.id][y][m] = 0; }); });
+          }
+        }
+        d.categories[type].push(to);
+        d.meta[type][to] = type === 'expenses' ? metaForGroup(d.groups, gid, null, false) : { ...d.meta[type][from], move: undefined };
+        if (d.icons[to]) delete d.icons[to];
+      }
+      Object.keys(d.values).forEach(y => {
+        const src = d.values[y]?.[type]?.[from];
+        if (!src) return;
+        const dst = d.values[y][type][to] || (d.values[y][type][to] = {});
+        Object.entries(src).forEach(([m, n]) => {
+          const t2 = dst[m] || (dst[m] = emptyNode());
+          t2.budget = Math.round(((t2.budget || 0) + (n.budget || 0)) * 100) / 100;
+          t2.actual = Math.round(((t2.actual || 0) + (n.actual || 0)) * 100) / 100;
+          if (n.receipts) t2.receipts = (t2.receipts || 0) + n.receipts;
+        });
+        delete d.values[y][type][from];
+      });
+      const shop = TIDY_GENERIC_RE.test(from) ? '' : from.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim();
+      d.tx.forEach(x => {
+        if (x.type !== type || x.cat !== from) return;
+        x.cat = to;
+        if (shop && !x.payee) x.payee = shop;
+        else if (!shop && !x.note) x.note = from.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim();
+      });
+      (d.plans || []).forEach(p => { if (type === 'expenses' && p.cat === from) p.cat = to; });
+      const srcNotes = d.notes[type][from];
+      if (srcNotes) {
+        const dstNotes = d.notes[type][to] || (d.notes[type][to] = {});
+        Object.entries(srcNotes).forEach(([k, list]) => { dstNotes[k] = [...(dstNotes[k] || []), ...list]; });
+      }
+      Object.values(d.rules || {}).forEach(r => { if (r && r.type === type && r.cat === from) r.cat = to; });
+      (d.ious || []).forEach(i => { if (i.repayCat === from && (i.repayType || 'expenses') === type) i.repayCat = to; });
+      d.categories[type] = d.categories[type].filter(c => c !== from);
+      delete d.meta[type][from];
+      delete d.notes[type][from];
+      if (d.icons) delete d.icons[from];
+      return true;
+    };
+
     const normalizeState = (raw) => {
       const isLegacy = !!raw && !raw.meta;
       const needsGroups = !Array.isArray(raw?.groups) || raw.groups.length === 0;
@@ -329,7 +381,9 @@
           note: typeof x.note === 'string' ? x.note : '',
           source: ['import', 'legacy', 'tick', 'loan'].includes(x.source) ? x.source : 'manual',
           account: typeof x.account === 'string' ? x.account : null,
-          undated: !!x.undated
+          undated: !!x.undated,
+          // Where it was bought (the shop), when the item is a kind of thing like "Groceries".
+          ...(typeof x.payee === 'string' && x.payee.trim() ? { payee: x.payee.trim().slice(0, 60) } : {})
         }));
 
       // Engine 5: every real amount is an entry. Amounts typed straight into a month before
@@ -423,6 +477,8 @@
         }));
       }
       state.movesV1 = true;
+      // Items were tidied into kinds of things (shops kept as payees on the entries).
+      state.tidied = !!raw?.tidied;
       return state;
     };
 
