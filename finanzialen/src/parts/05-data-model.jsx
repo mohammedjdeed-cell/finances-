@@ -246,7 +246,9 @@
         // Money health: which groups are wants, and the share of income to save first.
         health: {
           wants: raw?.health?.wants && typeof raw.health.wants === 'object' ? Object.fromEntries(Object.entries(raw.health.wants).map(([k, v]) => [k, !!v])) : {},
-          savePct: typeof raw?.health?.savePct === 'number' && raw.health.savePct >= 0 && raw.health.savePct <= 80 ? raw.health.savePct : 0
+          savePct: typeof raw?.health?.savePct === 'number' && raw.health.savePct >= 0 && raw.health.savePct <= 80 ? raw.health.savePct : 0,
+          // Emergency fund goal: months of core costs to keep (3 by default).
+          efMonths: [3, 4, 6].includes(raw?.health?.efMonths) ? raw.health.efMonths : 3
         },
         // Things you'd like to buy: they wait 72 hours before you decide.
         // Money moved between your own accounts: never income or spending.

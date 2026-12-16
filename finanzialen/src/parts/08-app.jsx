@@ -3621,7 +3621,7 @@
         if (!row) return null;
         const { year: yr, month: m } = row;
         const groups = data.groups.map(g => {
-          const cats = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id);
+          const cats = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !isMove('expenses', c));
           const real = cats.reduce((sum, c) => sum + getNode('expenses', c, yr, m).actual, 0);
           const plan = g.kind === 'variable' ? getTarget(g.id, yr, m) + cats.filter(c => getMeta('expenses', c).oneTime).reduce((sum, c) => sum + getNode('expenses', c, yr, m).budget, 0)
             : cats.reduce((sum, c) => sum + getNode('expenses', c, yr, m).budget, 0);
@@ -3629,10 +3629,10 @@
           const planned = (data.plans || []).filter(p => p.ym === ymOf(yr, m) && cats.includes(p.cat)).reduce((sum, p) => sum + p.amount, 0);
           return { g, real, plan: plan + planned, diff: real - plan - planned };
         }).filter(x => x.real > 0 || x.plan > 0);
-        const items = data.categories.expenses.map(c => ({ cat: c, v: getNode('expenses', c, yr, m).actual })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3);
-        const planIn = data.categories.incomes.reduce((sum, c) => sum + getNode('incomes', c, yr, m).budget, 0);
+        const items = data.categories.expenses.filter(c => !isMove('expenses', c)).map(c => ({ cat: c, v: getNode('expenses', c, yr, m).actual })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3);
+        const planIn = data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((sum, c) => sum + getNode('incomes', c, yr, m).budget, 0);
         const planOut = groups.reduce((sum, x) => sum + x.plan, 0);
-        return { yr, m, inReal: row.actualIn, outReal: row.actualEx, planIn, planOut, net: row.actualIn - row.actualEx, end: row.endProjectedBalance,
+        return { yr, m, inReal: row.realInActual, outReal: row.realExActual, planIn, planOut, net: row.realInActual - row.realExActual, end: row.endProjectedBalance,
           groups: groups.sort((a, b) => b.diff - a.diff), surprises: groups.filter(x => x.diff > 20).sort((a, b) => b.diff - a.diff).slice(0, 3), items };
       })();
       const renderReview = (always = false) => {
@@ -4083,6 +4083,7 @@
 
       // Everything the screens (09-15) read from MainApp.
       const app = {
+        incomeEndings,
         monthHow, setHowOf, inboxSuggest, bookInbox, dropInbox, setInboxOpen, setRulesOpen, balCheck, setBalCheck, applyBalCheck, liveBalOf: (id) => { const a = data.accounts.find(x => x.id === id); return a ? liveBal(a) : null; },
         itemSwipe, entrySwipe, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,

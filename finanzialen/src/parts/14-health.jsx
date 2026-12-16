@@ -227,9 +227,51 @@
                     <div key={l} className="rounded-lg bg-subtle/70 px-2 py-1.5 min-w-0"><div className="text-tertiary truncate">{l}</div><div className="font-mono text-primary truncate">{v == null ? '–' : fmt(v)}</div></div>
                   ))}
                 </div>
+                {h.money != null && h.core > 0 && (() => {
+                  // The goal: a chosen number of months of core costs, and how far there is still to go.
+                  const goal = h.core * data.health.efMonths, left = Math.max(0, goal - h.money);
+                  return (
+                    <div className="rounded-xl bg-subtle/60 px-3 py-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-small text-secondary">{t('efGoal')}</span>
+                        <Segmented size="sm" options={[[3, t('efGoalN', { n: 3 })], [4, t('efGoalN', { n: 4 })], [6, t('efGoalN', { n: 6 })]]} value={data.health.efMonths}
+                          onChange={(v) => mutate(d => { d.health.efMonths = v; })} />
+                      </div>
+                      {bar(h.money, goal, left > 0 ? COLOR.warning : COLOR.income)}
+                      <div className="text-small text-primary">{left > 0 ? t('efGoalLeft', { have: fmt(h.money), goal: fmt(goal), left: fmt(left) }) : t('efGoalDone', { goal: fmt(goal) })}</div>
+                    </div>
+                  );
+                })()}
                 {!h.hasAccounts && <p className="text-small text-tertiary">{t('efNoAccounts')}</p>}
               </div>
             ))}
+
+            {h.rates.some(r => r.income > 0 || r.spent > 0) && sec('fa-chart-column', t('ioTitle'), t('ioHint'), (() => {
+              // Real income against real spending, month by month (loans, savings and deposits left out).
+              const max = Math.max(1, ...h.rates.map(r => Math.max(r.income, r.spent)));
+              const done = h.rates.filter(r => !r.now);
+              const avgIn = done.length ? done.reduce((a, r) => a + r.income, 0) / done.length : 0;
+              const avgOut = done.length ? done.reduce((a, r) => a + r.spent, 0) / done.length : 0;
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-end gap-2 h-28">
+                    {h.rates.map(r => (
+                      <div key={`${r.yr}|${r.m}`} className={`flex-1 min-w-0 flex flex-col items-center gap-1 h-full justify-end ${r.now ? 'opacity-60' : ''}`}>
+                        <div className="w-full flex items-end justify-center gap-0.5 h-full">
+                          <div className="w-1/2 rounded-t" style={{ height: `${Math.max(2, r.income / max * 100)}%`, background: COLOR.income }} title={fmt(r.income)}></div>
+                          <div className="w-1/2 rounded-t" style={{ height: `${Math.max(2, r.spent / max * 100)}%`, background: r.spent > r.income ? COLOR.expense : COLOR.accent }} title={fmt(r.spent)}></div>
+                        </div>
+                        <span className="text-small text-tertiary truncate">{formatMonth(r.m, lang)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-3 text-small text-secondary flex-wrap">
+                    <span><span className="inline-block w-2 h-2 rounded-full me-1" style={{ background: COLOR.income }}></span>{t('ioIn')} · {t('ioAvg', { amount: fmt(avgIn) })}</span>
+                    <span><span className="inline-block w-2 h-2 rounded-full me-1" style={{ background: COLOR.accent }}></span>{t('ioOut')} · {t('ioAvg', { amount: fmt(avgOut) })}</span>
+                  </div>
+                </div>
+              );
+            })())}
 
             {sec('fa-piggy-bank', t('srTitle'), t('srHint'), (
               <div className="space-y-2">
@@ -415,7 +457,7 @@
         <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
           <div className="space-y-4 min-w-0">
             {renderReview(true)}
-            {renderHealth(['fa-umbrella', 'fa-piggy-bank', 'fa-scale-balanced', 'fa-chart-line'])}
+            {renderHealth(['fa-umbrella', 'fa-chart-column', 'fa-piggy-bank', 'fa-scale-balanced', 'fa-chart-line'])}
             <div className="lg:hidden space-y-4">{renderHealth(['fa-chart-pie', 'fa-calendar-days', 'fa-hand-holding-dollar'])}</div>
           </div>
           <div className="space-y-4 min-w-0">
