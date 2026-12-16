@@ -139,7 +139,9 @@
         state: find(/^state$|^status$|^zustand$/),
         kind: find(/^type$|^art$|^typ$|umsatzart|^category$/),
         // Wise: the shop's own name is clearer than "Card transaction of … issued by …".
-        merchant: find(/^merchant$/)
+        merchant: find(/^merchant$/),
+        // Balance after the booking (Revolut, most German CSVs): used to check the account after import.
+        balance: find(/^balance$|^saldo|kontostand/)
       };
       if (col.desc === -1) col.desc = find(/details|reference|referenz/);
       if (col.date === -1 || col.desc === -1 || (col.amount === -1 && col.out === -1 && col.inn === -1)) return null;
@@ -157,7 +159,8 @@
         fee: col.fee !== -1 ? (parseBankNumber(r[col.fee]) || 0) : 0,
         currency: col.currency !== -1 ? String(r[col.currency] || '').trim().toUpperCase() : 'EUR',
         state: col.state !== -1 ? String(r[col.state] || '').trim().toUpperCase() : '',
-        kind: col.kind !== -1 ? String(r[col.kind] || '').trim().toUpperCase() : ''
+        kind: col.kind !== -1 ? String(r[col.kind] || '').trim().toUpperCase() : '',
+        balance: col.balance !== -1 ? parseBankNumber(r[col.balance]) : null
       })).filter(x => x.date && x.amount !== null && x.desc && !/^total$/i.test(x.desc));
     };
     // ---- PDF statements (Sparkasse, Volksbank and similar German banks) ----
@@ -318,3 +321,22 @@
     ];
     const prettyPayee = (desc) => desc.replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ').slice(0, 30);
 
+
+    // The account balance a statement ends on: the balance after its latest completed booking
+    // (on the same day, the one listed last). Null when the file has no balance column.
+    const statementEndBalance = (lines) => {
+      let best = null, bestIdx = -1;
+      (lines || []).forEach((x, i) => {
+        if (x.balance == null || !isFinite(x.balance)) return;
+        if (x.state && !/COMPLETED|ABGESCHLOSSEN|ERLEDIGT|AUSGEFÜHRT/.test(x.state)) return;
+        if (!best || x.date > best.date || (x.date === best.date && i > bestIdx)) { best = x; bestIdx = i; }
+      });
+      return best ? { amount: best.balance, date: best.date } : null;
+    };
+    // A short, readable payee from a bank line ("LIDL DIENSTL. 1234 KREFELD" -> "Lidl Dienstl.").
+    const payeeFromDesc = (desc) => {
+      const words = String(desc || '').replace(/[0-9*#\/]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ')
+        .filter(w => !/^(sagt|danke|card|karte|kartenzahlung|lastschrift|zahlung|payment|to|from|an|am|im|in|der|die|das|von|gmbh|ag|se|kg|ug|co)$/i.test(w));
+      const name = words.slice(0, 2).join(' ').slice(0, 30);
+      return name ? name.replace(/\S+/g, w => w.length <= 3 && w === w.toUpperCase() ? w : w[0].toUpperCase() + w.slice(1).toLowerCase()) : '';
+    };

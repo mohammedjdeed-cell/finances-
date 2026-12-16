@@ -222,6 +222,8 @@
             deadline: typeof g.deadline === 'string' ? g.deadline : null
           })),
         imported: Array.isArray(raw?.imported) ? raw.imported.filter(k => typeof k === 'string') : [],
+        // Bank lines from an import that still wait for an item (sorted later from Today).
+        inbox: Array.isArray(raw?.inbox) ? raw.inbox.filter(x => x && typeof x.id === 'string' && typeof x.date === 'string' && typeof x.amount === 'number') : [],
         // Change history: when which amount was changed, by whom (newest last).
         log: pruneDeletedFromLog((Array.isArray(raw?.log) ? raw.log : []).filter(e => e && typeof e.t === 'string' && typeof e.k === 'string'), Array.isArray(raw?.tx) ? raw.tx.filter(x => x && typeof x.id === 'string') : []).slice(-LOG_MAX),
         // Icon chosen per item name (by hand or by the AI); others are picked automatically.
@@ -383,7 +385,8 @@
           account: typeof x.account === 'string' ? x.account : null,
           undated: !!x.undated,
           // Where it was bought (the shop), when the item is a kind of thing like "Groceries".
-          ...(typeof x.payee === 'string' && x.payee.trim() ? { payee: x.payee.trim().slice(0, 60) } : {})
+          ...(typeof x.payee === 'string' && x.payee.trim() ? { payee: x.payee.trim().slice(0, 60) } : {}),
+          ...(typeof x.importKey === 'string' ? { importKey: x.importKey } : {})
         }));
 
       // Engine 5: every real amount is an entry. Amounts typed straight into a month before

@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -59,6 +59,17 @@ const eq = (name, got, want) => {
 }
 
 const rows = (csv) => core.readStatement(core.parseCsv(csv)).map(x => [x.date, x.desc, x.amount]);
+
+// Statement end balance and payee names
+{
+  const csv = "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+    + "CARD_PAYMENT,Current,2026-12-01 10:00:00,2026-12-01 10:00:00,Lidl,-10.00,0.00,EUR,COMPLETED,90.00\n"
+    + "CARD_PAYMENT,Current,2026-12-03 10:00:00,2026-12-03 10:00:00,Edeka,-5.00,0.00,EUR,COMPLETED,85.00\n"
+    + "CARD_PAYMENT,Current,2026-12-03 11:00:00,2026-12-03 11:00:00,Netto,-2.50,0.00,EUR,COMPLETED,82.50\n"
+    + "CARD_PAYMENT,Current,2026-12-04 11:00:00,,Rewe,-1.00,0.00,EUR,PENDING,\n";
+  eq("statement end balance", core.statementEndBalance(core.readStatement(core.parseCsv(csv))), { amount: 82.5, date: "2026-12-03" });
+  eq("payee from bank text", ["LIDL DIENSTL 1234 KREFELD", "Kartenzahlung EDEKA Markt", "DM-Drogerie Markt"].map(core.payeeFromDesc), ["Lidl Dienstl", "Edeka Markt", "Dm-drogerie Markt"]);
+}
 
 // Numbers and dates as banks write them
 eq("number 1.234,50", core.parseBankNumber("1.234,50"), 1234.5);
