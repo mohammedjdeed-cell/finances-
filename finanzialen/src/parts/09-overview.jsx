@@ -12,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, untilPayday, recentTx, setMonthPane, setInboxOpen,
+        setInsightsOpen, untilPayday, recentTx, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -277,6 +277,64 @@
           </button>
         );
       };
+      // ---- Heads-up: the first month ahead that ends below zero, or a regular income that stops soon ----
+      const renderAhead = () => {
+        if (nowIdx < 0 || dismissed['ahead_' + nowIdx]) return null;
+        const ahead = forwardTimeline.slice(nowIdx + 1, nowIdx + 13);
+        const neg = ahead.find(r => r.endProjectedBalance != null && r.endProjectedBalance < 0);
+        // Regular incomes that stop within the next 12 months, one line per month they stop in.
+        const ends = incomeEndings.groups.filter(g => timelineIndex(g.from.yr, g.from.m) <= nowIdx + 12)
+          .map(g => ({ g, lost: incomeEndings.rows.filter(r => r.from.yr === g.from.yr && r.from.m === g.from.m).reduce((a, r) => a + r.amount, 0) }));
+        if (!neg && !ends.length) return null;
+        const realGap = neg ? null : ahead.find(r => r.realIn < r.realEx - 0.5);
+        return (
+          <section className="rounded-card border border-warning/40 bg-warning/10 p-4 space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="text-title font-semibold text-primary"><i className="fa-solid fa-triangle-exclamation text-warning me-2"></i>{t('aheadTitle')}</div>
+              <button onClick={() => dismiss('ahead_' + nowIdx)} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle shrink-0"><i className="fa-solid fa-xmark text-small"></i></button>
+            </div>
+            <ul className="space-y-1 text-small text-primary leading-snug">
+              {ends.map(({ g, lost }) => <li key={g.from.yr + g.from.m}>{t('aheadIncome', { month: monthLabel(g.from.yr, g.from.m), amount: fmt(lost) })}</li>)}
+              {neg && <li>{t('aheadNeg', { month: monthLabel(neg.year, neg.month), amount: fmt(neg.endProjectedBalance) })}</li>}
+              {!neg && realGap && <li>{t('aheadGap', { month: monthLabel(realGap.year, realGap.month), amount: fmt(realGap.realEx - realGap.realIn) })}</li>}
+            </ul>
+            <button onClick={() => setView('plan')} className="text-small text-accent hover:underline">{t('aheadOpen')}</button>
+          </section>
+        );
+      };
+      // ---- Month end: last month left money over; give it a job (savings, a goal) or keep it as buffer ----
+      const renderExtra = () => {
+        if (nowIdx < 1 || new Date().getDate() >= paydayOf(data)) return null; // until the next salary arrives
+        const prev = forwardTimeline[nowIdx - 1];
+        if (!prev || monthStatus(prev.year, prev.month) !== 'past') return null;
+        const extra = round2(prev.realInActual - prev.realExActual);
+        const key = `extra_${prev.year}_${prev.month}`;
+        if (extra < 20 || dismissed[key]) return null;
+        const sav = data.accounts.find(a => a.kind === 'savings');
+        const main = data.accounts.find(a => a.kind !== 'savings' && a.kind !== 'cash');
+        const goals = (data.goals || []).filter(g => g.saved < g.target);
+        const amt = String(Math.floor(extra)).replace('.', ',');
+        return (
+          <section className="card p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-title font-semibold text-primary">{t('extraTitle', { month: monthLabel(prev.year, prev.month), amount: fmt(extra) })}</div>
+                <div className="text-small text-secondary">{t('extraSub')}</div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {sav && <button onClick={() => { setB({ type: 'transfer', amount: amt, from: main ? main.id : '', to: sav.id, mode: 'now' }); setView('book'); }}
+                className="h-9 px-3 rounded-lg bg-primary text-surface text-small font-semibold"><i className="fa-solid fa-piggy-bank me-1.5"></i>{t('extraSave', { name: sav.name })}</button>}
+              {goals.slice(0, 2).map(g => (
+                <button key={g.id} onClick={() => { setDepositFor(g.id); setDepositAmount(amt); setView('plan'); }}
+                  className="h-9 px-3 rounded-lg bg-subtle text-primary text-small font-medium"><i className="fa-solid fa-bullseye me-1.5 text-accent"></i>{t('extraGoal', { name: g.name })}</button>
+              ))}
+              <button onClick={() => dismiss(key)} className="h-9 px-3 rounded-lg bg-subtle text-secondary text-small">{t('extraKeep')}</button>
+            </div>
+            {!sav && !goals.length && <p className="text-small text-tertiary leading-snug">{t('extraNoTarget')}</p>}
+          </section>
+        );
+      };
       // ---- Setup checklist: the few things the app needs to give honest numbers ----
       // Shown only while a step is missing; each step opens the place where it's done.
       const renderSetup = () => {
@@ -472,6 +530,8 @@
             {renderSetup()}
             {renderInbox()}
             {renderPayday()}
+            {renderExtra()}
+            {renderAhead()}
             {renderBeforePayday()}
           </div>
           <div className="space-y-4 min-w-0">
