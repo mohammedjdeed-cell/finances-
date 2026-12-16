@@ -2830,7 +2830,7 @@
       };
       const onTouchEnd = (e) => {
         const st = touchRef.current; touchRef.current = null;
-        if (!st || st.pinch || st.done || !(view === 'overview' || view === 'month' || view === 'activity')) return;
+        if (!st || st.pinch || st.done || !(view === 'month' || view === 'activity')) return;
         const tch = e.changedTouches[0];
         const dx = tch.clientX - st.x, dy = tch.clientY - st.y;
         if (Date.now() - st.t > 600 || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
@@ -2856,6 +2856,50 @@
       }, [data.tx]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
+
+      // ---- Until payday: the Home screen's one number ----
+      // Money now (real account balances when you keep them, otherwise what the entries say), minus every
+      // bill and planned cost still open before the next payday, plus income that still lands before it.
+      const untilPayday = useMemo(() => {
+        if (nowIdx === -1 || appNow == null) return null;
+        const pd = paydayOf(data), now = new Date(), today = now.getDate();
+        const afterPay = today >= pd;
+        const payPos = TIMELINE[nowIdx + (afterPay ? 1 : 0)];
+        if (!payPos) return null;
+        const payDate = new Date(payPos.yr, ALL_MONTHS.indexOf(payPos.m), Math.min(pd, getDaysInMonth(payPos.yr, payPos.m)));
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), today);
+        const daysLeft = Math.max(1, Math.round((payDate - startOfToday) / 86400000));
+        // A bill belongs before payday unless its day is on or after payday in the month payday falls in.
+        const before = (x) => (x.off === (afterPay ? 1 : 0)) ? (x.day == null || x.day < pd) : (afterPay && x.off === 0);
+        const due = dueSoon.filter(before).map(x => {
+          const p = TIMELINE[nowIdx + x.off];
+          return { ...x, date: x.day ? new Date(p.yr, ALL_MONTHS.indexOf(p.m), x.day) : null };
+        }).sort((a, b) => (b.overdue - a.overdue) || ((a.date ? +a.date : +payDate - 1) - (b.date ? +b.date : +payDate - 1)));
+        const incoming = [];
+        [0, 1].forEach(off => {
+          const p = TIMELINE[nowIdx + off];
+          if (!p || (off === 1 && !afterPay)) return;
+          data.categories.incomes.forEach(cat => {
+            const n = getNode('incomes', cat, p.yr, p.m), d = getMeta('incomes', cat).payDay;
+            if (!(n.budget > 0) || n.actual > 0.004 || !Number.isInteger(d)) return;
+            const inWindow = off === 0 ? d >= today && (afterPay || d < pd) : d < pd;
+            if (inWindow) incoming.push({ cat, amount: n.budget, day: d, yr: p.yr, m: p.m });
+          });
+        });
+        const real = data.accounts.some(a => a.kind !== 'savings' && a.updated);
+        const money = real ? accountsTotal : appNow;
+        const dueSum = round2(due.reduce((a, x) => a + x.amount, 0));
+        const inSum = round2(incoming.reduce((a, x) => a + x.amount, 0));
+        const left = round2(money - dueSum + inSum);
+        return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft };
+      }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
+      // The last few entries, newest first (entries booked for later days wait for their day).
+      const recentTx = useMemo(() => {
+        const today = todayISO();
+        return (data.tx || []).filter(x => x.date <= today && x.source !== 'legacy')
+          .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (txCreatedAt(b.id) || 0) - (txCreatedAt(a.id) || 0)))
+          .slice(0, 5);
+      }, [data.tx]);
 
       // ---- Money health: emergency fund, savings rate, needs vs wants, yearly costs, debts ----
       const DEFAULT_WANTS = { leisure: true, subs: true };
@@ -3231,11 +3275,13 @@
         return () => { v.removeEventListener('resize', sync); v.removeEventListener('scroll', sync); window.removeEventListener('scroll', sync); };
       }, []);
       const heroSub = (() => {
-        if (view === 'overview' || view === 'month' || view === 'book' || view === 'activity') return `${formatMonth(selectedMonth, lang)} ${selectedYear} · ${data.name || t('title')}`;
+        // Home is always about today, whatever month is open elsewhere.
+        if (view === 'overview') return `${new Date().toLocaleDateString(locOf(), { weekday: 'long', day: 'numeric', month: 'long' })} · ${data.name || t('title')}`;
+        if (view === 'month' || view === 'book' || view === 'activity') return `${formatMonth(selectedMonth, lang)} ${selectedYear} · ${data.name || t('title')}`;
         if (view === 'plan') return `${selectedYear} · ${data.name || t('title')}`;
         return data.name || t('title');
       })();
-      const showMonthNav = view === 'overview' || view === 'month' || view === 'activity' || view === 'book';
+      const showMonthNav = view === 'month' || view === 'activity' || view === 'book';
       const syncColor = syncStatus === 'error' ? 'text-expense' : user ? 'text-income' : 'text-tertiary';
       const nowPos = TIMELINE[nowIdx];
 
@@ -3562,7 +3608,8 @@
         );
       };
 
-      const OV_DEFAULT = ['closeMonth', 'review', 'afterBills', 'splitUp', 'aiTips', 'due', 'dataCheck', 'meters', 'incomeEnd', 'forecast', 'healthLink'];
+      // Home's extra cards. "Due" now lives in Home's own Before-payday list and "This month" on Month.
+      const OV_DEFAULT = ['closeMonth', 'review', 'afterBills', 'splitUp', 'aiTips', 'dataCheck', 'incomeEnd', 'forecast', 'healthLink'];
       const [ovOrder, setOvOrderState] = useState(() => {
         try { const v = JSON.parse(safeStorage.get('budget_ov_order', 'null')); if (Array.isArray(v)) {
           // New cards slot in where they sit by default, without disturbing the saved order.
@@ -3854,7 +3901,7 @@
         useAccountsAsReal, tidyMoves, abWhich, setAbWhich, afterBills, abList, setAbList, renderForecast,
         MB, renderIncomeEnd, pct, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, renderCalendar, ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT,
+        setInsightsOpen, renderCalendar, ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT, untilPayday, recentTx, locOf,
       };
 
       return (
@@ -3894,7 +3941,7 @@
                 <div className="flex items-center gap-1 shrink-0">
                   {showMonthNav && monthNav}
                   {view === 'plan' && <Segmented size="sm" options={YEARS.map(y => [y, String(y)])} value={selectedYear} onChange={selectYear} />}
-                  {(view === 'overview' || view === 'month') && MB && (
+                  {view === 'month' && MB && (
                     <button onClick={shareMonth} aria-label={t('shareMonth')} title={t('shareMonth')} className="w-8 h-8 rounded-full hover:bg-subtle text-secondary">
                       <i className="fa-solid fa-arrow-up-from-bracket text-xs"></i>
                     </button>

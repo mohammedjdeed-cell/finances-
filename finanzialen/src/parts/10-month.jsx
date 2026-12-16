@@ -10,7 +10,8 @@
         groupView, fmtBalance, prevMonthOf, handleCreateCategory, handleOpenEditCategory, isGroupOpen,
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
         groupForKind, addFor, showItem, toggleDone, tickPlanned, plansIn, openPlanFor, openPaySheet, openPlanSheet, planDueText, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
-        KIND_PILL, kindLabel, dismiss, MB, renderCalendar,
+        KIND_PILL, kindLabel, dismiss, MB, renderCalendar, futureSplit, balanceView, setBalanceView, heroDetails,
+        setHeroDetails, openBalanceModal,
       } = useContext(AppContext);
 
       const toggleBracket = (id) => setOpenBrackets(prev => ({ ...prev, [id]: !isGroupOpen(id) }));
@@ -374,7 +375,23 @@
         );
       };
 
-      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups } = MB;
+      const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast } = MB;
+      // ---- Month summary: where this month ends, or where it stands now (moved here from Home) ----
+      const nowMode = availableNow !== null && balanceView === 'now';
+      const hero = nowMode ? availableNow : cm.endProjectedBalance;
+      // "So far" means up to today: entries booked for later days this month wait for their day.
+      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { inSoFar: cm.actualIn, outSoFar: cm.actualEx, stillIn: 0, stillOut: 0 };
+      const { inSoFar, outSoFar } = fig;
+      const stats = nowMode
+        ? [[t('heroStart'), cm.startBal, ''], [t('nowReceived'), inSoFar, '+'], [t('nowPaid'), outSoFar, '−']]
+        : [[t('heroStart'), cm.startBal, ''], [t('heroIn'), cm.projectedIn, '+'], [t('heroOut'), cm.projectedEx, '−']];
+      const detailRows = nowMode
+        ? [
+            { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
+            { label: t('nowReceived'), text: `+ ${fmt(inSoFar)}`, cls: 'text-income' },
+            { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' }
+          ]
+        : lines;
       const incomeCard = (
         <section className="card p-1.5">
           <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5">
@@ -405,6 +422,71 @@
               <button onClick={() => dismiss('gestureTip')} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle"><i className="fa-solid fa-xmark text-small"></i></button>
             </div>
           )}
+          <section className="card p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-small text-secondary">
+                  {nowMode ? t('nowTitle') : t(isPast ? 'endOfMonthTitlePast' : 'endOfMonthTitle', { month: monthLabel(selectedYear, selectedMonth) })}
+                </div>
+                <div className={`mt-1.5 text-display leading-none font-semibold tracking-tight font-mono transition-colors ${beforeStart ? 'text-tertiary' : hero < 0 ? 'text-expense' : 'text-primary'}`}>
+                  <AnimatedNumber value={hero} format={fmtBalance} />
+                </div>
+                {beforeStart && <div className="text-small text-tertiary mt-2">{t('beforeStart')}</div>}
+                {cm.backCalculated && (() => {
+                  const [ay, am] = (data.startingMonth || '').split('|');
+                  return <div className="text-small text-tertiary mt-2">{t('backCalcNote', { month: monthLabel(parseInt(ay), am) })}</div>;
+                })()}
+              </div>
+              {availableNow !== null && (
+                <Segmented size="sm" options={[['end', t('viewEnd')], ['now', t('viewNow')]]} value={balanceView} onChange={setBalanceView} />
+              )}
+            </div>
+            {!beforeStart && (
+              <div className="grid grid-cols-3 gap-2">
+                {stats.map(([label, v, sign]) => (
+                  <div key={label} className="rounded-xl bg-subtle/70 px-3 py-2.5 min-w-0">
+                    <div className="text-small text-secondary truncate">{label}</div>
+                    <div className={`mt-0.5 text-body font-semibold font-mono truncate ${sign === '+' ? 'text-income' : sign === '−' ? 'text-expense' : 'text-primary'}`}>
+                      {sign ? `${sign} ` : ''}<AnimatedNumber value={v} format={fmtBalance} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {heroDetails && !beforeStart && (
+              <div className="rounded-xl border border-subtle p-3 text-small font-mono space-y-1.5">
+                {detailRows.map(l => (
+                  <div key={l.label} className="flex items-center justify-between gap-3">
+                    <span className="font-sans text-secondary">{l.label}</span><span className={l.cls}>{l.text}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between gap-3 border-t border-strong pt-1.5 font-semibold">
+                  <span className="font-sans text-primary">= {nowMode ? t('viewNow') : t('kpiCumulative')}</span>
+                  <span className={hero < 0 ? 'text-expense' : 'text-primary'}>{fmtBalance(hero)}</span>
+                </div>
+                {nowMode ? (
+                  // From now to month end: what's still coming in and still going out.
+                  <div className="space-y-1 text-tertiary pt-1">
+                    <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillIn')}</span><span>+ {fmt(fig.stillIn)}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillOut')}</span><span>− {fmt(fig.stillOut)}</span></div>
+                    <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('endOfMonthTitle', { month: monthLabel(selectedYear, selectedMonth) })}</span><span>{fmtBalance(cm.endProjectedBalance)}</span></div>
+                  </div>
+                ) : availableNow !== null && (
+                  <div className="flex items-center justify-between gap-3 text-tertiary pt-1">
+                    <span className="font-sans">{t('availableNow')}</span><span>{fmt(availableNow)}</span>
+                  </div>
+                )}
+                <div className="pt-1 font-sans"><Hint label={t('howCalc')} text={nowMode ? t('nowRules') : t('expectedRules')} /></div>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <button onClick={() => setHeroDetails(v => !v)} aria-expanded={heroDetails} className="text-small text-secondary hover:text-primary">
+                <i className={`fa-solid fa-chevron-down text-micro me-1.5 transition-transform ${heroDetails ? 'rotate-180' : ''}`}></i>
+                {heroDetails ? t('heroHide') : t('heroDetails')}
+              </button>
+              <button onClick={openBalanceModal} className="text-small text-accent hover:underline">✎ {t('fixBalanceBtn')}</button>
+            </div>
+          </section>
           {renderCalendar(true)}
           {(() => {
             // Planned spending: notes on top of the items with a guessed amount and no day, due before payday

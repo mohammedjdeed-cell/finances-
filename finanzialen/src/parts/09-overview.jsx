@@ -1,4 +1,5 @@
-    // Overview: today, month at a glance, health and reminders.
+    // Home: today. Money left until payday, what's due before it, the last entries; the rest under More insights.
+    // The month itself (summary, calendar, items) lives on Month.
     // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
     function OverviewScreen() {
       const {
@@ -11,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen,
+        setInsightsOpen, untilPayday, recentTx,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -107,56 +108,6 @@
           </div>
         ));
       };
-      // ---- Cards shared by several pages ----
-      const renderDue = () => {
-        if (!dueSoon.length) return null;
-        const offs = dueScope === 'this' ? [0] : dueScope === 'next' ? [1] : [0, 1];
-        const sections = offs.map(off => {
-          const p = TIMELINE[nowIdx + off];
-          const items = dueSoon.filter(x => x.off === off);
-          return { off, p, items, total: items.reduce((sum, x) => sum + x.amount, 0) };
-        }).filter(sec => sec.p);
-        const perSection = dueExpanded ? Infinity : (sections.length > 1 ? 4 : 6);
-        const hiddenCount = sections.reduce((n, sec) => n + Math.max(0, sec.items.length - perSection), 0);
-        const openTotal = sections.reduce((sum, sec) => sum + sec.total, 0);
-        return panel({
-          id: 'due', icon: 'fa-calendar-check', title: t('dueTitle'), sub: openTotal ? fmt(openTotal) : null,
-          toolbar: <Segmented full size="sm" options={[['this', t('dueThis')], ['next', t('dueNext')], ['both', t('dueBoth')]]} value={dueScope} onChange={(v) => { setDueScope(v); setDueExpanded(false); }} />
-        }, (
-          <div className="space-y-3">
-            {sections.map(sec => (
-              <div key={sec.off} className="space-y-1">
-                {sections.length > 1 && (
-                  <div className="flex items-center justify-between text-small">
-                    <span className="font-semibold text-secondary">{formatMonth(sec.p.m, lang)} {sec.p.yr}</span>
-                    <span className="font-mono text-secondary">{sec.items.length ? fmt(sec.total) : ''}</span>
-                  </div>
-                )}
-                {sec.items.length === 0 && <p className="text-small text-tertiary">{t('dueNothing')}</p>}
-                {sec.items.slice(0, perSection).map(x => (
-                  <div key={`${x.planId || x.cat}|${x.m}|${x.yr}`} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
-                    <button onClick={() => tickPlanned('expenses', x.cat, x.yr, x.m, x.amount, x.planId)} aria-label={t('markPaidAria', { name: x.cat })}
-                      className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
-                    <ItemIcon spec={iconFor('expenses', x.cat)} tint={tintFor('expenses', x.cat)} size={28} />
-                    <div className="min-w-0">
-                      <div className="text-body text-primary truncate">{x.cat}</div>
-                      <div className={`text-small ${x.overdue ? 'text-expense font-medium' : 'text-tertiary'}`}>
-                        {x.overdue ? t('dueOverdue', { day: x.day, month: formatMonth(x.m, lang) }) : x.day ? t('dueOnDay', { day: x.day, month: formatMonth(x.m, lang) }) : x.planId ? t('planDueBy', { date: planDueText(ymOf(x.yr, x.m)) }) : t('dueNoDay')}
-                      </div>
-                    </div>
-                    <span className="font-mono text-body text-primary">{fmtCents(x.amount)}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-            {hiddenCount > 0 && (
-              <button onClick={() => setDueExpanded(v => !v)} aria-expanded={dueExpanded} className="text-small text-accent hover:underline">
-                {dueExpanded ? t('dueLess') : t('dueMore', { n: hiddenCount })}
-              </button>
-            )}
-          </div>
-        ));
-      };
       const renderCloseMonth = () => {
         if (!labs.closeMonth || nowIdx === -1) return null;
         const p = TIMELINE[nowIdx], dim = getDaysInMonth(p.yr, p.m), today = new Date().getDate();
@@ -228,109 +179,160 @@
       };
       const openInsight = (id) => { setInsightsOpen(true); setCollapsed(prev => ({ ...prev, [id]: false }));
         setTimeout(() => { try { document.getElementById('p-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }, 120); };
-      const renderToday = () => {
-        if (nowIdx === -1) return null;
-        const cm = forwardTimeline[nowIdx];
-        const p = TIMELINE[nowIdx], dim = getDaysInMonth(p.yr, p.m), today = new Date().getDate();
-        const urgent = reminders;
-        const listed = new Set(urgent.map(r => r.cat));
-        const restDue = dueSoon.filter(x => x.off === 0 && (x.planId || !listed.has(x.cat)));
-        // One-time costs planned for next month (laser, money to family): seen early, so the money stays put.
-        const onceNext = dueSoon.filter(x => x.off === 1 && x.planId);
+      // ---- Left until payday: the one number Home is about ----
+      const up = untilPayday;
+      const [dueAll, setDueAll] = useState(false);
+      const loc = LOC_OF[lang] || 'de-DE';
+      const dayText = (d) => d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
+      const renderPayday = () => {
+        if (!up) return null;
+        const short = up.left < 0;
+        const rows = [
+          [up.real ? t('upMoneyReal') : t('upMoneyApp'), up.money, '', 'text-primary'],
+          [t('upDue'), up.dueSum, '− ', 'text-expense'],
+          ...(up.inSum > 0 ? [[t('upIn'), up.inSum, '+ ', 'text-income']] : [])
+        ];
+        return (
+          <section className="card p-5 space-y-4">
+            <div>
+              <div className="text-small text-secondary">{t('upTitle')}</div>
+              <div className={`mt-1.5 text-display leading-none font-semibold tracking-tight font-mono ${short ? 'text-expense' : 'text-primary'}`}>
+                <AnimatedNumber value={up.left} format={fmtBalance} />
+              </div>
+              <div className="mt-2 text-small text-secondary">
+                {up.daysLeft === 1 ? t('upSub1', { date: dayText(up.payDate) }) : t('upSub', { date: dayText(up.payDate), n: up.daysLeft })}
+                {!short && up.left > 0 && <> · <span className="text-primary font-medium">{t('upPerDay', { amount: fmt(up.perDay) })}</span></>}
+              </div>
+              {short && <div className="mt-1 text-small font-medium text-expense">{t('upShort', { amount: fmt(-up.left) })}</div>}
+            </div>
+            <div className="rounded-xl bg-subtle/60 px-3.5 py-3 space-y-1.5">
+              {rows.map(([label, v, sign, cls]) => (
+                <div key={label} className="flex items-center justify-between gap-3 text-small">
+                  <span className="text-secondary">{label}</span>
+                  <span className={`font-mono ${cls}`}>{sign}{fmt(v)}</span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 border-t border-subtle pt-1.5 text-small font-semibold">
+                <span className="text-primary">= {t('upTitle')}</span>
+                <span className={`font-mono ${short ? 'text-expense' : 'text-primary'}`}>{fmt(up.left)}</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <Hint label={t('howCalc')} text={t('upHint')} />
+              <button onClick={openBalanceModal} className="text-small text-accent hover:underline">✎ {t('fixBalanceBtn')}</button>
+            </div>
+          </section>
+        );
+      };
+      // ---- Due before payday: bills, overdue bills, plans and late income, each with its ✓ ----
+      const renderBeforePayday = () => {
+        if (!up) return null;
+        const late = reminders.filter(r => r.kind === 'income');
         const issues = dataIssues.filter(x => !x.soft).length;
-        const end = cm?.endProjectedBalance;
-        const overdue = urgent.some(r => r.when === 'overdue' || r.when === 'late');
-        const status = end != null && end < 0 ? 'bad' : overdue || issues ? 'watch' : 'ok';
-        const tone = { ok: 'bg-income/15 text-income', watch: 'bg-warning/15 text-warning-ink', bad: 'bg-expense/15 text-expense' }[status];
-        const row = (icon, text, sub, action, key) => (
-          <button key={key} onClick={action} className="w-full flex items-center gap-3 rounded-xl bg-subtle/50 hover:bg-subtle px-3 py-2.5 text-start">
-            <span className="w-8 h-8 shrink-0 rounded-full bg-surface flex items-center justify-center text-secondary"><i className={`fa-solid ${icon} text-body`}></i></span>
-            <span className="flex-1 min-w-0"><span className="block text-body text-primary">{text}</span>{sub && <span className="block text-small text-tertiary truncate">{sub}</span>}</span>
+        const p = TIMELINE[nowIdx], dim = getDaysInMonth(p.yr, p.m), today = new Date().getDate();
+        const cap = 5, list = dueAll ? up.due : up.due.slice(0, cap);
+        const when = (x) => x.overdue ? t('dueOverdue', { day: x.day, month: formatMonth(x.m, lang) })
+          : x.day ? (x.off === 0 && x.day === today ? t('rem_today') : x.off === 0 && x.day === today + 1 ? t('rem_tomorrow') : t('dueOnDay', { day: x.day, month: formatMonth(x.m, lang) }))
+          : x.planId ? t('planDueBy', { date: planDueText(ymOf(x.yr, x.m)) }) : t('dueNoDay');
+        const link = (icon, text, action, key) => (
+          <button key={key} onClick={action} className="w-full flex items-center gap-3 rounded-xl bg-subtle/50 hover:bg-subtle px-3 py-2 text-start">
+            <i className={`fa-solid ${icon} text-body text-secondary w-6 text-center`}></i>
+            <span className="flex-1 min-w-0 text-body text-primary truncate">{text}</span>
             <i className="fa-solid fa-chevron-right rtl:rotate-180 text-micro text-tertiary"></i>
           </button>
         );
         return (
-          <section key="today" id="p-today" className="card p-4 space-y-3">
+          <section id="p-today" className="card p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-title font-semibold text-primary">{t('todayTitle')}</h2>
-              <span className={`px-2.5 py-1 rounded-full text-small font-semibold ${tone}`}>{t('todayStatus_' + status)}</span>
+              <h2 className="text-title font-semibold text-primary">{t('upDueTitle')}</h2>
+              {up.dueSum > 0 && <span className="font-mono text-title font-semibold text-primary">{fmt(up.dueSum)}</span>}
             </div>
-            {urgent.length > 0 && notifPerm !== 'granted' && (
+            {reminders.length > 0 && notifPerm !== 'granted' && (
               <button onClick={askNotif} className="text-small text-accent font-medium"><i className="fa-solid fa-bell me-1.5"></i>{t('remAllow')}</button>
             )}
-            {urgent.map(r => (
-              <div key={r.kind + r.cat} className="flex items-center gap-2.5 rounded-xl bg-subtle/50 px-2.5 py-2">
-                <ItemIcon spec={iconFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} tint={tintFor(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} size={30} />
-                <button onClick={() => showItem(r.kind === 'bill' ? 'expenses' : 'incomes', r.cat)} className="flex-1 min-w-0 text-start">
+            {late.map(r => (
+              <div key={'late' + r.cat} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
+                <button onClick={() => toggleDone('incomes', r.cat)} aria-label={t('itemMarkReceived')}
+                  className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
+                <ItemIcon spec={iconFor('incomes', r.cat)} tint={tintFor('incomes', r.cat)} size={28} />
+                <button onClick={() => showItem('incomes', r.cat)} className="min-w-0 text-start">
                   <span className="block text-body text-primary truncate">{r.cat}</span>
-                  <span className={`block text-small ${r.when === 'overdue' || r.when === 'late' ? 'text-expense' : 'text-secondary'}`}>{t('rem_' + r.when)} · {fmtCents(r.amount)}</span>
+                  <span className="block text-small text-expense">{t('rem_late')}</span>
                 </button>
-                <button onClick={() => r.kind === 'bill' ? tickPlanned('expenses', r.cat, TIMELINE[nowIdx].yr, TIMELINE[nowIdx].m, r.amount) : toggleDone('incomes', r.cat)} className="shrink-0 px-3 py-1.5 rounded-full bg-accent text-white text-small font-semibold">
-                  {t(r.kind === 'bill' ? 'itemMarkPaid' : 'itemMarkReceived')}
-                </button>
+                <span className="font-mono text-body text-income">+ {fmtCents(r.amount)}</span>
               </div>
             ))}
-            {restDue.length > 0 && row('fa-calendar-check', t('todayDue', { n: restDue.length, amount: fmt(restDue.reduce((a2, x) => a2 + x.amount, 0)) }),
-              restDue.slice(0, 3).map(x => x.cat).join(', '), () => openInsight('due'), 'due')}
-            {onceNext.length > 0 && row('fa-calendar-day', t('todayOnceNext', { n: onceNext.length, amount: fmt(onceNext.reduce((a2, x) => a2 + x.amount, 0)), month: formatMonth(onceNext[0].m, lang) }),
-              onceNext.slice(0, 3).map(x => x.cat).join(', '), () => { setDueScope('next'); openInsight('due'); }, 'once')}
-            {issues > 0 && row('fa-stethoscope', t('todayIssues', { n: issues }), null, () => openInsight('dataCheck'), 'dc')}
-            {labs.closeMonth && today >= dim - 3 && row('fa-flag-checkered', t('cmTitle', { month: formatMonth(p.m, lang) }), t('cmSub', { n: dim - today }), () => openInsight('closeMonth'), 'cm')}
-            {!urgent.length && !restDue.length && !onceNext.length && !issues && <p className="text-body text-secondary py-1"><i className="fa-solid fa-circle-check text-income me-2"></i>{t('todayAllGood')}</p>}
+            {list.map(x => (
+              <div key={`${x.planId || x.cat}|${x.m}|${x.yr}`} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1">
+                <button onClick={() => tickPlanned('expenses', x.cat, x.yr, x.m, x.amount, x.planId)} aria-label={t('markPaidAria', { name: x.cat })}
+                  className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
+                <ItemIcon spec={iconFor('expenses', x.cat)} tint={tintFor('expenses', x.cat)} size={28} />
+                <button onClick={() => showItem('expenses', x.cat)} className="min-w-0 text-start">
+                  <span className="flex items-center gap-1.5 min-w-0 text-body text-primary"><span className="truncate">{x.cat}</span>{x.planId && <PlannedTag label={t('plannedTag')} />}</span>
+                  <span className={`block text-small truncate ${x.overdue ? 'text-expense font-medium' : x.off === 0 && (x.day === today || x.day === today + 1) ? 'text-warning-ink font-medium' : 'text-tertiary'}`}>{when(x)}</span>
+                </button>
+                <span className="font-mono text-body text-primary">{fmtCents(x.amount)}</span>
+              </div>
+            ))}
+            {up.due.length > cap && (
+              <button onClick={() => setDueAll(v => !v)} aria-expanded={dueAll} className="text-small text-accent hover:underline">
+                {dueAll ? t('dueLess') : t('upShowAll', { n: up.due.length })}
+              </button>
+            )}
+            {!up.due.length && !late.length && <p className="text-body text-secondary py-1"><i className="fa-solid fa-circle-check text-income me-2"></i>{t('upNothingDue')}</p>}
+            {up.incoming.length > 0 && (
+              <div className="pt-1 space-y-1">
+                {up.incoming.map(x => (
+                  <div key={'in' + x.cat + x.m} className="flex items-center justify-between gap-3 text-small">
+                    <span className="text-secondary truncate"><i className="fa-solid fa-arrow-down text-income me-2"></i>{x.cat} · {t('upIncomeOn', { day: x.day, month: formatMonth(x.m, lang) })}</span>
+                    <span className="font-mono text-income">+ {fmt(x.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {(issues > 0 || (labs.closeMonth && today >= dim - 3)) && (
+              <div className="pt-1 space-y-2">
+                {issues > 0 && link('fa-stethoscope', t('todayIssues', { n: issues }), () => openInsight('dataCheck'), 'dc')}
+                {labs.closeMonth && today >= dim - 3 && link('fa-flag-checkered', t('cmTitle', { month: formatMonth(p.m, lang) }), () => openInsight('closeMonth'), 'cm')}
+              </div>
+            )}
           </section>
         );
       };
+      // ---- The last few entries ----
+      const renderRecent = () => (
+        <section className="card p-4 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <h2 className="text-title font-semibold text-primary">{t('recentTitle')}</h2>
+            <button onClick={() => { setActivityTab('entries'); setView('activity'); }} className="text-small text-accent hover:underline">{t('recentAll')} →</button>
+          </div>
+          {!recentTx.length && <p className="text-small text-tertiary py-1">{t('recentNone')}</p>}
+          {recentTx.map(x => (
+            <button key={x.id} onClick={() => showItem(x.type, x.cat)} className="w-full grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1 text-start rounded-lg hover:bg-subtle/60">
+              <ItemIcon spec={iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />
+              <span className="min-w-0">
+                <span className="block text-body text-primary truncate">{x.cat}{x.note ? <span className="text-tertiary"> · {x.note}</span> : null}</span>
+                <span className="block text-small text-tertiary truncate">{[new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), x.who ? whoLabel(x.who) : ''].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className={`font-mono text-body ${x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{x.type === 'incomes' ? '+' : '−'} {fmtCents(x.amount)}</span>
+            </button>
+          ))}
+        </section>
+      );
 
-      const { cm, carriedLabel, lines, availableNow, beforeStart, isPast, meters } = MB;
-      const nowMode = availableNow !== null && balanceView === 'now';
-      const hero = nowMode ? availableNow : cm.endProjectedBalance;
-      // "So far" means up to today: entries booked for later days this month wait for their day.
-      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { inSoFar: cm.actualIn, outSoFar: cm.actualEx, stillIn: 0, stillOut: 0 };
-      const { inSoFar, outSoFar } = fig;
-      const stats = nowMode
-        ? [[t('heroStart'), cm.startBal, ''], [t('nowReceived'), inSoFar, '+'], [t('nowPaid'), outSoFar, '−']]
-        : [[t('heroStart'), cm.startBal, ''], [t('heroIn'), cm.projectedIn, '+'], [t('heroOut'), cm.projectedEx, '−']];
-      const detailRows = nowMode
-        ? [
-            { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
-            { label: t('nowReceived'), text: `+ ${fmt(inSoFar)}`, cls: 'text-income' },
-            { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' }
-          ]
-        : lines;
       const quick = [
         ['fa-heart-pulse', t('healthTitle'), () => setView('health')],
         ['fa-file-import', t('quickImport'), openImport],
         ['fa-wand-magic-sparkles', t('quickAsk'), () => { setAskError(''); setAskModal(true); }],
         ['fa-clock-rotate-left', t('quickHistory'), () => { setActivityTab('history'); setView('activity'); }]
       ];
-      // Cards below the balance, in the order chosen under "Arrange cards".
+      // Everything else sits under "More insights", in the order chosen under "Arrange cards".
       const cards = {
-        review: () => renderReview(), aiTips: () => renderAiTips(), afterBills: () => renderAfterBills(), due: () => renderDue(), dataCheck: () => renderDataCheck(),
-        meters: () => panel({ id: 'meters', icon: 'fa-gauge-high', title: t('thisMonth') }, (
-              <div className="space-y-3.5">
-                {meters.map(mt => (
-                  <div key={mt.label} className="space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2 text-body">
-                      <span className="font-medium text-primary">{mt.label}</span>
-                      <span className="font-mono text-primary">{fmt(mt.done)} <span className="text-tertiary">/ {fmt(mt.total)}</span></span>
-                    </div>
-                    <div className="h-2 rounded-full bg-subtle overflow-hidden">
-                      <div className="h-full rounded-full transition-all" style={{ width: `${mt.total > 0 ? Math.min(100, (mt.done / mt.total) * 100) : 0}%`, background: mt.color }}></div>
-                    </div>
-                    <div className={`text-small ${mt.over ? 'text-expense' : 'text-tertiary'}`}>{mt.sub}</div>
-                  </div>
-                ))}
-              </div>
-            )),
+        review: () => renderReview(), aiTips: () => renderAiTips(), afterBills: () => renderAfterBills(), dataCheck: () => renderDataCheck(),
         incomeEnd: () => renderIncomeEnd(true), forecast: () => renderForecast(), healthLink: () => renderHealthLink(),
         closeMonth: () => renderCloseMonth(), splitUp: () => renderSplitUp()
       };
-      // A few cards up front, everything else under "More insights".
-      const HOME_MAIN = ['afterBills', 'meters', 'healthLink'];
-      const allShown = ovOrder.filter(k => cards[k] && !ovHidden[k]);
-      const shown = allShown.filter(k => HOME_MAIN.includes(k));
-      const insights = allShown.filter(k => !HOME_MAIN.includes(k));
-      const col = (rest) => shown.filter((_, i) => i % 2 === rest).map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>);
+      const insights = ovOrder.filter(k => cards[k] && !ovHidden[k]);
       return (
         <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
           <div className="space-y-4 min-w-0">
@@ -361,73 +363,11 @@
                 </div>
               </section>
             )}
-            <section className="card p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-small text-secondary">
-                    {nowMode ? t('nowTitle') : t(isPast ? 'endOfMonthTitlePast' : 'endOfMonthTitle', { month: monthLabel(selectedYear, selectedMonth) })}
-                  </div>
-                  <div className={`mt-1.5 text-display leading-none font-semibold tracking-tight font-mono transition-colors ${beforeStart ? 'text-tertiary' : hero < 0 ? 'text-expense' : 'text-primary'}`}>
-                    <AnimatedNumber value={hero} format={fmtBalance} />
-                  </div>
-                  {beforeStart && <div className="text-small text-tertiary mt-2">{t('beforeStart')}</div>}
-                  {cm.backCalculated && (() => {
-                    const [ay, am] = (data.startingMonth || '').split('|');
-                    return <div className="text-small text-tertiary mt-2">{t('backCalcNote', { month: monthLabel(parseInt(ay), am) })}</div>;
-                  })()}
-                </div>
-                {availableNow !== null && (
-                  <Segmented size="sm" options={[['end', t('viewEnd')], ['now', t('viewNow')]]} value={balanceView} onChange={setBalanceView} />
-                )}
-              </div>
-              {!beforeStart && (
-                <div className="grid grid-cols-3 gap-2">
-                  {stats.map(([label, v, sign]) => (
-                    <div key={label} className="rounded-xl bg-subtle/70 px-3 py-2.5 min-w-0">
-                      <div className="text-small text-secondary truncate">{label}</div>
-                      <div className={`mt-0.5 text-body font-semibold font-mono truncate ${sign === '+' ? 'text-income' : sign === '−' ? 'text-expense' : 'text-primary'}`}>
-                        {sign ? `${sign} ` : ''}<AnimatedNumber value={v} format={fmtBalance} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {heroDetails && !beforeStart && (
-                <div className="rounded-xl border border-subtle p-3 text-small font-mono space-y-1.5">
-                  {detailRows.map(l => (
-                    <div key={l.label} className="flex items-center justify-between gap-3">
-                      <span className="font-sans text-secondary">{l.label}</span><span className={l.cls}>{l.text}</span>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between gap-3 border-t border-strong pt-1.5 font-semibold">
-                    <span className="font-sans text-primary">= {nowMode ? t('viewNow') : t('kpiCumulative')}</span>
-                    <span className={hero < 0 ? 'text-expense' : 'text-primary'}>{fmtBalance(hero)}</span>
-                  </div>
-                  {nowMode ? (
-                    // From now to month end: what's still coming in and still going out.
-                    <div className="space-y-1 text-tertiary pt-1">
-                      <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillIn')}</span><span>+ {fmt(fig.stillIn)}</span></div>
-                      <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('stillOut')}</span><span>− {fmt(fig.stillOut)}</span></div>
-                      <div className="flex items-center justify-between gap-3"><span className="font-sans">{t('endOfMonthTitle', { month: monthLabel(selectedYear, selectedMonth) })}</span><span>{fmtBalance(cm.endProjectedBalance)}</span></div>
-                    </div>
-                  ) : availableNow !== null && (
-                    <div className="flex items-center justify-between gap-3 text-tertiary pt-1">
-                      <span className="font-sans">{t('availableNow')}</span><span>{fmt(availableNow)}</span>
-                    </div>
-                  )}
-                  <div className="pt-1 font-sans"><Hint label={t('howCalc')} text={nowMode ? t('nowRules') : t('expectedRules')} /></div>
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <button onClick={() => setHeroDetails(v => !v)} aria-expanded={heroDetails} className="text-small text-secondary hover:text-primary">
-                  <i className={`fa-solid fa-chevron-down text-micro me-1.5 transition-transform ${heroDetails ? 'rotate-180' : ''}`}></i>
-                  {heroDetails ? t('heroHide') : t('heroDetails')}
-                </button>
-                <button onClick={openBalanceModal} className="text-small text-accent hover:underline">✎ {t('fixBalanceBtn')}</button>
-              </div>
-            </section>
-
-            {renderToday()}
+            {renderPayday()}
+            {renderBeforePayday()}
+          </div>
+          <div className="space-y-4 min-w-0">
+            {renderRecent()}
             <div className="grid grid-cols-4 gap-2">
               {quick.map(([icon, label, fn]) => (
                 <button key={label} onClick={fn} className="card py-3 flex flex-col items-center gap-1.5 hover:bg-subtle active:scale-[.98] transition">
@@ -436,9 +376,6 @@
                 </button>
               ))}
             </div>
-
-            <div className="lg:hidden space-y-4">{shown.map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>)}</div>
-            <div className="hidden lg:block space-y-4">{col(0)}</div>
             {insights.length > 0 && (
               <div className="space-y-4">
                 <button onClick={() => setInsightsOpen(o => !o)} aria-expanded={insightsOpen}
@@ -453,11 +390,6 @@
               <i className="fa-solid fa-sliders me-2"></i>{t('ovArrange')}
             </button>
           </div>
-
-          <div className="hidden lg:block space-y-4 min-w-0">
-            {col(1)}
-          </div>
         </div>
       );
     }
-
