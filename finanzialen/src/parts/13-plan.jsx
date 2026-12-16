@@ -5,7 +5,7 @@
         lang, t, data, selectedYear, setSelectedMonth, setView, fmtCents, fmt, monthLabel, groupName,
         yearRows, currentMetrics, fmtBalance, yearReport, nowIdx, setAsides, setGoalModal, depositFor,
         setDepositFor, depositAmount, setDepositAmount, keyIndex, keyLabel, mutateWithUndo, whoLabel,
-        parseAmount, chartBox, savingsRate, renderForecast, renderIncomeEnd,
+        parseAmount, chartBox, savingsRate, renderForecast, renderIncomeEnd, setHowOf,
       } = useContext(AppContext);
 
       const monthsUntil = (key) => {
@@ -24,6 +24,9 @@
         setDepositFor(null);
         setDepositAmount('');
       };
+
+      // Tap a number in the year table: the sheet with the items behind it (the month name opens the month).
+      const how = (r, focus) => (e) => { e.stopPropagation(); setHowOf({ yr: r.year, m: r.month, focus }); };
 
       return (
         <div className="space-y-4">
@@ -71,10 +74,10 @@
                             <td className={`px-3 py-1.5 font-sans ${status === 'future' ? 'text-secondary' : 'text-primary font-medium'}`}>
                               {formatMonth(r.month, lang)}{status === 'current' && ' •'}
                             </td>
-                            <td className="text-end px-2 py-1.5 text-income">{fmt(r.realInActual)}</td>
-                            <td className="text-end px-2 py-1.5 text-expense">{fmt(r.realExActual)}</td>
+                            <td onClick={how(r, 'in')} className="text-end px-2 py-1.5 text-income underline decoration-dotted decoration-1 underline-offset-2">{fmt(r.realInActual)}</td>
+                            <td onClick={how(r, 'out')} className="text-end px-2 py-1.5 text-expense underline decoration-dotted decoration-1 underline-offset-2">{fmt(r.realExActual)}</td>
                             <td className={`text-end px-2 py-1.5 ${(r.realInActual - r.realExActual) >= 0 ? 'text-primary' : 'text-expense'}`}>{fmt((r.realInActual - r.realExActual))}</td>
-                            <td className={`text-end px-2 py-1.5 ${(r.realIn - r.realEx) >= 0 ? 'text-accent' : 'text-expense'}`}>{fmt((r.realIn - r.realEx))}</td>
+                            <td onClick={how(r, 'all')} className={`text-end px-2 py-1.5 underline decoration-dotted decoration-1 underline-offset-2 ${(r.realIn - r.realEx) >= 0 ? 'text-accent' : 'text-expense'}`}>{fmt((r.realIn - r.realEx))}</td>
                             <td className={`text-end px-3 py-1.5 font-semibold ${r.endProjectedBalance == null ? 'text-tertiary' : r.endProjectedBalance >= 0 ? 'text-primary' : 'text-expense'}`}>{fmtBalance(r.endProjectedBalance)}</td>
                           </tr>
                         );

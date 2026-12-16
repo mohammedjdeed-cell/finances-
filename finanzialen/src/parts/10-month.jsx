@@ -11,7 +11,7 @@
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
         groupForKind, addFor, showItem, toggleDone, tickPlanned, plansIn, openPlanFor, openPaySheet, openPlanSheet, planDueText, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
         KIND_PILL, kindLabel, dismiss, MB, renderCalendar, futureSplit, balanceView, setBalanceView, heroDetails,
-        setHeroDetails, openBalanceModal,
+        setHeroDetails, openBalanceModal, setHowOf,
       } = useContext(AppContext);
 
       const toggleBracket = (id) => setOpenBrackets(prev => ({ ...prev, [id]: !isGroupOpen(id) }));
@@ -399,9 +399,10 @@
       const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { inSoFar: cm.actualIn, outSoFar: cm.actualEx, stillIn: 0, stillOut: 0 };
       const { inSoFar, outSoFar } = fig;
       const stats = nowMode
-        ? [[t('heroStart'), cm.startBal, ''], [t('nowReceived'), inSoFar, '+'], [t('nowPaid'), outSoFar, '−']]
-        : [[t('heroStart'), cm.startBal, ''], [t('heroIn'), cm.realIn, '+'], [t('heroOut'), cm.realEx, '−'],
-            ...(Math.abs(movesNet) > 0.004 ? [[t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '−' : '+', true]] : [])];
+        ? [[t('heroStart'), cm.startBal, '', false, 'all'], [t('nowReceived'), inSoFar, '+', false, 'in'], [t('nowPaid'), outSoFar, '−', false, 'out']]
+        : [[t('heroStart'), cm.startBal, '', false, 'all'], [t('heroIn'), cm.realIn, '+', false, 'in'], [t('heroOut'), cm.realEx, '−', false, 'out'],
+            ...(Math.abs(movesNet) > 0.004 ? [[t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '−' : '+', true, 'moves']] : [])];
+      const openHow = (focus) => { haptic(8); setHowOf({ yr: selectedYear, m: selectedMonth, focus }); };
       const detailRows = nowMode
         ? [
             { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
@@ -471,13 +472,14 @@
             </div>
             {!beforeStart && (
               <div className={`grid gap-2 ${stats.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
-                {stats.map(([label, v, sign, move]) => (
-                  <div key={label} className="rounded-xl bg-subtle/70 px-3 py-2.5 min-w-0">
+                {stats.map(([label, v, sign, move, focus]) => (
+                  <button type="button" key={label} onClick={() => openHow(focus)} title={t('howTap')}
+                    className="rounded-xl bg-subtle/70 hover:bg-subtle px-3 py-2.5 min-w-0 text-start active:scale-[.98] transition">
                     <div className="text-small text-secondary truncate">{label}</div>
                     <div className={`mt-0.5 text-body font-semibold font-mono truncate ${move ? 'text-secondary' : sign === '+' ? 'text-income' : sign === '−' ? 'text-expense' : 'text-primary'}`}>
                       {sign ? `${sign} ` : ''}<AnimatedNumber value={v} format={fmtBalance} />
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

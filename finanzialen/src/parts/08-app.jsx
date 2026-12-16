@@ -136,6 +136,7 @@
 
       const [smartDeleteModal, setSmartDeleteModal] = useState(null);
       const [quick, setQuick] = useState(null); // long-press quick-actions sheet
+      const [howOf, setHowOf] = useState(null); // "how" sheet: the lines behind a total
 
       const [loanModal, setLoanModal] = useState(null);
       const [loanEdit, setLoanEdit] = useState(null); // id of the loan being edited
@@ -740,6 +741,50 @@
           };
         });
       }, [data, selectedYear, selectedMonth, isAnnual, lateReceipts]);
+
+      // "How": the items behind a month's totals, built the same way forwardTimeline adds them up,
+      // so every total can open into the lines that make it.
+      const monthHow = (yr, m) => {
+        const idx = timelineIndex(yr, m);
+        const row = forwardTimeline[idx];
+        if (!row) return null;
+        const past = monthStatus(yr, m) === 'past';
+        const inc = (n) => past ? n.actual : expectedIncome(n);
+        const known = (n) => past ? n.actual : knownAmount(n);
+        const note = (n) => !past && n.actual > 0.004 ? 'paid' : !past && n.budget > 0 ? 'planned' : null;
+        const income = data.categories.incomes.filter(c => !isMove('incomes', c))
+          .map(c => { const n = getNode('incomes', c, yr, m); return { label: c, amount: inc(n), state: past ? null : n.actual > 0.004 ? 'in' : 'open' }; })
+          .filter(x => Math.abs(x.amount) > 0.004).sort((a, b) => b.amount - a.amount);
+        const groups = data.groups.map(g => {
+          const cats = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !isMove('expenses', c));
+          const rows = [];
+          let total = 0;
+          if (g.kind === 'variable') {
+            const recv = cats.filter(c => !getMeta('expenses', c).oneTime);
+            const spent = recv.reduce((a, c) => a + periodSpent(c, yr, m), 0);
+            const target = getTarget(g.id, yr, m);
+            const exp = variableExpected(spent, target, yr, m);
+            recv.forEach(c => { const v = periodSpent(c, yr, m); if (v > 0.004) rows.push({ label: c, amount: v, state: 'spent' }); });
+            if (exp - spent > 0.004) rows.push({ label: 'limitRest', amount: exp - spent, state: 'limit', target });
+            total += exp;
+            cats.filter(c => getMeta('expenses', c).oneTime).forEach(c => { const v = known(getNode('expenses', c, yr, m)); if (v > 0.004) { rows.push({ label: c, amount: v, state: note(getNode('expenses', c, yr, m)) }); total += v; } });
+          } else {
+            cats.forEach(c => { const n = getNode('expenses', c, yr, m), v = known(n); if (v > 0.004) { rows.push({ label: c, amount: v, state: note(n) }); total += v; } });
+          }
+          return { g, total: round2(total), rows: rows.sort((a, b) => (a.state === 'limit') - (b.state === 'limit') || b.amount - a.amount) };
+        }).filter(x => x.total > 0.004 || x.rows.length);
+        // Items whose group was deleted still count in the totals.
+        const orphan = data.categories.expenses.filter(c => !isMove('expenses', c) && !data.groups.some(g => g.id === getMeta('expenses', c).bracket))
+          .map(c => { const n = getNode('expenses', c, yr, m); return { label: c, amount: known(n), state: note(n) }; }).filter(x => x.amount > 0.004);
+        if (orphan.length) groups.push({ g: null, total: round2(orphan.reduce((a, x) => a + x.amount, 0)), rows: orphan });
+        const plans = openPlansIn(data, ymOf(yr, m)).map(p => ({ label: p.cat, amount: p.amount, state: 'planned', note: p.note }));
+        const moves = [];
+        ['incomes', 'expenses'].forEach(type => data.categories[type].filter(c => isMove(type, c)).forEach(c => {
+          const n = getNode(type, c, yr, m), v = type === 'incomes' ? inc(n) : known(n);
+          if (Math.abs(v) > 0.004) moves.push({ label: c, amount: type === 'incomes' ? v : -v, kind: getMeta(type, c).move });
+        }));
+        return { yr, m, row, past, income, groups, plans, moves };
+      };
 
       const fmtBalance = (v) => v == null ? '–' : fmt(v);
 
@@ -2950,9 +2995,32 @@
         const realIncome = data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((a2, c) => a2 + expectedIncome(getNode('incomes', c, pos.yr, pos.m)), 0);
         const saved = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((a2, c) => a2 + getNode('expenses', c, pos.yr, pos.m).actual, 0);
         const saveSum = data.health.savePct > 0 ? round2(Math.max(0, realIncome * data.health.savePct / 100 - saved)) : 0;
-        const free = round2(left - limitSum - saveSum);
+        // Set aside for bills that come every few months (radio fee, insurance, bank fees): each month keeps
+        // back its share, so the month the bill lands isn't a shock. A bill already in the list above is skipped.
+        const dueKeys = new Set(due.filter(x => !x.planId).map(x => `${x.cat}|${x.yr}|${x.m}`));
+        const setAside = data.categories.expenses.filter(c => {
+          const mt = getMeta('expenses', c), g = data.groups.find(x => x.id === mt.bracket);
+          return g && g.kind === 'fixed' && !mt.oneTime && !mt.move;
+        }).map(c => {
+          const sch = detectSchedule('expenses', c);
+          if (!sch || sch.every < 2) return null;
+          let n = -1;
+          for (let i = nowIdx; i < TIMELINE.length && i <= nowIdx + sch.every; i++) {
+            const nd = getNode('expenses', c, TIMELINE[i].yr, TIMELINE[i].m);
+            if (nd.budget > 0 && !(nd.actual > 0.004)) { n = i; break; }
+          }
+          if (n < 0) return null;
+          const p = TIMELINE[n];
+          if (dueKeys.has(`${c}|${p.yr}|${p.m}`)) return null;
+          const amount = getNode('expenses', c, p.yr, p.m).budget;
+          const ahead = n - nowIdx;
+          const reserve = round2(Math.min(amount, Math.max(0, amount * (sch.every - ahead) / sch.every)));
+          return reserve > 0.004 ? { cat: c, amount, every: sch.every, yr: p.yr, m: p.m, reserve } : null;
+        }).filter(Boolean).sort((a, b) => b.reserve - a.reserve);
+        const setAsideSum = round2(setAside.reduce((a2, x) => a2 + x.reserve, 0));
+        const free = round2(left - limitSum - saveSum - setAsideSum);
         return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft,
-          limits, limitSum, saveSum, free, perDayLimits: limitSum / daysLeft };
+          limits, limitSum, saveSum, setAside, setAsideSum, free, perDayLimits: limitSum / daysLeft };
       }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
       // The last few entries, newest first (entries booked for later days wait for their day).
       const recentTx = useMemo(() => {
@@ -3945,6 +4013,7 @@
 
       // Everything the screens (09-15) read from MainApp.
       const app = {
+        monthHow, setHowOf,
         itemSwipe, entrySwipe, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
         setActivityTab, activityTab, monthPane, setMonthPane, heroDetails, setHeroDetails, setShowEmpty,
@@ -4723,6 +4792,7 @@
           })()}
 
           {quick && <ActionSheet {...quick} onClose={() => setQuick(null)} />}
+          {howOf && <AppContext.Provider value={app}><HowSheet {...howOf} onClose={() => setHowOf(null)} /></AppContext.Provider>}
 
           {paySheet && (() => {
             const f = paySheet;
