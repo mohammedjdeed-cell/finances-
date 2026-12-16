@@ -110,7 +110,7 @@
         if (cat === '__new') cat = data.categories.expenses.find(c => c.toLowerCase() === bk.newName.trim().toLowerCase()) || bk.newName.trim().slice(0, 60);
         const isNew = !data.categories.expenses.includes(cat);
         const ym = planYm;
-        const gid = bk.newGroup || groupForKind('onebill');
+        const gid = bk.newGroup || groupForKind(bk.kind || 'purchase');
         mutateWithUndo(d => {
           if (isNew) {
             const dir = MERCHANTS.find(([nm]) => nm.toLowerCase() === cat.toLowerCase());
@@ -120,7 +120,7 @@
             TIMELINE.forEach(({ yr, m }) => { const byCat = d.values[yr].expenses[cat] || (d.values[yr].expenses[cat] = {}); if (!byCat[m]) byCat[m] = emptyNode(); });
           }
           d.plans = d.plans || [];
-          d.plans.push({ id: 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), cat, amount, ym, note: bk.note.trim(), paid: null });
+          d.plans.push({ id: 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), cat, amount, ym, note: bk.note.trim(), account: bk.account || null, who: WHO.includes(bk.who) ? bk.who : null, paid: null });
         }, t('planAdded', { name: cat, amount: fmtCents(amount), month: `${formatMonth(ymPos(ym).m, lang)} ${ym.slice(0, 4)}` }));
         haptic('success');
         setBk(prev => ({ ...prev, amount: '', note: '', cat: null, newName: '', q: '', saved: prev.saved + 1, err: '', autoNew: false }));
@@ -198,7 +198,7 @@
         : getMeta('expenses', c).oneTime ? 'onebill' : kindForGroup('expenses', getMeta('expenses', c).bracket);
       const curKind = bk.kind || (type === 'incomes' ? 'oneoff' : 'purchase');
       const isPlan = type === 'expenses' && bk.mode === 'plan';
-      const filtered = q ? items.filter(c => c.toLowerCase().includes(q)).sort((a, b) => matchRank(b) - matchRank(a)) : isPlan ? items : items.filter(c => kindOf(c) === curKind);
+      const filtered = q ? items.filter(c => c.toLowerCase().includes(q)).sort((a, b) => matchRank(b) - matchRank(a)) : items.filter(c => kindOf(c) === curKind);
       let shown = q || bk.all ? filtered : filtered.slice(0, 11);
       // An item picked from elsewhere (e.g. "+" in Month) is always visible and selected.
       if (bk.cat && bk.cat !== '__new' && !shown.includes(bk.cat) && items.includes(bk.cat)) shown = [bk.cat, ...shown.slice(0, 10)];
@@ -282,7 +282,7 @@
               );
             })()}
 
-            {type !== 'transfer' && !isPlan && (() => {
+            {type !== 'transfer' && (() => {
               const kinds = type === 'incomes'
                 ? [['oneoff', 'fa-coins', t('kOneoffIn')], ['regular', 'fa-repeat', t('kRegularIn')]]
                 : [['purchase', 'fa-bag-shopping', t('kPurchase')], ['bill', 'fa-file-invoice', t('kBill')], ['sub', 'fa-rotate', t('kSub')], ['onebill', 'fa-calendar-day', t('kOnebill')]];
@@ -316,7 +316,7 @@
                     // Typing a new name also drops an item picked before (e.g. the one just planned).
                     if (isPlan && (!bk.cat || bk.cat === '__new' || bk.cat.toLowerCase() !== name.toLowerCase())) {
                       const known = name && data.categories.expenses.some(c => c.toLowerCase() === name.toLowerCase());
-                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, autoNew: true, newGroup: bk.cat === '__new' && bk.newGroup ? bk.newGroup : groupForKind('onebill') }); return; }
+                      if (name && !known) { setB({ q: v, moreSugg: false, cat: '__new', newName: name, autoNew: true, newGroup: bk.cat === '__new' && bk.newGroup ? bk.newGroup : groupForKind(curKind) }); return; }
                       if (bk.cat) { setB({ q: v, moreSugg: false, cat: null, newName: '' }); return; }
                     }
                     setB({ q: v, moreSugg: false });
@@ -338,7 +338,6 @@
                   return (
                     <button key={c} type="button" onClick={() => { const n0 = dateToMonth(bk.date) ? getNode(type, c, dateToMonth(bk.date).yr, dateToMonth(bk.date).m) : null;
                       // Planning: any item can be planned, whatever its kind; nothing else changes.
-                      if (isPlan) { setB({ cat: c, shop: '', autoNew: false }); return; }
                       setB({ cat: c, shop: '', kind: kindOf(c), paidNow: true, ...(getMeta(type, c).payAccount ? { account: getMeta(type, c).payAccount, ...(getMeta(type, c).payWho ? { who: getMeta(type, c).payWho } : {}) } : {}), ...(n0 && n0.budget > 0 && !bk.amount && !isReceiptItem(c) ? { amount: String(n0.budget).replace('.', lang === 'en' ? '.' : ',') } : {}) }); }}
                       className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 ${optionCls(on)}`}>
                       <ItemIcon spec={iconFor(type, c)} tint={tintFor(type, c)} size={30} />
@@ -346,7 +345,7 @@
                     </button>
                   );
                 })}
-                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(isPlan ? 'onebill' : curKind) : '', paidNow: true })}
+                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: true })}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-accent bg-accent/10' : 'border-strong'}`}>
                   <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-small"></i></span>
                   <span className="text-small text-secondary">{t('bkNew')}</span>
@@ -585,7 +584,7 @@
               );
             })()}
 
-            {data.accounts.length > 0 && type !== 'transfer' && !isPlan && (
+            {data.accounts.length > 0 && type !== 'transfer' && (
               <div className="space-y-2">
                 {label(t('bkAccount'))}
                 <AccountGrid accounts={data.accounts} value={bk.account} onPick={(id) => setB({ account: id })} noneLabel={t('bkNoAccount')} />
@@ -633,7 +632,7 @@
               );
             })()}
 
-            <div className={`space-y-2 ${type === 'transfer' || isPlan ? 'hidden' : ''}`}>
+            <div className={`space-y-2 ${type === 'transfer' ? 'hidden' : ''}`}>
               {label(t('bkWho'))}
               <div className="grid grid-cols-3 gap-1.5">
                 {WHO.map(w => <button key={w} type="button" onClick={() => setB({ who: w })} className={`px-2 py-2 rounded-xl text-small truncate ${optionCls(bk.who === w)}`}>{whoLabel(w)}</button>)}
