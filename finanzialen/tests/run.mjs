@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -165,6 +165,20 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
   eq("payday setting is used", core.planDueDay({ payday: 26 }), 25);
   eq("before payday: plans are for this month", core.planMonthIdx({}, 7, new Date(2026, 11, 23)), 7);
   eq("from payday on: plans are for next month", core.planMonthIdx({}, 7, new Date(2026, 11, 24)), 8);
+}
+
+// History keeps no trace of deleted receipts
+{
+  const a = { id: "t1", type: "expenses", cat: "Geschenke", date: "2026-12-01", amount: 11.08 };
+  const b = { id: "t2", type: "expenses", cat: "Netto", date: "2026-12-01", amount: 5 };
+  const added = core.diffForLog({ tx: [] }, { tx: [a, b] });
+  eq("added lines carry the receipt id", added.map(e => e.id), ["t1", "t2"]);
+  const del = core.diffForLog({ tx: [a, b] }, { tx: [b] });
+  const log = core.pruneDeletedFromLog([...added, ...del], [b]);
+  eq("deleting a receipt removes its lines and logs no delete", log.map(e => e.c), ["Netto"]);
+  const legacy = [{ k: "tx+", ty: "expenses", c: "Geschenke", d: "2026-12-01", a: 11.08 }, { k: "tx-", ty: "expenses", c: "Geschenke", d: "2026-12-01", a: 11.08 },
+    { k: "tx+", ty: "expenses", c: "Netto", d: "2026-12-01", a: 5 }, { k: "plan", c: "Miete", p: "2026|Dez", o: 0, n: 800 }];
+  eq("old lines: deleted receipts hidden, kept ones and plan changes stay", core.pruneDeletedFromLog(legacy, [b]).map(e => e.k + e.c), ["tx+Netto", "planMiete"]);
 }
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
