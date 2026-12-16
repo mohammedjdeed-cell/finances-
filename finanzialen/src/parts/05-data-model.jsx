@@ -169,7 +169,7 @@
           })),
         imported: Array.isArray(raw?.imported) ? raw.imported.filter(k => typeof k === 'string') : [],
         // Change history: when which amount was changed, by whom (newest last).
-        log: (Array.isArray(raw?.log) ? raw.log : []).filter(e => e && typeof e.t === 'string' && typeof e.k === 'string').slice(-LOG_MAX),
+        log: pruneDeletedFromLog((Array.isArray(raw?.log) ? raw.log : []).filter(e => e && typeof e.t === 'string' && typeof e.k === 'string'), Array.isArray(raw?.tx) ? raw.tx.filter(x => x && typeof x.id === 'string') : []).slice(-LOG_MAX),
         // Icon chosen per item name (by hand or by the AI); others are picked automatically.
         icons: Object.fromEntries(Object.entries(raw?.icons && typeof raw.icons === 'object' ? raw.icons : {})
           .map(([k, v]) => [k, validIcon(v)]).filter(([, v]) => v)),

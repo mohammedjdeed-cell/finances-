@@ -295,7 +295,7 @@
           if (same) { last.n = e.n; last.t = now; if (last.o === last.n) log.pop(); }
           else log.push({ t: now, by, ...e });
         });
-        next.log = log.slice(-LOG_MAX);
+        next.log = pruneDeletedFromLog(log, next.tx).slice(-LOG_MAX);
       };
 
       const mutate = (recipe) => {
@@ -2678,7 +2678,6 @@
                 case 'plan': return [`${e.c}${where}`, t('logPlan'), `${fmtCents(e.o)} → ${fmtCents(e.n)}`];
                 case 'done': return [`${e.c}${where}`, t(e.ty === 'incomes' ? 'logReceived' : 'logPaid'), `${fmtCents(e.o)} → ${fmtCents(e.n)}`];
                 case 'tx+': return [e.c, t('logTxAdd', { day: fmtDay(e.d) }), `${e.ty === 'incomes' ? '+' : '−'} ${fmtCents(e.a)}`];
-                case 'tx-': return [e.c, t('logTxDel', { day: fmtDay(e.d) }), `${fmtCents(e.a)}`];
                 case 'tx~': return [e.c, t('logTxEdit', { day: fmtDay(e.d) }), `${fmtCents(e.o)} → ${fmtCents(e.n)}`];
                 case 'start': return [t('logStart'), e.p ? monthLabel(parseInt(e.p), e.p.split('|')[1]) : '', `${fmtCents(e.o)} → ${fmtCents(e.n)}`];
                 case 'bulk': return [t('logBulk', { n: e.n }), '', ''];
