@@ -207,17 +207,29 @@
     // ---- Change history ----
     // Every edit is compared with the state before it; changed amounts are written to data.log.
     const LOG_MAX = 800;
+    // Deleted receipts leave no trace in the history: no 'deleted' line, and the lines
+    // for adding or changing them go too. Old lines carry no receipt id, so they are
+    // matched by type, item and date against the receipts that still exist.
+    const pruneDeletedFromLog = (log, tx) => {
+      const ids = new Set((tx || []).map(x => x.id));
+      const keys = new Set((tx || []).map(x => `${x.type}|${x.cat}|${x.date}`));
+      return (log || []).filter(e => {
+        if (e.k === 'tx-') return false;
+        if (e.k !== 'tx+' && e.k !== 'tx~') return true;
+        return e.id ? ids.has(e.id) : keys.has(`${e.ty}|${e.c}|${e.d}`);
+      });
+    };
     const diffForLog = (prev, next) => {
       const out = [];
       const txIds = (st) => new Map((st?.tx || []).map(x => [x.id, x]));
       const before = txIds(prev), after = txIds(next);
       const touched = new Set();
-      after.forEach((x, id) => { if (!before.has(id)) { out.push({ k: 'tx+', ty: x.type, c: x.cat, d: x.date, a: x.amount, w: x.who }); touched.add(`${x.type}|${x.cat}|${x.date.slice(0, 7)}`); } });
+      after.forEach((x, id) => { if (!before.has(id)) { out.push({ k: 'tx+', id, ty: x.type, c: x.cat, d: x.date, a: x.amount, w: x.who }); touched.add(`${x.type}|${x.cat}|${x.date.slice(0, 7)}`); } });
       before.forEach((x, id) => {
         const y = after.get(id);
-        if (!y) { out.push({ k: 'tx-', ty: x.type, c: x.cat, d: x.date, a: x.amount, w: x.who }); touched.add(`${x.type}|${x.cat}|${x.date.slice(0, 7)}`); }
+        if (!y) { out.push({ k: 'tx-', id, ty: x.type, c: x.cat, d: x.date, a: x.amount, w: x.who }); touched.add(`${x.type}|${x.cat}|${x.date.slice(0, 7)}`); }
         else if (y.amount !== x.amount || y.date !== x.date || y.cat !== x.cat) {
-          out.push({ k: 'tx~', ty: y.type, c: y.cat, d: y.date, o: x.amount, n: y.amount });
+          out.push({ k: 'tx~', id, ty: y.type, c: y.cat, d: y.date, o: x.amount, n: y.amount });
           touched.add(`${x.type}|${x.cat}|${x.date.slice(0, 7)}`); touched.add(`${y.type}|${y.cat}|${y.date.slice(0, 7)}`);
         }
       });
