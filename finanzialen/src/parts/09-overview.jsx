@@ -290,7 +290,18 @@
             </div>
             <div className="h-1.5 rounded-full bg-subtle overflow-hidden"><div className="h-full bg-income rounded-full" style={{ width: `${done / steps.length * 100}%` }}></div></div>
             <div className="space-y-1">
-              {open.map(([k, icon, , go]) => (
+              {open.map(([k, icon, , go]) => k === 'payday' ? (
+                // Payday works from the 24th until one is saved: one tap confirms it, or change it in More.
+                <div key={k} className="w-full flex items-center gap-3 rounded-xl bg-subtle/50 px-3 py-2">
+                  <span className="w-8 h-8 rounded-full bg-surface flex items-center justify-center text-accent shrink-0"><i className={`fa-solid ${icon} text-small`}></i></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body text-primary">{t('setupPaydayAsk', { day: paydayOf(data) })}</span>
+                    <span className="block text-small text-tertiary leading-snug">{t('setupWhy_payday', { day: paydayOf(data) })}</span>
+                  </span>
+                  <button onClick={() => mutate(d => { d.payday = paydayOf(d); })} className="h-8 px-3 rounded-lg bg-primary text-surface text-small font-semibold shrink-0">{t('setupYes')}</button>
+                  <button onClick={go} className="h-8 px-2 rounded-lg text-small text-accent shrink-0">{t('setupChange')}</button>
+                </div>
+              ) : (
                 <button key={k} onClick={go} className="w-full flex items-center gap-3 rounded-xl bg-subtle/50 hover:bg-subtle px-3 py-2 text-start">
                   <span className="w-8 h-8 rounded-full bg-surface flex items-center justify-center text-accent shrink-0"><i className={`fa-solid ${icon} text-small`}></i></span>
                   <span className="min-w-0 flex-1">
