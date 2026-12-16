@@ -6,6 +6,7 @@
         mutateWithUndo, applyTx, newTxId, whoLabel, setLastWho, bk, setBk, setB, setCalDay, infoLang,
         setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, kindForGroup,
         groupForKind, iconFor, tintFor, SAVINGS_RE, renderCalendar,
+        dormant,
       } = useContext(AppContext);
       const [pickDate, setPickDate] = useState(false);
 
@@ -191,8 +192,10 @@
 
       const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
       const type = bk.type;
-      const items = (data.categories[type] || []).slice().sort((a, b) => (bkUsage[type + '|' + b] || 0) - (bkUsage[type + '|' + a] || 0) || a.localeCompare(b));
       const q = bk.q.trim().toLowerCase();
+      // Archived items only show up when searched for by name.
+      const items = (data.categories[type] || []).filter(c => type !== 'expenses' || !dormant.has(c) || c === bk.cat || (q.length >= 2 && c.toLowerCase().includes(q)))
+        .sort((a, b) => (bkUsage[type + '|' + b] || 0) - (bkUsage[type + '|' + a] || 0) || a.localeCompare(b));
       const matchRank = (c) => { const n = c.toLowerCase(); return n === q ? 3 : n.startsWith(q) ? 2 : n.split(/[\s/()&-]+/).some(w => w.startsWith(q)) ? 1 : 0; };
       const kindOf = (c) => type === 'incomes'
         ? (getMeta('incomes', c).mode === 'fixed' || /fix/.test(getMeta('incomes', c).bracket || '') ? 'regular' : 'oneoff')

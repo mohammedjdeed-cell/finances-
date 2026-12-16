@@ -119,7 +119,10 @@
     // Also keeps whether the item is a money move (loan, savings, deposit), so regrouping never loses it.
     const payFrom = (src) => ({ ...(typeof src.payAccount === 'string' && src.payAccount ? { payAccount: src.payAccount } : {}),
       ...(['me', 'partner', 'joint'].includes(src.payWho) ? { payWho: src.payWho } : {}),
-      ...(MOVE_KINDS.includes(src.move) ? { move: src.move } : {}) });
+      ...(MOVE_KINDS.includes(src.move) ? { move: src.move } : {}),
+      // When the item was made (an unused new item isn't archived), and "keep" = restored by hand, never archived.
+      ...(typeof src.born === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.born) ? { born: src.born } : {}),
+      ...(src.keep === true ? { keep: true } : {}) });
 
     // Tidy up: moves every entry, plan, note, rule and amount of item `from` into item `to` (made in group
     // `gid` when missing), keeps the old name as the payee of its entries (unless it's a kind of thing, not
