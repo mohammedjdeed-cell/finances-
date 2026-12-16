@@ -220,6 +220,8 @@
         const emptyItems = gv.items.filter(i => !hasAmount(i) && !i.once);
         const visible = gv.items.filter(i => hasAmount(i) || (revealed && !i.once));
         const hidden = emptyItems.length;
+        // Planned spending on this category's items, not paid yet: listed here too and part of its planned total.
+        const gPlans = openPlansIn(data, ymOf(selectedYear, selectedMonth)).filter(p => gv.items.some(i => i.cat === p.cat));
         let amount, sub, fill, over = false;
         if (isVar) {
           amount = fmtCents(gv.spent);
@@ -235,6 +237,7 @@
             : t('groupAllPaid');
           fill = gv.total > 0 ? Math.min(100, (gv.paid / gv.total) * 100) : 0;
         }
+        if (gv.planned > 0) sub = `${sub} · ${t('groupPlannedSub', { amount: fmtCents(gv.planned) })}`;
 
         return (
           <section key={g.id} className="card overflow-hidden">
@@ -340,7 +343,19 @@
                   );
                 })()}
                 {visible.map(i => renderItemRow('expenses', i.cat, g.kind))}
-                {visible.length === 0 && hidden === 0 && <p className="px-2 py-1.5 text-small text-tertiary">{t('groupNothingPlanned')}</p>}
+                {gPlans.map(p => (
+                  <div key={p.id} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 px-2 py-1.5 rounded-lg bg-warning/10">
+                    <button onClick={() => openPaySheet(p.id)} aria-label={t('markPaidAria', { name: p.cat })}
+                      className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
+                    <ItemIcon spec={iconFor('expenses', p.cat)} tint={tintFor('expenses', p.cat)} size={28} />
+                    <button onClick={() => openPlanSheet(p.id)} className="min-w-0 text-start">
+                      <span className="flex items-center gap-1.5 min-w-0 text-small font-medium text-primary"><span className="truncate">{p.cat}{p.note ? ` · ${p.note}` : ''}</span><PlannedTag label={t('plannedTag')} /></span>
+                      <span className="block truncate text-small text-tertiary">{t('planDueBy', { date: planDueText(p.ym) })}</span>
+                    </button>
+                    <span className="font-mono text-small text-secondary">{fmtCents(p.amount)}</span>
+                  </div>
+                ))}
+                {visible.length === 0 && gPlans.length === 0 && hidden === 0 && <p className="px-2 py-1.5 text-small text-tertiary">{t('groupNothingPlanned')}</p>}
                 {isVar && revealed && (() => {
                   const existing = new Set(data.categories.expenses.map(c => c.toLowerCase()));
                   const ideas = (STORE_SUGGESTIONS[g.id] || []).filter(n => !existing.has(n.toLowerCase()));

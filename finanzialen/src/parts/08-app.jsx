@@ -1388,11 +1388,10 @@
         if (!p) return;
         haptic(6);
         const pm = getMeta('expenses', p.cat);
-        const acct = pm.payAccount || safeStorage.get('budget_last_account', '') || '';
-        // The day: today when the plan is for this month (or overdue), else the 1st of its month.
-        const today = todayISO(), date = p.ym <= today.slice(0, 7) ? today : p.ym + '-01';
+        const acct = p.account || pm.payAccount || safeStorage.get('budget_last_account', '') || '';
+        // Ticking it means it's paid now: today, unless changed (an early payment moves the plan to this month).
         setPlanSheet(null);
-        setPaySheet({ planId, cat: p.cat, plan: p.amount, amount: amountText(p.amount), date, account: data.accounts.some(a => a.id === acct) ? acct : '', note: p.note || '' });
+        setPaySheet({ planId, cat: p.cat, plan: p.amount, amount: amountText(p.amount), date: todayISO(), account: data.accounts.some(a => a.id === acct) ? acct : '', who: p.who || null, note: p.note || '' });
       };
       const openPlanSheet = (planId) => {
         const p = planById(planId);
@@ -1413,14 +1412,15 @@
         const pos = dateToMonth(f.date);
         if (amount === null || !pos) { haptic('error'); setPaySheet(prev => ({ ...prev, err: amount === null ? 'amount' : 'date' })); return; }
         const acct = data.accounts.find(a => a.id === f.account) || null;
-        const tx = { id: newTxId(), date: f.date, type: 'expenses', cat: f.cat, amount, who: acctWho(acct) || getMeta('expenses', f.cat).payWho || lastWho || null,
+        if (!data.categories.expenses.includes(f.cat)) { haptic('error'); setPaySheet(prev => ({ ...prev, err: 'cat' })); return; }
+        const tx = { id: newTxId(), date: f.date, type: 'expenses', cat: f.cat, amount, who: f.who || acctWho(acct) || getMeta('expenses', f.cat).payWho || lastWho || null,
           note: f.note.trim(), source: 'manual', account: acct?.id || null };
         mutateWithUndo(d => {
           d.tx.push(tx);
           applyTx(d, tx, +1);
           // The plan is done; it keeps the entry, and moves to the month it was really paid in.
           const p = (d.plans || []).find(x => x.id === f.planId);
-          if (p) { p.paid = { txId: tx.id, amount, date: f.date }; p.ym = f.date.slice(0, 7); }
+          if (p) { p.paid = { txId: tx.id, amount, date: f.date }; p.ym = f.date.slice(0, 7); p.cat = f.cat; }
         }, t('bkSaved', { amount: fmtCents(amount), name: f.cat, date: new Date(f.date + 'T12:00').toLocaleDateString(locOf(), { day: 'numeric', month: 'short' }) }));
         haptic('success');
         if (acct) safeStorage.set('budget_last_account', acct.id);
@@ -1439,6 +1439,16 @@
         haptic('success');
         setPlanSheet(null);
       };
+      // Expense items grouped by their category (group), for the plan and pay sheets.
+      const itemSelect = (value, onChange, invalid) => (
+        <select data-free value={value} onChange={(e) => onChange(e.target.value)}
+          className={`w-full bg-subtle border rounded-xl px-3 py-2.5 text-body text-primary ${invalid ? 'border-expense' : 'border-subtle'}`}>
+          {data.groups.map(g => {
+            const cats = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id).sort((a2, b2) => a2.localeCompare(b2));
+            return cats.length ? <optgroup key={g.id} label={groupName(g)}>{cats.map(c => <option key={c} value={c}>{c}</option>)}</optgroup> : null;
+          })}
+        </select>
+      );
       const deletePlan = (planId) => {
         const p = planById(planId);
         if (!p) return;
@@ -3223,7 +3233,7 @@
         const visibleIncomes = data.categories.incomes.filter(cat => incomeHasAmount(cat) || (showEmpty.__incomes && !getMeta('incomes', cat).oneTime));
         const hiddenIncomes = data.categories.incomes.filter(cat => !incomeHasAmount(cat) && !getMeta('incomes', cat).oneTime).length;
         const filtered = groupView.filter(gv => expFilter === 'all' || (expFilter === 'fixed' ? gv.g.kind === 'fixed' : gv.g.kind !== 'fixed'));
-        const isActive = (gv) => gv.items.some(i => i.node.budget > 0 || i.node.actual > 0) || (gv.g.kind === 'variable' && gv.target > 0);
+        const isActive = (gv) => gv.items.some(i => i.node.budget > 0 || i.node.actual > 0) || (gv.g.kind === 'variable' && gv.target > 0) || gv.planned > 0;
         const activeGroups = filtered.filter(isActive);
         // One-time groups with nothing this month don't belong to the month at all.
         const emptyGroups = filtered.filter(gv => !isActive(gv) && gv.g.kind !== 'oneoff');
@@ -4676,6 +4686,11 @@
                   <p className={`text-small ${diff > 0 ? 'text-warning-ink' : 'text-income'}`}>{t(diff > 0 ? 'payMore' : 'payLess', { amount: fmtCents(Math.abs(diff)) })}</p>
                 )}
                 <div className="space-y-1">
+                  <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhere')}</span>
+                  {itemSelect(f.cat, (c) => set({ cat: c }), f.err === 'cat')}
+                  <p className="text-small text-tertiary">{t('payGoesTo', { group: groupName(data.groups.find(g => g.id === getMeta('expenses', f.cat).bracket) || data.groups[0]) })}</p>
+                </div>
+                <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhen')}</span>
                   <DateField long value={f.date} onChange={(iso) => set({ date: iso })} invalid={f.err === 'date'} label={t('bkWhen')} className="w-full" />
                   {moved && <p className="text-small text-tertiary">{t('payMovesPlan', { month: `${formatMonth(pos.m, lang)} ${pos.yr}` })}</p>}
@@ -4702,7 +4717,6 @@
             const amount = parseAmount(f.amount);
             const nowYm = todayISO().slice(0, 7);
             const from = f.ym < nowYm ? f.ym : nowYm;
-            const items = data.categories.expenses.slice().sort((a2, b2) => a2.localeCompare(b2));
             const diff = f.paid ? round2(f.paid.amount - (amount ?? 0)) : 0;
             return (
               <Modal size="max-w-md" onClose={() => setPlanSheet(null)} title={<><ItemIcon spec={iconFor('expenses', f.cat)} tint={tintFor('expenses', f.cat)} size={22} /><span className="truncate">{t('planEditTitle')}</span></>}>
@@ -4719,10 +4733,7 @@
                 </div>
                 <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhere')}</span>
-                  <select data-free value={f.cat} onChange={(e) => set({ cat: e.target.value })}
-                    className={`w-full bg-subtle border rounded-xl px-3 py-2.5 text-body text-primary ${f.err === 'cat' ? 'border-expense' : 'border-subtle'}`}>
-                    {items.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  {itemSelect(f.cat, (c) => set({ cat: c }), f.err === 'cat')}
                 </div>
                 {!f.paid && (
                   <div className="space-y-1.5">

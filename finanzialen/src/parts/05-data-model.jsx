@@ -405,6 +405,7 @@
       state.plans = (Array.isArray(raw?.plans) ? raw.plans : [])
         .filter(p => p && typeof p.id === 'string' && typeof p.cat === 'string' && typeof p.amount === 'number' && /^\d{4}-\d{2}$/.test(p.ym || ''))
         .map(p => ({ id: p.id, cat: p.cat, amount: round2(p.amount), ym: p.ym, note: typeof p.note === 'string' ? p.note.slice(0, 200) : '',
+          account: typeof p.account === 'string' ? p.account : null, who: typeof p.who === 'string' ? p.who : null,
           paid: p.paid && typeof p.paid.txId === 'string' ? { txId: p.paid.txId, amount: +p.paid.amount || 0, date: String(p.paid.date || '') } : null }));
       state.plansV = raw ? (+raw.plansV || 0) : 1;
       if (!state.plansV) { const d = new Date(); migratePlans(state, ymAdd(ymOf(d.getFullYear(), ALL_MONTHS[d.getMonth()]), -3), (i) => 'pl' + Date.now().toString(36) + i); }
