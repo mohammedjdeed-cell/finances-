@@ -303,6 +303,10 @@
         const prev = dataRef.current;
         const next = structuredClone(prev);
         recipe(next);
+        // New items get their birthday, so an item made today isn't archived as unused.
+        TYPES.forEach(type => (next.categories[type] || []).forEach(c => {
+          if (!(prev.categories[type] || []).includes(c) && next.meta[type][c] && !next.meta[type][c].born) next.meta[type][c].born = todayISO();
+        }));
         writeLog(prev, next, next.log);
         localEditedRef.current = true;
         applyState(next);
@@ -806,6 +810,29 @@
 
       // ---- Planning: what's due, where the balance is heading, what to set aside ----
       const nowIdx = (() => { const d = new Date(); return timelineIndex(d.getFullYear(), ALL_MONTHS[d.getMonth()]); })();
+      // Archived = an expense item with no money for 6 months back and nothing planned 6 months ahead.
+      // It leaves the month lists and the Add picker but keeps its history; "Restore" brings it back for good.
+      const dormant = useMemo(() => {
+        const out = new Set();
+        if (nowIdx < 0) return out;
+        const cut = new Date(Date.now() - 183 * 864e5).toISOString().slice(0, 10);
+        const used = new Set(data.tx.filter(x => x.type === 'expenses' && x.date >= cut).map(x => x.cat));
+        const ym = ymOf(TIMELINE[nowIdx].yr, TIMELINE[nowIdx].m);
+        (data.plans || []).forEach(p => { if (p.ym >= ymAdd(ym, -6) && planIsOpen(data, p)) used.add(p.cat); });
+        data.categories.expenses.forEach(c => {
+          const m = data.meta.expenses[c] || {};
+          if (used.has(c) || m.move || m.keep || (m.born && m.born > cut)) return;
+          // Shops in a day-to-day group count only real spending (an old plan amount on a shop means nothing).
+          const shopLike = data.groups.find(g => g.id === m.bracket)?.kind === 'variable' && !m.oneTime;
+          for (let i = Math.max(0, nowIdx - 5); i <= Math.min(TIMELINE.length - 1, nowIdx + 6); i++) {
+            const n = data.values[TIMELINE[i].yr]?.expenses?.[c]?.[TIMELINE[i].m];
+            if (n && ((!shopLike && n.budget > 0) || n.actual > 0)) return;
+          }
+          out.add(c);
+        });
+        return out;
+      }, [data, nowIdx]);
+      const restoreItem = (cat) => mutate(d => { if (d.meta.expenses[cat]) d.meta.expenses[cat].keep = true; });
       const isKnownItem = (cat) => {
         const meta = getMeta('expenses', cat);
         const g = data.groups.find(x => x.id === meta.bracket);
@@ -1493,6 +1520,13 @@
         if (acct) safeStorage.set('budget_last_account', acct.id);
         setPaySheet(null);
       };
+      // Move an expense item to another group (keeps its day and its entries).
+      const setItemGroup = (cat, gid) => mutateWithUndo(d => {
+        const old = d.meta.expenses[cat];
+        if (!old || !d.groups.some(g => g.id === gid) || old.bracket === gid) return;
+        d.meta.expenses[cat] = { ...old, ...metaForGroup(d.groups, gid, old.payDay ?? null, !!old.once, !!old.forNext) };
+      }, t('itemMoved', { item: cat, group: groupName(data.groups.find(g => g.id === gid) || {}) }));
+
       const savePlanSheet = () => {
         const f = planSheet;
         const amount = parseAmount(f.amount);
@@ -4084,6 +4118,7 @@
       // Everything the screens (09-15) read from MainApp.
       const app = {
         incomeEndings,
+        dormant, restoreItem,
         monthHow, setHowOf, inboxSuggest, bookInbox, dropInbox, setInboxOpen, setRulesOpen, balCheck, setBalCheck, applyBalCheck, liveBalOf: (id) => { const a = data.accounts.find(x => x.id === id); return a ? liveBal(a) : null; },
         itemSwipe, entrySwipe, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
@@ -4806,6 +4841,26 @@
                     <i className="fa-solid fa-sliders"></i>{t('itemSettings')}
                   </button>
                 </div>
+                {(() => {
+                  // Where the money went inside this category: shops (payees) ranked, this month.
+                  const by = {};
+                  entries.forEach(x => { const k = (x.payee || '').trim(); if (k) by[k] = (by[k] || 0) + (x.type === 'expenses' ? x.amount : 0); });
+                  const rows = Object.entries(by).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+                  if (rows.length < 2) return null;
+                  const top = rows[0][1];
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('itemByShop')}</div>
+                      {rows.slice(0, 8).map(([name, v]) => (
+                        <div key={name} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2 text-small">
+                          <span className="truncate text-primary">{name}</span>
+                          <span className="h-1.5 rounded-full bg-subtle overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(4, v / top * 100)}%`, background: tint }}></span></span>
+                          <span className="font-mono text-secondary">{fmtCents(v)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
                 <div key={`${selectedYear}${selectedMonth}`} className="space-y-2 stagger">
                   <div className="flex items-center justify-between">
                     <div className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('itemEntries', { n: entries.length })}</div>
@@ -4844,7 +4899,7 @@
                     <button onClick={() => itemSheet.sel ? setItemSheet(p => ({ ...p, sel: p.sel.includes(x.id) ? p.sel.filter(i => i !== x.id) : [...p.sel, x.id] })) : openEntry(x.id)}
                       className={`w-full text-start flex items-center gap-3 rounded-2xl px-3 py-2.5 active:scale-[.99] transition ${itemSheet.sel && itemSheet.sel.includes(x.id) ? 'bg-accent/15 ring-1 ring-accent' : 'bg-subtle/60 hover:bg-subtle'}`}>
                       {itemSheet.sel && <i className={`fa-${itemSheet.sel.includes(x.id) ? 'solid fa-circle-check text-accent' : 'regular fa-circle text-tertiary'} text-heading shrink-0`}></i>}
-                      {(() => { const sh = x.note ? autoIcon(x.note.split(' · ')[0]) : null; return sh && sh.kind === 'brand'
+                      {(() => { const sh = x.payee ? autoIcon(x.payee) : x.note ? autoIcon(x.note.split(' · ')[0]) : null; return sh && sh.kind === 'brand'
                         ? <span className="relative shrink-0"><ItemIcon spec={sh} size={34} /></span>
                         : <span className="relative shrink-0"><ItemIcon spec={iconFor(type, cat)} tint={tint} size={34} /></span>; })()}
                       <span className="w-11 shrink-0 text-center rounded-xl bg-surface py-1">
@@ -4852,7 +4907,7 @@
                         <span className="block text-micro text-secondary">{x.undated ? '' : new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short' })}</span>
                       </span>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-body text-primary truncate">{x.note || kind(x) || cat}</span>
+                        <span className="block text-body text-primary truncate">{x.payee && (!x.note || x.source === 'import') ? x.payee : x.note || kind(x) || cat}</span>
                         <span className="block text-small text-tertiary truncate">{[x.who ? whoLabel(x.who) : '', accName(x.account), x.note ? kind(x) : ''].filter(Boolean).join(' · ')}</span>
                       </span>
                       <span className={`font-mono text-title font-semibold ${type === 'incomes' ? 'text-income' : 'text-primary'}`}>{type === 'incomes' ? '+' : '−'}{fmtCents(x.amount)}</span>
@@ -4941,6 +4996,15 @@
                 <div className="space-y-1">
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWhere')}</span>
                   {itemSelect(f.cat, (c) => set({ cat: c }), f.err === 'cat')}
+                  {data.categories.expenses.includes(f.cat) && (
+                    <label className="flex items-center gap-2 pt-1 text-small text-secondary">
+                      <span className="shrink-0">{t('itemGroupLabel', { item: f.cat })}</span>
+                      <select data-free value={getMeta('expenses', f.cat).bracket} onChange={(e) => setItemGroup(f.cat, e.target.value)}
+                        className="flex-1 min-w-0 bg-subtle border border-subtle rounded-lg px-2 py-1.5 text-small text-primary">
+                        {data.groups.map(g => <option key={g.id} value={g.id}>{groupName(g)}</option>)}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 {!f.paid && (
                   <div className="space-y-1.5">

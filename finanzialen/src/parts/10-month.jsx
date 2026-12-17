@@ -11,7 +11,7 @@
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
         groupForKind, addFor, showItem, toggleDone, tickPlanned, plansIn, openPlanFor, openPaySheet, openPlanSheet, planDueText, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
         KIND_PILL, kindLabel, dismiss, MB, renderCalendar, futureSplit, balanceView, setBalanceView, heroDetails,
-        setHeroDetails, openBalanceModal, setHowOf,
+        setHeroDetails, openBalanceModal, setHowOf, dormant, restoreItem,
       } = useContext(AppContext);
 
       const toggleBracket = (id) => setOpenBrackets(prev => ({ ...prev, [id]: !isGroupOpen(id) }));
@@ -210,16 +210,21 @@
       const renderGroup = (gv) => {
         const { g } = gv;
         const hex = GROUP_HEX[g.color] || GROUP_HEX.gray;
-        const open = isGroupOpen(g.id);
         const isVar = g.kind === 'variable';
         // Shops count only when something was spent this month (an old plan amount on a shop means nothing);
         // bills count when planned or paid.
         const hasAmount = (i) => isVar ? i.node.actual > 0 : (i.node.budget > 0 || i.node.actual > 0);
         // Only items with a plan or an amount this month are shown; the rest is one tap away.
         const revealed = !!showEmpty[g.id];
-        const emptyItems = gv.items.filter(i => !hasAmount(i) && !i.once);
-        const visible = gv.items.filter(i => hasAmount(i) || (revealed && !i.once));
-        const hidden = emptyItems.length;
+        // Archived items (no money for 6 months) stay out of the list; showing the empty ones offers them for restore.
+        const archived = gv.items.filter(i => !hasAmount(i) && dormant.has(i.cat));
+        const live = gv.items.filter(i => !archived.includes(i));
+        const emptyItems = live.filter(i => !hasAmount(i) && !i.once);
+        const visible = live.filter(i => hasAmount(i) || (revealed && !i.once));
+        const hidden = emptyItems.length + archived.length;
+        // A group with one item: the card is that item, always open, no count or fold arrow.
+        const single = live.length === 1;
+        const open = single || isGroupOpen(g.id);
         // Planned spending on this category's items, not paid yet: listed here too and part of its planned total.
         const gPlans = openPlansIn(data, ymOf(selectedYear, selectedMonth)).filter(p => gv.items.some(i => i.cat === p.cat));
         let amount, sub, fill, over = false;
@@ -227,36 +232,40 @@
           amount = fmtCents(gv.spent);
           over = gv.target > 0 && gv.spent > gv.target;
           sub = gv.target <= 0 ? t('groupNoTarget')
-            : over ? t('groupOverSub', { amount: fmtCents(gv.spent - gv.target), target: fmt(gv.target) })
-            : t('groupTargetSub', { target: fmt(gv.target), left: fmtCents(gv.target - gv.spent) });
+            : over ? t('groupOverSub', { amount: fmtCents(gv.spent - gv.target), target: fmtCents(gv.target) })
+            : t('groupTargetSub', { target: fmtCents(gv.target), left: fmtCents(gv.target - gv.spent) });
           fill = gv.target > 0 ? Math.min(100, (gv.spent / gv.target) * 100) : 0;
         } else {
           amount = fmtCents(gv.total);
-          sub = gv.n === 0 ? t('groupNothingPlanned')
+          sub = gv.n === 0 ? (gv.planned > 0 ? '' : t('groupNothingPlanned'))
             : gv.open > 0 ? t('groupPaidSub', { n: gv.nPaid, m: gv.n, amount: fmtCents(gv.open) })
             : t('groupAllPaid');
           fill = gv.total > 0 ? Math.min(100, (gv.paid / gv.total) * 100) : 0;
         }
-        if (gv.planned > 0) sub = `${sub} · ${t('groupPlannedSub', { amount: fmtCents(gv.planned) })}`;
+        const plannedSub = gv.planned > 0 ? t('groupPlannedSub', { amount: fmtCents(gv.planned) }) : '';
 
         return (
           <section key={g.id} className="card overflow-hidden">
             <div className="flex items-start gap-1 pe-2">
               <button
-                onClick={() => toggleBracket(g.id)}
+                onClick={() => { if (!single) toggleBracket(g.id); }}
                 aria-expanded={open}
-                className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-3 items-center text-start ps-3.5 pt-3 pb-2"
+                className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-x-3 items-start text-start ps-3.5 pt-3 pb-2"
               >
-                <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: hex }}></span>
-                <span className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <span className="text-title font-semibold text-primary break-words min-w-0">{groupName(g)}</span>
-                  <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
-                  <span className="text-small text-tertiary">{t('itemsCount', { n: gv.items.length })}</span>
-                  <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                <span className="w-2.5 h-2.5 rounded-[3px] mt-2" style={{ background: hex }}></span>
+                {/* Same two lines on every card: name, then kind · items · fold arrow. */}
+                <span className="min-w-0">
+                  <span className="block text-title font-semibold text-primary leading-snug break-words">{groupName(g)}</span>
+                  <span className="mt-1 flex items-center gap-1.5 whitespace-nowrap">
+                    <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
+                    {!single && <span className="text-small text-tertiary">{t('itemsCount', { n: live.length })}</span>}
+                    {!single && <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>}
+                  </span>
                 </span>
-                <span className="text-end">
+                <span className="text-end min-w-0 max-w-[60vw] sm:max-w-none">
                   <span className="block font-mono text-title font-semibold text-primary">{amount}</span>
-                  <span className={`block text-small ${over ? 'text-expense' : 'text-secondary'}`}>{sub}</span>
+                  {sub && <span className={`block text-small ${over ? 'text-expense' : 'text-secondary'}`}>{sub}</span>}
+                  {plannedSub && <span className="block text-small text-warning-ink">{plannedSub}</span>}
                 </span>
               </button>
               <button
@@ -375,6 +384,17 @@
                     </div>
                   );
                 })()}
+                {revealed && archived.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
+                    <span className="text-small text-tertiary">{t('archivedItems', { n: archived.length })}</span>
+                    {archived.map(i => (
+                      <button key={i.cat} onClick={() => restoreItem(i.cat)} title={t('restoreItem')}
+                        className="px-2 py-0.5 rounded-full border border-dashed border-strong text-small text-secondary hover:text-primary hover:border-primary">
+                        <i className="fa-solid fa-rotate-left text-micro me-1"></i>{i.cat}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center gap-2 px-1 pt-2 pb-1">
                   {hidden > 0 && (
                     <button onClick={() => setShowEmpty(prev => ({ ...prev, [g.id]: !revealed }))}
