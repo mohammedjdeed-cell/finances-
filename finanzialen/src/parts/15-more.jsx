@@ -359,9 +359,12 @@
                 <label className="flex items-center gap-3 px-1 py-2">
                   <span className="w-8 h-8 rounded-lg bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-money-check-dollar text-small"></i></span>
                   <span className="flex-1 text-body text-primary">{t('paydayLabel')}</span>
-                  <select data-free value={paydayOf(data)} onChange={(e) => { const v = +e.target.value; mutate(d => { d.payday = v; }); }}
+                  {/* "From salaries" = the biggest salary's day; any day 1–31 can be set by hand. */}
+                  <select data-free value={Number.isInteger(data.payday) ? data.payday : (salaryDays(data).length ? 'auto' : paydayOf(data))}
+                    onChange={(e) => { const v = e.target.value; mutate(d => { if (v === 'auto') delete d.payday; else d.payday = +v; }); }}
                     className="bg-surface border border-subtle rounded-lg px-2 py-1 text-body">
-                    {Array.from({ length: 17 }, (_, i) => i + 15).map(n => <option key={n} value={n}>{dayOrd(n, lang)}</option>)}
+                    {salaryDays(data).length > 0 && <option value="auto">{t('paydayAuto', { day: dayOrd(paydayOf({ ...data, payday: null }), lang) })}</option>}
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{dayOrd(n, lang)}</option>)}
                   </select>
                 </label>
                 {[

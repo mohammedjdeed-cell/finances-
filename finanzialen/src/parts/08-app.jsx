@@ -1155,7 +1155,8 @@
           wasOneTime: !!meta.oneTime,
           notes: [...getNotes(type, cat)],
           payAccount: meta.payAccount || '', payFill: true,
-          move: meta.move || ''
+          move: meta.move || '',
+          salary: !!meta.salary, salaryEnd: meta.salaryEnd || ''
         });
         setNewBulletText("");
         setIconQuery('');
@@ -1216,7 +1217,14 @@
           const targetGroup = type === 'expenses' ? d.groups.find(g => g.id === editCatForm.bracket) : null;
           d.meta[type][newName] = type === 'expenses'
             ? { ...metaForGroup(d.groups, editCatForm.bracket, payDay, editCatForm.isOneTime && targetGroup?.kind !== 'oneoff', !!editCatForm.forNext), ...payExtra }
-            : { bracket: editCatForm.bracket, mode: editCatForm.mode, oneTime: editCatForm.isOneTime, payDay, forNext: !!editCatForm.forNext, ...payExtra };
+            : { bracket: editCatForm.bracket, mode: editCatForm.mode, oneTime: editCatForm.isOneTime, payDay, forNext: !!editCatForm.forNext, ...payExtra,
+              ...(editCatForm.salary && !editCatForm.isOneTime ? { salary: true, ...(editCatForm.salaryEnd ? { salaryEnd: editCatForm.salaryEnd } : {}) } : {}) };
+          // Keep when the item was made and whether it was restored by hand.
+          const oldMeta = data.meta[type][oldName] || {};
+          if (oldMeta.born) d.meta[type][newName].born = oldMeta.born;
+          if (oldMeta.keep) d.meta[type][newName].keep = true;
+          // A salary runs on: fill the months ahead (and stop after the last month, if one is set).
+          if (type === 'incomes' && d.meta.incomes[newName].salary) fillSalaries(d, TIMELINE, nowIdx);
           // Earlier entries of this item that don't say which account paid get it now.
           if (payAcct && editCatForm.payFill) d.tx.forEach(x => {
             if (x.type === type && x.cat === newName && !x.account) { x.account = payAcct.id; if (!x.who && payExtra.payWho) x.who = payExtra.payWho; }
@@ -3040,8 +3048,9 @@
       // bill and planned cost still open before the next payday, plus income that still lands before it.
       const untilPayday = useMemo(() => {
         if (nowIdx === -1 || appNow == null) return null;
-        const pd = paydayOf(data), now = new Date(), today = now.getDate();
-        const afterPay = today >= pd;
+        // The window runs to the next salary (with two paychecks, whichever comes first).
+        const now = new Date(), today = now.getDate(), np = nextPayOf(data, now);
+        const pd = np.day, afterPay = np.off === 1;
         const payPos = TIMELINE[nowIdx + (afterPay ? 1 : 0)];
         if (!payPos) return null;
         const payDate = new Date(payPos.yr, ALL_MONTHS.indexOf(payPos.m), Math.min(pd, getDaysInMonth(payPos.yr, payPos.m)));
@@ -5770,6 +5779,29 @@
                   </label>
                 );
               })()}
+
+              {activeEditCat.type === 'incomes' && !editCatForm.isOneTime && (
+                <div className="p-2 rounded bg-subtle border border-subtle space-y-2">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <div>
+                      <span className="font-medium text-primary block">{t('salaryLabel')}</span>
+                      <span className="text-small text-secondary">{t('salaryHelp')}</span>
+                    </div>
+                    <input type="checkbox" checked={!!editCatForm.salary} onChange={(e) => setEditCatForm(prev => ({ ...prev, salary: e.target.checked }))} className="w-4 h-4 rounded shrink-0" />
+                  </label>
+                  {editCatForm.salary && (
+                    <label className="flex items-center justify-between gap-2 text-small">
+                      <span className="text-secondary">{t('salaryEndLabel')}</span>
+                      <select data-free value={editCatForm.salaryEnd} onChange={(e) => setEditCatForm(prev => ({ ...prev, salaryEnd: e.target.value }))}
+                        className="bg-surface border border-subtle rounded-lg px-2 py-1 text-small text-primary">
+                        <option value="">{t('salaryEndOpen')}</option>
+                        {TIMELINE.slice(Math.max(0, nowIdx)).map(p => { const ym = ymOf(p.yr, p.m); return <option key={ym} value={ym}>{formatMonth(p.m, lang)} {p.yr}</option>; })}
+                      </select>
+                    </label>
+                  )}
+                  {editCatForm.salary && <p className="text-micro text-tertiary leading-snug">{t('salaryRaiseHint')}</p>}
+                </div>
+              )}
 
               <div className="space-y-1.5 pt-2 border-t border-subtle">
                 <div className="text-small text-secondary font-medium flex items-center justify-between">

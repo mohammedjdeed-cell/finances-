@@ -72,10 +72,57 @@
       return state;
     };
 
-    // Salary day (settings, 15–31; 24 if not set). Planned one-off costs are due the day before,
-    // and from payday on an unpaid plan belongs to the next month's money.
-    const paydayOf = (state) => (Number.isInteger(state?.payday) ? state.payday : 24);
+    // Salaries: incomes marked "salary" that haven't ended (salaryEnd = last month paid, 'YYYY-MM').
+    const salaryItems = (state, ym = null) => (state?.categories?.incomes || []).filter(c => {
+      const m = state.meta?.incomes?.[c];
+      return m && m.salary && !m.oneTime && (!ym || !m.salaryEnd || m.salaryEnd >= ym);
+    });
+    // Days of the month salaries arrive on (each salary's own day).
+    const salaryDays = (state, ym = null) => [...new Set(salaryItems(state, ym).map(c => state.meta.incomes[c].payDay).filter(d => Number.isInteger(d)))].sort((a, b) => a - b);
+    // Main payday: set by hand, else the day of the biggest salary, else the 24th. Planned one-off costs are
+    // due the day before, and from payday on an unpaid plan belongs to the next month's money.
+    const paydayOf = (state) => {
+      if (Number.isInteger(state?.payday)) return state.payday;
+      const yr = String(new Date().getFullYear());
+      const amountOf = (c) => Math.max(0, ...Object.values(state.values?.[yr]?.incomes?.[c] || {}).map(n => Math.max(n?.budget || 0, n?.actual || 0)));
+      const best = salaryItems(state).filter(c => Number.isInteger(state.meta.incomes[c].payDay)).sort((a, b) => amountOf(b) - amountOf(a))[0];
+      return best ? state.meta.incomes[best].payDay : 24;
+    };
+    // The next money day after today: the next salary to arrive (this month, or the first one next month).
+    // off = 0 this month, 1 next month. With no salaries marked it is the main payday.
+    const nextPayOf = (state, today = new Date()) => {
+      const d = today.getDate();
+      const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+      const days = salaryDays(state, ym);
+      if (!days.length) { const pd = paydayOf(state); return d >= pd ? { day: pd, off: 1 } : { day: pd, off: 0 }; }
+      const later = days.filter(x => x > d);
+      return later.length ? { day: later[0], off: 0 } : { day: days[0], off: 1 };
+    };
     const planDueDay = (state) => paydayOf(state) - 1;
+    // Salaries run until they're stopped: every month from now on without a plan or a payment gets the
+    // usual amount (median of the last 3 received, so a bonus month doesn't count), up to salaryEnd.
+    // Months planned by hand (a raise from some month on, a known extra) are left as they are.
+    const fillSalaries = (state, timeline, nowIdx) => {
+      if (nowIdx < 0) return state;
+      const node = (i, c) => state.values?.[String(timeline[i].yr)]?.incomes?.[c]?.[timeline[i].m];
+      salaryItems(state).forEach(c => {
+        const end = state.meta.incomes[c].salaryEnd || null;
+        const got = [];
+        for (let i = nowIdx - 1; i >= Math.max(0, nowIdx - 8) && got.length < 3; i--) { const n = node(i, c); if (n && n.actual > 0) got.push(n.actual); }
+        let typical = got.length ? got.slice().sort((a, b) => a - b)[Math.floor((got.length - 1) / 2)] : 0;
+        if (got.length === 2) typical = got[0]; // of two, the latest
+        if (!typical) for (let i = nowIdx; i >= 0 && !typical; i--) { const n = node(i, c); if (n && n.budget > 0) typical = n.budget; }
+        if (!typical) return;
+        for (let i = nowIdx; i < timeline.length; i++) {
+          const n = node(i, c);
+          if (!n) continue;
+          const ym = `${timeline[i].yr}-${String(ALL_MONTHS.indexOf(timeline[i].m) + 1).padStart(2, '0')}`;
+          if (end && ym > end) { if (!(n.actual > 0)) n.budget = 0; continue; }
+          if (!(n.budget > 0) && !(n.actual > 0)) n.budget = Math.round(typical * 100) / 100;
+        }
+      });
+      return state;
+    };
     // A day of the month as people say it: 24th, 24., 24.
     const dayOrd = (n, lang) => lang === 'en' ? n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th') : lang === 'de' ? n + '.' : String(n);
     // Index of the month plans are made for today: this month, or the next one from payday on.
