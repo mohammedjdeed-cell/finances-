@@ -85,6 +85,40 @@
       );
     }
 
+    // A number you set by dragging a slider or typing it. Shows the value live while dragging and saves
+    // it a moment after the last move, so a drag doesn't write on every step.
+    function GoalSlider({ value, onChange, min = 0, max = 100, step = 1, unit = '', label, lang = 'en', onLive }) {
+      const [live, setLive] = useState(value);
+      const [draft, setDraft] = useState(null);
+      const timer = useRef(null);
+      useEffect(() => { setLive(value); }, [value]);
+      useEffect(() => () => clearTimeout(timer.current), []);
+      const clamp = (n) => Math.min(max, Math.max(min, Math.round(n / step) * step));
+      const set = (n) => {
+        const v = clamp(n);
+        setLive(v); onLive && onLive(v);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => onChange(v), 250);
+      };
+      const shown = (n) => String(Math.round(n * 100) / 100).replace('.', lang === 'en' ? '.' : ',');
+      const pct = max > min ? (live - min) / (max - min) * 100 : 0;
+      return (
+        <div className="flex items-center gap-3">
+          <input type="range" min={min} max={max} step={step} value={live} aria-label={label}
+            onChange={(e) => set(parseFloat(e.target.value))}
+            className="goal-slider flex-1 min-w-0" style={{ '--fill': `${pct}%` }} />
+          <label className="flex items-center gap-1 shrink-0 rounded-lg bg-surface border border-subtle px-2 py-1 focus-within:border-strong">
+            <input type="text" inputMode="decimal" aria-label={label} value={draft ?? shown(live)}
+              onFocus={(e) => { setDraft(shown(live)); requestAnimationFrame(() => e.target.select()); }}
+              onChange={(e) => { setDraft(e.target.value); const n = parseFloat(e.target.value.replace(',', '.')); if (isFinite(n)) set(n); }}
+              onBlur={() => setDraft(null)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              className="w-10 bg-transparent text-end font-mono text-small text-primary outline-none" />
+            {unit && <span className="text-small text-tertiary">{unit}</span>}
+          </label>
+        </div>
+      );
+    }
+
     function Segmented({ options, value, onChange, size = 'md', full = false }) {
       return (
         <div className={`${full ? 'grid' : 'inline-grid'} gap-0.5 bg-subtle p-0.5 rounded-lg`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>

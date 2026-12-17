@@ -196,7 +196,10 @@
           const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
           return `M ${x0} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y1}`;
         };
-        const gaugeV = Math.max(0, Math.min(6, h.months || 0)) / 6;
+        // The gauge runs to twice the goal (at least 6 months), so the goal sits on the arc as a tick.
+        const efGoalM = data.health.efMonths, gMax = Math.max(6, Math.ceil(efGoalM) * 2);
+        const gaugeV = Math.max(0, Math.min(gMax, h.months || 0)) / gMax, goalA = Math.min(1, efGoalM / gMax);
+        const goalTick = [0, 1].map(k => [100 + (k ? 82 : 62) * Math.cos(Math.PI * (1 - goalA)), 96 - (k ? 82 : 62) * Math.sin(Math.PI * (1 - goalA))]);
         const needle = [100 + 62 * Math.cos(Math.PI * (1 - gaugeV)), 96 - 62 * Math.sin(Math.PI * (1 - gaugeV))];
         return (
           <>
@@ -211,7 +214,9 @@
                     </defs>
                     <path d={arc(100, 96, 72, 0, 1)} fill="none" stroke="currentColor" className="text-subtle" strokeOpacity="0.5" strokeWidth="14" strokeLinecap="round" />
                     {gaugeV > 0.005 && <path d={arc(100, 96, 72, 0, gaugeV)} fill="none" stroke="url(#efGrad)" strokeWidth="14" strokeLinecap="round" />}
-                    {[0.5, 1].map(a => { const [x, y] = [100 + 86 * Math.cos(Math.PI * (1 - a)), 96 - 86 * Math.sin(Math.PI * (1 - a))]; return <text key={a} x={x} y={y + 3} textAnchor="middle" fontSize="9" fill="currentColor" className="text-tertiary">{a * 6}</text>; })}
+                    <text x={100 + 86} y={99} textAnchor="middle" fontSize="9" fill="currentColor" className="text-tertiary">{gMax}</text>
+                    <line x1={goalTick[0][0]} y1={goalTick[0][1]} x2={goalTick[1][0]} y2={goalTick[1][1]} stroke="currentColor" className="text-primary" strokeWidth="2" strokeLinecap="round" />
+                    <text x={100 + 92 * Math.cos(Math.PI * (1 - goalA))} y={96 - 92 * Math.sin(Math.PI * (1 - goalA)) + 3} textAnchor="middle" fontSize="9" fontWeight="600" fill="currentColor" className="text-primary">{String(efGoalM).replace('.', lang === 'en' ? '.' : ',')}</text>
                     <text x={100 - 86} y={99} textAnchor="middle" fontSize="9" fill="currentColor" className="text-tertiary">0</text>
                     <line x1="100" y1="96" x2={needle[0]} y2={needle[1]} stroke="currentColor" className="text-primary" strokeWidth="2.5" strokeLinecap="round" />
                     <circle cx="100" cy="96" r="5" fill="currentColor" className="text-primary" />
@@ -223,7 +228,7 @@
                   <span className="text-small text-secondary text-end">{t('efCore', { amount: fmt(h.core) })}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-small">
-                  {[[t('efHave'), h.money], [t('ef3'), h.core * 3], [t('ef6'), h.core * 6]].map(([l, v]) => (
+                  {[[t('efHave'), h.money], [t('efGoalTile', { n: String(efGoalM).replace('.', lang === 'en' ? '.' : ',') }), h.core * efGoalM], [t('efToGo'), h.money == null ? null : Math.max(0, h.core * efGoalM - h.money)]].map(([l, v]) => (
                     <div key={l} className="rounded-lg bg-subtle/70 px-2 py-1.5 min-w-0"><div className="text-tertiary truncate">{l}</div><div className="font-mono text-primary truncate">{v == null ? '–' : fmt(v)}</div></div>
                   ))}
                 </div>
@@ -234,9 +239,9 @@
                     <div className="rounded-xl bg-subtle/60 px-3 py-2.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="text-small text-secondary">{t('efGoal')}</span>
-                        <Segmented size="sm" options={[[3, t('efGoalN', { n: 3 })], [4, t('efGoalN', { n: 4 })], [6, t('efGoalN', { n: 6 })]]} value={data.health.efMonths}
-                          onChange={(v) => mutate(d => { d.health.efMonths = v; })} />
                       </div>
+                      <GoalSlider value={data.health.efMonths} min={1} max={12} step={0.5} unit={t('efUnit')} label={t('efGoal')} lang={lang}
+                        onChange={(v) => mutate(d => { d.health.efMonths = v; })} />
                       {bar(h.money, goal, left > 0 ? COLOR.warning : COLOR.income)}
                       <div className="text-small text-primary">{left > 0 ? t('efGoalLeft', { have: fmt(h.money), goal: fmt(goal), left: fmt(left) }) : t('efGoalDone', { goal: fmt(goal) })}</div>
                     </div>
@@ -287,9 +292,9 @@
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-small text-secondary">{t('srRule')}</span>
-                  <Segmented size="sm" options={[[0, t('srOff')], [10, '10 %'], [15, '15 %'], [20, '20 %'], [25, '25 %']]} value={data.health.savePct}
+                <div className="space-y-1">
+                  <span className="text-small text-secondary">{t('srRule')}{data.health.savePct === 0 ? ` · ${t('srOff')}` : ''}</span>
+                  <GoalSlider value={data.health.savePct} min={0} max={50} step={1} unit="%" label={t('srRule')} lang={lang}
                     onChange={(v) => mutate(d => { d.health.savePct = v; })} />
                 </div>
                 {data.health.savePct > 0 && (

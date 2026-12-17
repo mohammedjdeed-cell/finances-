@@ -98,6 +98,15 @@
 
 /* ───────────── Components ───────────── */
 @layer components {
+  /* Slider for goals: a thick track filled up to the thumb, a big thumb that's easy to drag on a phone. */
+  .goal-slider { -webkit-appearance: none; appearance: none; height: 28px; background: transparent; touch-action: pan-y; cursor: pointer; }
+  .goal-slider::-webkit-slider-runnable-track { height: 8px; border-radius: 9999px; background: linear-gradient(to right, rgb(var(--accent)) var(--fill), rgb(var(--border-strong)) var(--fill)); }
+  .goal-slider::-moz-range-track { height: 8px; border-radius: 9999px; background: linear-gradient(to right, rgb(var(--accent)) var(--fill), rgb(var(--border-strong)) var(--fill)); }
+  .goal-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 9999px; background: #fff; border: 2px solid rgb(var(--accent)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
+  .goal-slider::-moz-range-thumb { width: 22px; height: 22px; border-radius: 9999px; background: #fff; border: 2px solid rgb(var(--accent)); }
+  .goal-slider:focus-visible { outline: none; }
+  .goal-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(59 130 246 / 0.35); }
+
   /* Typography helpers that the font utilities don't cover. */
   .font-semibold, .font-bold { letter-spacing: -0.015em; }
   [dir="rtl"] .font-semibold, [dir="rtl"] .font-bold { letter-spacing: 0; }
