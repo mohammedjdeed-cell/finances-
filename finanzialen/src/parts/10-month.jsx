@@ -224,9 +224,9 @@
         const emptyItems = live.filter(i => !hasAmount(i) && !i.once);
         const visible = live.filter(i => hasAmount(i) || (revealed && !i.once));
         const hidden = emptyItems.length + archived.length;
-        // A group with one item: the card is that item, always open, no count or fold arrow.
+        // A group with one item: no item count. It still folds, so "Collapse all" folds every card.
         const single = live.length === 1;
-        const open = single || isGroupOpen(g.id);
+        const open = isGroupOpen(g.id);
         // Planned spending on this category's items, not paid yet: listed here too and part of its planned total.
         const gPlans = openPlansIn(data, ymOf(selectedYear, selectedMonth)).filter(p => gv.items.some(i => i.cat === p.cat));
         let amount, sub, fill, over = false;
@@ -250,7 +250,7 @@
           <section key={g.id} className="card overflow-hidden">
             <div className="flex items-start gap-1 pe-2">
               <button
-                onClick={() => { if (!single) toggleBracket(g.id); }}
+                onClick={() => toggleBracket(g.id)}
                 aria-expanded={open}
                 className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-x-3 items-start text-start ps-3.5 pt-3 pb-2"
               >
@@ -261,7 +261,7 @@
                   <span className="mt-1 flex items-center gap-1.5 whitespace-nowrap">
                     <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
                     {!single && <span className="text-small text-tertiary">{t('itemsCount', { n: live.length })}</span>}
-                    {!single && <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>}
+                    <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
                   </span>
                 </span>
                 <span className="text-end min-w-0 max-w-[60vw] sm:max-w-none">
