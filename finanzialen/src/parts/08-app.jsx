@@ -6018,7 +6018,8 @@
                 const [a, b] = rangeIndexes(recurringForm.from, recurringForm.until);
                 const every = parseInt(recurringForm.every) || 1;
                 const months = TIMELINE.slice(a, b + 1).filter((_, i) => i % every === 0);
-                const paidMonths = months.filter(({ yr, m }) => getNode(type, cat, yr, m).actual > 0);
+                // Paid = money really booked in a month that has started; an entry dated in a future month is shown apart.
+                const paidMonths = months.filter(({ yr, m }) => getNode(type, cat, yr, m).actual > 0 && monthStatus(yr, m) !== 'future');
                 const total = months.reduce((sum, { yr, m }) => sum + perMonthValue(recurringForm, type, cat, yr, m), 0);
                 const setOne = (k, v) => setRecurringForm(p => ({ ...p, perMonth: { ...(p.perMonth || {}), [k]: v }, dirty: true }));
                 return (
@@ -6039,7 +6040,7 @@
                         const act = getNode(type, cat, yr, m).actual;
                         return (
                           <label key={k} className="flex items-center gap-1.5 rounded-lg bg-surface border border-subtle px-2 py-1">
-                            <span className="text-small text-secondary shrink-0 w-[58px]">{formatMonth(m, lang)} {String(yr).slice(2)}{act > 0 && <i className="fa-solid fa-check text-income text-micro ms-1"></i>}</span>
+                            <span className="text-small text-secondary shrink-0 w-[58px]">{formatMonth(m, lang)} {String(yr).slice(2)}{act > 0 && (monthStatus(yr, m) === 'future' ? <i className="fa-solid fa-clock text-warning text-micro ms-1" title={t('pmAhead', { amount: fmtCents(act) })}></i> : <i className="fa-solid fa-check text-income text-micro ms-1"></i>)}</span>
                             <input value={v} onChange={(e) => setOne(k, cleanAmount(e.target.value))} inputMode="decimal"
                               style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
                               className={`bg-transparent text-end font-mono text-small outline-none ${own ? 'text-primary font-semibold' : 'text-secondary'}`} />
@@ -6048,6 +6049,7 @@
                       })}
                     </div>
                     <p className="text-small text-tertiary">{t('pmHint')}</p>
+                    {months.some(({ yr, m }) => monthStatus(yr, m) === 'future' && getNode(type, cat, yr, m).actual > 0) && <p className="text-small text-warning-ink"><i className="fa-solid fa-clock me-1"></i>{t('pmAheadHint')}</p>}
                   </div>
                 );
               })()}
