@@ -3186,32 +3186,12 @@
         const realIncome = data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((a2, c) => a2 + (getNode('incomes', c, pos.yr, pos.m).actual || 0), 0);
         const saved = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((a2, c) => a2 + getNode('expenses', c, pos.yr, pos.m).actual, 0);
         const saveSum = data.health.savePct > 0 ? round2(Math.max(0, realIncome * data.health.savePct / 100 - saved)) : 0;
-        // Set aside for bills that come every few months (radio fee, insurance, bank fees): each month keeps
-        // back its share, so the month the bill lands isn't a shock. A bill already in the list above is skipped.
-        const dueKeys = new Set(due.filter(x => !x.planId).map(x => `${x.cat}|${x.yr}|${x.m}`));
-        const setAside = data.categories.expenses.filter(c => {
-          const mt = getMeta('expenses', c), g = data.groups.find(x => x.id === mt.bracket);
-          return g && g.kind === 'fixed' && !mt.oneTime && !mt.move;
-        }).map(c => {
-          const sch = detectSchedule('expenses', c);
-          if (!sch || sch.every < 2) return null;
-          let n = -1;
-          for (let i = nowIdx; i < TIMELINE.length && i <= nowIdx + sch.every; i++) {
-            const nd = getNode('expenses', c, TIMELINE[i].yr, TIMELINE[i].m);
-            if (nd.budget > 0 && !(nd.actual > 0.004)) { n = i; break; }
-          }
-          if (n < 0) return null;
-          const p = TIMELINE[n];
-          if (dueKeys.has(`${c}|${p.yr}|${p.m}`)) return null;
-          const amount = getNode('expenses', c, p.yr, p.m).budget;
-          const ahead = n - nowIdx;
-          const reserve = round2(Math.min(amount, Math.max(0, amount * (sch.every - ahead) / sch.every)));
-          return reserve > 0.004 ? { cat: c, amount, every: sch.every, yr: p.yr, m: p.m, reserve } : null;
-        }).filter(Boolean).sort((a, b) => b.reserve - a.reserve);
-        const setAsideSum = round2(setAside.reduce((a2, x) => a2 + x.reserve, 0));
-        const free = round2(left - limitSum - saveSum - setAsideSum);
+        // Bills that come every few months (radio fee, insurance, bank fees) are not kept back here: this window
+        // only counts what is paid before payday. One that falls due before payday is already in the bills above;
+        // one after payday is paid from the next salary.
+        const free = round2(left - limitSum - saveSum);
         return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft,
-          limits, limitSum, saveSum, saveIncome: round2(realIncome), setAside, setAsideSum, free, perDayLimits: limitSum / daysLeft };
+          limits, limitSum, saveSum, saveIncome: round2(realIncome), free, perDayLimits: limitSum / daysLeft };
       }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
       // The last few entries, newest first (entries booked for later days wait for their day).
       const recentTx = useMemo(() => {
