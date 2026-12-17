@@ -263,3 +263,109 @@
       return { bracket: 'other', mode: 'fixed', isOneTime: p.includes("rückzahlung") || p.includes("darlehen") || p.includes("repayment") || p.includes("loan") };
     };
 
+
+    // ---- Notes cleanup (runs once, can be undone) ----
+    // Old versions kept notes in three places: bullets per item per month, the entry's note and the plan's note.
+    // Now an entry has one note (what was bought), its shop is the payee, and an item has one standing note.
+    // Notes that are only an old item name ("internet/ Handy", "amazon items · curtains") lose that name;
+    // a shop name in a note becomes the payee; item-month bullets go onto the one entry they describe,
+    // or into the item's standing note.
+    const noteKey = (s) => String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const shopOfName = (s) => {
+      const base = String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/\s+items?$/i, '').replace(/\s+/g, ' ').trim();
+      if (!base || !(merchantLogoFor(base) || /^(dm|rossmann|alibaba)$/i.test(base))) return '';
+      return /^[a-zäöü]/.test(base) ? base[0].toUpperCase() + base.slice(1) : base;
+    };
+    const planNotesCleanup = (state) => {
+      const names = new Set();
+      ['incomes', 'expenses'].forEach(type => (state.categories?.[type] || []).forEach(c => names.add(noteKey(c))));
+      (state.log || []).forEach(e => { if (e && typeof e.c === 'string') names.add(noteKey(e.c)); });
+      TIDY_TARGETS.forEach(x => names.add(noteKey(x.key)));
+      const out = new Map();   // id -> { note, payee }
+      const tx = state.tx || [];
+      tx.forEach(x => {
+        const note = String(x.note || '').trim();
+        if (!note) return;
+        let next = note, payee = x.payee || '';
+        const cut = note.indexOf(' · ');
+        const head = cut >= 0 ? note.slice(0, cut).trim() : note;
+        const rest = cut >= 0 ? note.slice(cut + 3).trim() : '';
+        const shop = shopOfName(head);
+        const oldName = names.has(noteKey(head)) || noteKey(head) === noteKey(x.cat)
+          // Entries brought over from the first spreadsheet carry its column name ("Gas/ Heißung") as note.
+          || (x.source === 'legacy' && cut < 0 && noteKey(head).split(/[\s/]+/).filter(Boolean).length <= 2);
+        if (shop && (oldName || cut >= 0 || !rest)) {
+          if (!payee) payee = shop;
+          next = rest;
+        } else if (oldName) next = rest;
+        if (next !== note || payee !== (x.payee || '')) out.set(x.id, { note: next, payee });
+      });
+      // Item-month bullets
+      const catNotes = {};
+      let bullets = 0;
+      ['incomes', 'expenses'].forEach(type => Object.entries(state.notes?.[type] || {}).forEach(([cat, byMonth]) => {
+        Object.entries(byMonth || {}).forEach(([key, list]) => {
+          const items = (list || []).map(s => String(s || '').trim()).filter(Boolean);
+          if (!items.length) return;
+          bullets += items.length;
+          const [yr, m] = key.split('_');
+          const mi = ALL_MONTHS.indexOf(m);
+          const prefix = mi >= 0 ? `${yr}-${String(mi + 1).padStart(2, '0')}-` : null;
+          const free = prefix ? tx.filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix) && !(out.has(x.id) ? out.get(x.id).note : x.note)) : [];
+          if (items.length === 1 && free.length === 1) {
+            const x = free[0];
+            out.set(x.id, { note: items[0], payee: out.has(x.id) ? out.get(x.id).payee : (x.payee || '') });
+            return;
+          }
+          const line = `${mi >= 0 ? String(mi + 1).padStart(2, '0') + '/' + yr : key}: ${items.join(' · ')}`;
+          const k = type + '|' + cat;
+          catNotes[k] = catNotes[k] ? catNotes[k] + '\n' + line : line;
+        });
+      }));
+      const changes = [...out.entries()].map(([id, v]) => ({ id, ...v }));
+      return { changes, catNotes, bullets, count: changes.length + Object.keys(catNotes).length };
+    };
+    const applyNotesCleanup = (d, plan, at) => {
+      const byId = new Map(plan.changes.map(c => [c.id, c]));
+      const was = [];
+      (d.tx || []).forEach(x => {
+        const c = byId.get(x.id);
+        if (!c) return;
+        was.push({ id: x.id, note: x.note || '', payee: x.payee || '' });
+        x.note = c.note;
+        if (c.payee) x.payee = c.payee; else delete x.payee;
+      });
+      const metaWas = [];
+      Object.entries(plan.catNotes).forEach(([k, text]) => {
+        const i = k.indexOf('|'), type = k.slice(0, i), cat = k.slice(i + 1);
+        const m = d.meta?.[type]?.[cat];
+        if (!m) return;
+        metaWas.push({ type, cat, note: m.note || '' });
+        m.note = (m.note ? m.note + '\n' : '') + text;
+      });
+      d.notesUndo = { at, n: was.length + metaWas.length, tx: was, meta: metaWas, notes: JSON.parse(JSON.stringify(d.notes || {})) };
+      d.notes = { incomes: {}, expenses: {} };
+      return d;
+    };
+    const undoNotesCleanup = (d) => {
+      const u = d.notesUndo;
+      if (!u) return d;
+      const byId = new Map(u.tx.map(c => [c.id, c]));
+      (d.tx || []).forEach(x => {
+        const c = byId.get(x.id);
+        if (!c) return;
+        x.note = c.note;
+        if (c.payee) x.payee = c.payee; else delete x.payee;
+      });
+      u.meta.forEach(({ type, cat, note }) => { const m = d.meta?.[type]?.[cat]; if (!m) return; if (note) m.note = note; else delete m.note; });
+      d.notes = { incomes: { ...(u.notes?.incomes || {}) }, expenses: { ...(u.notes?.expenses || {}) } };
+      delete d.notesUndo;
+      d.notesKept = true;
+      return d;
+    };
+
+    // Shops that sell many kinds of things: their entries are worth a second look at which item they're on.
+    const MIXED_SHOP_RE = /amazon|\baction\b|\btedi\b|\bkodi\b|^dm$|\bdm[\s-]|rossmann|m[üu]ller|kaufland|ebay|temu|ali\s*(baba|express)|woolworth|tk\s*maxx|primark|\bshein\b/i;
+    const mixedShopEntries = (tx, since, skipCat) => (tx || [])
+      .filter(x => x.type === 'expenses' && !x.checked && x.date >= since && MIXED_SHOP_RE.test((x.payee || '').trim()) && !(skipCat && skipCat(x.cat)))
+      .sort((a, b) => b.date.localeCompare(a.date));

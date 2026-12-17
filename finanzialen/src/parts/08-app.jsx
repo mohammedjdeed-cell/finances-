@@ -1154,6 +1154,7 @@
           pDay: meta.payDay || "",
           wasOneTime: !!meta.oneTime,
           notes: [...getNotes(type, cat)],
+          note: meta.note || '',
           payAccount: meta.payAccount || '', payFill: true,
           move: meta.move || ''
         });
@@ -1231,9 +1232,13 @@
             });
           }
 
+          // Old month bullets (kept only if the notes cleanup was undone) stay as they were edited.
           const byMonth = d.notes[type][newName] || (d.notes[type][newName] = {});
           if (notes.length) byMonth[monthKey] = notes;
           else delete byMonth[monthKey];
+          // One standing note per item.
+          const standing = (editCatForm.note || '').trim().slice(0, 600);
+          if (d.meta[type][newName]) { if (standing) d.meta[type][newName].note = standing; else delete d.meta[type][newName].note; }
         });
 
         setOpenBrackets(prev => ({ ...prev, [editCatForm.bracket]: true }));
@@ -1266,7 +1271,11 @@
             dst.budget += src.budget || 0;
             dst.actual += src.actual || 0;
           });
-          d.tx.forEach(x => { if (x.type === type && x.cat === from) { x.cat = to; if (!x.note && from) x.note = from; } });
+          // The old name never goes into the notes: a shop name becomes the payee, anything else is dropped.
+          const shop = type === 'expenses' ? shopOfName(from) : '';
+          d.tx.forEach(x => { if (x.type === type && x.cat === from) { x.cat = to; if (shop && !x.payee) x.payee = shop; } });
+          const fromNote = d.meta[type][from]?.note;
+          if (fromNote && d.meta[type][to]) d.meta[type][to].note = d.meta[type][to].note ? d.meta[type][to].note + '\n' + fromNote : fromNote;
           const srcNotes = d.notes[type][from];
           if (srcNotes) {
             const dstNotes = d.notes[type][to] || (d.notes[type][to] = {});
@@ -1600,6 +1609,17 @@
         });
         setEditingTx(null);
       };
+
+      // Check list (Today → Check these entries): move an entry to another item, or confirm it stays.
+      const moveEntry = (id, cat) => mutateWithUndo(d => {
+        const cur = d.tx.find(x => x.id === id);
+        if (!cur || cur.cat === cat || !d.categories[cur.type].includes(cat)) return;
+        applyTx(d, cur, -1);
+        cur.cat = cat; cur.checked = true;
+        applyTx(d, cur, +1);
+      }, t('chkMoved', { name: cat }));
+      const confirmEntries = (ids) => mutate(d => { d.tx.forEach(x => { if (ids.includes(x.id)) x.checked = true; }); });
+      const undoNotes = () => mutate(d => { undoNotesCleanup(d); });
 
       // "23,40", "23.40" and "1.234,50" all mean what a German receipt says.
       const parseAmount = (v) => {
@@ -2677,6 +2697,11 @@
       );
 
       // One entry: date, who, note, amount; tap ✎ to change it, ✕ to delete (with undo).
+      // One way to show an entry everywhere: the shop first (else the item), then item · note · who · account.
+      const accNameOf = (id) => data.accounts.find(a => a.id === id)?.name || '';
+      const txTitle = (x) => (x.payee || '').trim() || x.cat;
+      const txLine = (x, { cat = true, acct = true } = {}) =>
+        [cat && (x.payee || '').trim() ? x.cat : '', x.note, x.who ? whoLabel(x.who) : '', acct ? accNameOf(x.account) : ''].filter(Boolean).join(' · ');
       const renderTxRow = (x, showItem) => {
         if (editingTx?.id === x.id) {
           const f = editingTx;
@@ -2711,11 +2736,8 @@
           <div className="grid grid-cols-[42px_minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 px-1.5 py-1 rounded hover:bg-subtle/70 text-small">
             <span className="font-mono text-tertiary">{fmtDay(x.date)}</span>
             <span className="min-w-0 truncate text-secondary">
-              {showItem && <span className="text-primary font-medium">{x.cat}</span>}
-              {showItem && (x.payee || x.who || x.note) ? ' · ' : ''}
-              {x.payee && <span className="text-primary">{x.payee}</span>}
-              {x.payee && (x.who || x.note) ? ' · ' : ''}
-              {[whoLabel(x.who), x.note].filter(Boolean).join(' · ')}
+              <span className="text-primary font-medium">{txTitle(x)}</span>
+              {(() => { const l = txLine(x, { cat: showItem, acct: false }); return l ? ' · ' + l : ''; })()}
               {x.source === 'import' && <span className="text-tertiary"> · ⬇</span>}
             </span>
             <span className={`font-mono ${x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{fmtCents(x.amount)}</span>
@@ -3882,7 +3904,7 @@
         const txSum = {};
         (data.tx || []).filter(x => x.date.startsWith(prefix)).forEach(x => {
           txSum[x.type + '|' + x.cat] = (txSum[x.type + '|' + x.cat] || 0) + x.amount;
-          const e = { key: x.id, txId: x.id, type: x.type, cat: x.cat, amount: x.amount, note: x.note, who: x.who, account: x.account,
+          const e = { key: x.id, txId: x.id, type: x.type, cat: x.cat, amount: x.amount, note: x.note, payee: x.payee, who: x.who, account: x.account,
             kind: x.source === 'tick' ? (x.type === 'incomes' ? 'income' : 'bill') : x.source === 'legacy' ? 'earlier' : x.source === 'loan' ? 'loan' : 'receipt' };
           if (x.undated) undated.push(e); else push(+x.date.slice(8, 10), e);
         });
@@ -3952,8 +3974,8 @@
           <div key={e.key} className={`flex items-center gap-2.5 rounded-xl ps-2 pe-1.5 py-1.5 ${e.planned ? 'border border-dashed border-strong' : 'bg-subtle/50'}`}>
             <ItemIcon spec={iconFor(e.type, e.cat)} tint={tintFor(e.type, e.cat)} size={28} />
             <div className="flex-1 min-w-0">
-              <div className={`flex items-center gap-1.5 min-w-0 text-body ${e.planned ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{e.cat}{e.note ? <span className="text-tertiary"> · {e.note}</span> : null}</span>{e.once && <PlannedTag label={t('plannedTag')} />}</div>
-              <div className="text-small text-tertiary truncate">{[kindLabel(e), e.who ? whoLabel(e.who) : '', accName(e.account)].filter(Boolean).join(' · ')}</div>
+              <div className={`flex items-center gap-1.5 min-w-0 text-body ${e.planned ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{e.payee || e.cat}</span>{e.once && <PlannedTag label={t('plannedTag')} />}</div>
+              <div className="text-small text-tertiary truncate">{[e.payee ? e.cat : '', e.note, kindLabel(e), e.who ? whoLabel(e.who) : '', accName(e.account)].filter(Boolean).join(' · ')}</div>
             </div>
             <span className={`font-mono text-body font-semibold ${e.planned ? 'text-tertiary' : e.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{e.type === 'incomes' ? '+' : '−'} {fmtCents(e.amount)}</span>
             {e.txId && <button onClick={() => deleteTx(e.txId)} aria-label={t('deleteCategoryBtn')} className="w-7 h-7 rounded-full text-tertiary hover:text-expense"><i className="fa-solid fa-xmark text-small"></i></button>}
@@ -4138,7 +4160,7 @@
         kindForGroup, groupForKind, addFor, showItem, toggleDone, tickPlanned, openGroupModal, openBalanceModal,
         plans, plansIn, openPlanFor, openPlanAmount, openPaySheet, openPlanSheet, deletePlan, planDueText,
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
-        applyLoanMoney, loanMoneyState, renderTxRow, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
+        applyLoanMoney, loanMoneyState, renderTxRow, txTitle, txLine, moveEntry, confirmEntries, undoNotes, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
         accountsTotal, savingsTotal, futureSplit, appNow, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
         WISH_WAIT, setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount,
@@ -4793,7 +4815,9 @@
             const shop = type === 'expenses' && g?.kind === 'variable' && !meta.oneTime;
             const n = getNode(type, cat, selectedYear, selectedMonth);
             const plan = shop ? getTarget(g.id, selectedYear, selectedMonth) : n.budget;
-            const groupSpent = shop ? data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id).reduce((sum, c) => sum + getNode('expenses', c, selectedYear, selectedMonth).actual, 0) : n.actual;
+            // The same figure as the group's card on Month (without one-time items and money moves).
+            const gvOf = shop ? groupView.find(v => v.g.id === g.id) : null;
+            const groupSpent = !shop ? n.actual : gvOf ? gvOf.spent : data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !getMeta('expenses', c).oneTime && !isMove('expenses', c)).reduce((sum, c) => sum + getNode('expenses', c, selectedYear, selectedMonth).actual, 0);
             const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
             const prefix = `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-`;
             const entries = (data.tx || []).filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix)).sort((a, b) => b.date.localeCompare(a.date));
@@ -4841,19 +4865,27 @@
                     <i className="fa-solid fa-sliders"></i>{t('itemSettings')}
                   </button>
                 </div>
+                {meta.note && (
+                  <button onClick={() => { setItemSheet(null); handleOpenEditCategory(type, cat); }} className="w-full text-start rounded-2xl bg-subtle/60 px-3 py-2 text-small text-secondary whitespace-pre-line">
+                    <i className="fa-regular fa-note-sticky text-tertiary me-1.5"></i>{meta.note}
+                  </button>
+                )}
                 {(() => {
                   // Where the money went inside this category: shops (payees) ranked, this month.
                   const by = {};
                   entries.forEach(x => { const k = (x.payee || '').trim(); if (k) by[k] = (by[k] || 0) + (x.type === 'expenses' ? x.amount : 0); });
                   const rows = Object.entries(by).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+                  // Entries without a shop get one line, so the shops add up to the item's total.
+                  const noShop = round2(entries.filter(x => x.type === 'expenses' && !(x.payee || '').trim()).reduce((sum, x) => sum + x.amount, 0));
+                  if (rows.length && noShop > 0) rows.push(['\u0000', noShop]);
                   if (rows.length < 2) return null;
-                  const top = rows[0][1];
+                  const top = Math.max(...rows.map(r => r[1]));
                   return (
                     <div className="space-y-1.5">
                       <div className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('itemByShop')}</div>
                       {rows.slice(0, 8).map(([name, v]) => (
                         <div key={name} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2 text-small">
-                          <span className="truncate text-primary">{name}</span>
+                          <span className={`truncate ${name === '\u0000' ? 'text-tertiary italic' : 'text-primary'}`}>{name === '\u0000' ? t('byShopNone') : name}</span>
                           <span className="h-1.5 rounded-full bg-subtle overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(4, v / top * 100)}%`, background: tint }}></span></span>
                           <span className="font-mono text-secondary">{fmtCents(v)}</span>
                         </div>
@@ -4899,7 +4931,7 @@
                     <button onClick={() => itemSheet.sel ? setItemSheet(p => ({ ...p, sel: p.sel.includes(x.id) ? p.sel.filter(i => i !== x.id) : [...p.sel, x.id] })) : openEntry(x.id)}
                       className={`w-full text-start flex items-center gap-3 rounded-2xl px-3 py-2.5 active:scale-[.99] transition ${itemSheet.sel && itemSheet.sel.includes(x.id) ? 'bg-accent/15 ring-1 ring-accent' : 'bg-subtle/60 hover:bg-subtle'}`}>
                       {itemSheet.sel && <i className={`fa-${itemSheet.sel.includes(x.id) ? 'solid fa-circle-check text-accent' : 'regular fa-circle text-tertiary'} text-heading shrink-0`}></i>}
-                      {(() => { const sh = x.payee ? autoIcon(x.payee) : x.note ? autoIcon(x.note.split(' · ')[0]) : null; return sh && sh.kind === 'brand'
+                      {(() => { const sh = x.payee ? autoIcon(x.payee) : null; return sh && sh.kind === 'brand'
                         ? <span className="relative shrink-0"><ItemIcon spec={sh} size={34} /></span>
                         : <span className="relative shrink-0"><ItemIcon spec={iconFor(type, cat)} tint={tint} size={34} /></span>; })()}
                       <span className="w-11 shrink-0 text-center rounded-xl bg-surface py-1">
@@ -4907,8 +4939,8 @@
                         <span className="block text-micro text-secondary">{x.undated ? '' : new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short' })}</span>
                       </span>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-body text-primary truncate">{x.payee && (!x.note || x.source === 'import') ? x.payee : x.note || kind(x) || cat}</span>
-                        <span className="block text-small text-tertiary truncate">{[x.who ? whoLabel(x.who) : '', accName(x.account), x.note ? kind(x) : ''].filter(Boolean).join(' · ')}</span>
+                        <span className="block text-body text-primary truncate">{txTitle(x)}</span>
+                        <span className="block text-small text-tertiary truncate">{[txLine(x, { cat: false }), kind(x)].filter(Boolean).join(' · ')}</span>
                       </span>
                       <span className={`font-mono text-title font-semibold ${type === 'incomes' ? 'text-income' : 'text-primary'}`}>{type === 'incomes' ? '+' : '−'}{fmtCents(x.amount)}</span>
                       <i className="fa-solid fa-chevron-right rtl:rotate-180 text-small text-tertiary"></i>
@@ -5772,35 +5804,24 @@
               })()}
 
               <div className="space-y-1.5 pt-2 border-t border-subtle">
-                <div className="text-small text-secondary font-medium flex items-center justify-between">
-                  <span>{t('notesTitleMonth', { month: formatMonth(selectedMonth, lang), year: selectedYear })}</span>
-                  <span>({editCatForm.notes.length})</span>
-                </div>
-
-                <div className="space-y-1 max-h-24 overflow-y-auto">
-                  {editCatForm.notes.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-1.5 rounded bg-subtle text-small gap-2">
-                      <span className="text-primary truncate">{item}</span>
-                      <button onClick={() => handleRemoveBulletPoint(idx)} aria-label={t('deleteCategoryBtn')} className="text-tertiary hover:text-expense">
-                        <i className="fa-solid fa-xmark"></i>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    placeholder={t('addNotePlaceholder')}
-                    value={newBulletText}
-                    onChange={(e) => setNewBulletText(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleAddBulletPoint(); }}
-                    className="flex-1 bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary outline-none"
-                  />
-                  <button onClick={handleAddBulletPoint} className="bg-subtle hover:bg-subtle/80 px-2.5 py-1 rounded text-primary font-medium">
-                    +
-                  </button>
-                </div>
+                <label className="text-small text-secondary font-medium block" htmlFor="itemNoteBox">{t('itemNoteLabel')}</label>
+                <textarea id="itemNoteBox" rows={2} value={editCatForm.note || ''} maxLength={600}
+                  onChange={(e) => setEditCatForm(prev => ({ ...prev, note: e.target.value }))}
+                  placeholder={t('itemNoteHint')}
+                  className="w-full bg-subtle border border-subtle rounded px-2 py-1.5 text-small text-primary outline-none resize-y" />
+                {editCatForm.notes.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-small text-tertiary">{t('notesTitleMonth', { month: formatMonth(selectedMonth, lang), year: selectedYear })}</div>
+                    {editCatForm.notes.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between p-1.5 rounded bg-subtle text-small gap-2">
+                        <span className="text-primary truncate">{item}</span>
+                        <button onClick={() => handleRemoveBulletPoint(idx)} aria-label={t('deleteCategoryBtn')} className="text-tertiary hover:text-expense">
+                          <i className="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {data.accounts.length > 0 && (() => {

@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, planNotesCleanup, applyNotesCleanup, undoNotesCleanup");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -209,6 +209,42 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
   const legacy = [{ k: "tx+", ty: "expenses", c: "Geschenke", d: "2026-12-01", a: 11.08 }, { k: "tx-", ty: "expenses", c: "Geschenke", d: "2026-12-01", a: 11.08 },
     { k: "tx+", ty: "expenses", c: "Netto", d: "2026-12-01", a: 5 }, { k: "plan", c: "Miete", p: "2026|Dez", o: 0, n: 800 }];
   eq("old lines: deleted receipts hidden, kept ones and plan changes stay", core.pruneDeletedFromLog(legacy, [b]).map(e => e.k + e.c), ["tx+Netto", "planMiete"]);
+}
+
+// Notes cleanup: old item names leave entry notes, shops become payees, month bullets find their entry
+{
+  const st = {
+    categories: { expenses: ['Household items', 'Bills', 'Edeka', 'TEDi'], incomes: [] },
+    meta: { expenses: { 'Household items': {}, Bills: { note: 'IBAN DE..' }, Edeka: {}, TEDi: {} }, incomes: {} },
+    log: [{ c: 'amazon items' }, { c: 'internet/ Handy' }],
+    tx: [
+      { id: 'a', type: 'expenses', cat: 'Household items', date: '2026-11-28', note: 'amazon items · meat thermometer' },
+      { id: 'b', type: 'expenses', cat: 'Household items', date: '2026-11-26', note: 'amazon items' },
+      { id: 'c', type: 'expenses', cat: 'Bills', date: '2026-06-05', note: 'internet/ Handy', source: 'legacy' },
+      { id: 'd', type: 'expenses', cat: 'Bills', date: '2026-06-01', note: 'Gas/ Heißung', source: 'legacy' },
+      { id: 'e', type: 'expenses', cat: 'Household items', date: '2026-05-01', note: 'furniture from Vormieter', source: 'legacy' },
+      { id: 'f', type: 'expenses', cat: 'Edeka', date: '2026-11-10', note: 'emergency/ water cutoff' },
+      { id: 'g', type: 'expenses', cat: 'TEDi', date: '2026-10-11', note: '' },
+      { id: 'h', type: 'expenses', cat: 'TEDi', date: '2026-11-11', note: '' },
+      { id: 'i', type: 'expenses', cat: 'TEDi', date: '2026-11-06', note: '' },
+      { id: 'j', type: 'expenses', cat: 'Household items', date: '2026-11-02', note: 'TEDi · 6 liters pot', payee: 'Woolworth' },
+    ],
+    notes: { expenses: { TEDi: { '2026_Okt': ['kitchen things'], '2026_Nov': ['notebooks', 'pot lid'] } }, incomes: {} },
+  };
+  const plan = core.planNotesCleanup(st);
+  const by = Object.fromEntries(plan.changes.map(c => [c.id, [c.note, c.payee]]));
+  eq("notes: shop prefix to payee", by.a, ['meat thermometer', 'Amazon']);
+  eq("notes: shop-only note to payee", by.b, ['', 'Amazon']);
+  eq("notes: legacy column names dropped", [by.c, by.d], [['', ''], ['', '']]);
+  eq("notes: real notes kept", [by.e, by.f], [undefined, undefined]);
+  eq("notes: one bullet, one entry", by.g, ['kitchen things', '']);
+  eq("notes: existing payee kept", by.j, ['6 liters pot', 'Woolworth']);
+  eq("notes: unmatched bullets to item note", plan.catNotes, { 'expenses|TEDi': '11/2026: notebooks · pot lid' });
+  const d = JSON.parse(JSON.stringify(st));
+  core.applyNotesCleanup(d, plan, '2026-12-17');
+  eq("notes: applied", [d.tx[0].note, d.tx[0].payee, d.meta.expenses.TEDi.note, Object.keys(d.notes.expenses).length, d.notesUndo.n], ['meat thermometer', 'Amazon', '11/2026: notebooks · pot lid', 0, 7]);
+  core.undoNotesCleanup(d);
+  eq("notes: undo restores", [d.tx[0].note, d.tx[0].payee, d.tx[9].payee, d.meta.expenses.TEDi.note, d.notes.expenses.TEDi['2026_Nov'].length, d.notesKept], ['amazon items · meat thermometer', undefined, 'Woolworth', undefined, 2, true]);
 }
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);

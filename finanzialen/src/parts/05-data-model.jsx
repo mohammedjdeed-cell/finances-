@@ -122,7 +122,9 @@
       ...(MOVE_KINDS.includes(src.move) ? { move: src.move } : {}),
       // When the item was made (an unused new item isn't archived), and "keep" = restored by hand, never archived.
       ...(typeof src.born === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.born) ? { born: src.born } : {}),
-      ...(src.keep === true ? { keep: true } : {}) });
+      ...(src.keep === true ? { keep: true } : {}),
+      // One standing note on the item (what it is for, account numbers, contract end …).
+      ...(typeof src.note === 'string' && src.note.trim() ? { note: src.note.trim().slice(0, 600) } : {}) });
 
     // Tidy up: moves every entry, plan, note, rule and amount of item `from` into item `to` (made in group
     // `gid` when missing), keeps the old name as the payee of its entries (unless it's a kind of thing, not
@@ -154,13 +156,14 @@
         });
         delete d.values[y][type][from];
       });
-      const shop = TIDY_GENERIC_RE.test(from) ? '' : from.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim();
+      const shop = TIDY_GENERIC_RE.test(from) ? shopOfName(from) : from.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim();
       d.tx.forEach(x => {
         if (x.type !== type || x.cat !== from) return;
         x.cat = to;
         if (shop && !x.payee) x.payee = shop;
-        else if (!shop && !x.note) x.note = from.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim();
       });
+      const fromNote = d.meta[type][from]?.note;
+      if (fromNote && d.meta[type][to]) d.meta[type][to].note = d.meta[type][to].note ? d.meta[type][to].note + '\n' + fromNote : fromNote;
       (d.plans || []).forEach(p => { if (type === 'expenses' && p.cat === from) p.cat = to; });
       const srcNotes = d.notes[type][from];
       if (srcNotes) {
@@ -391,7 +394,9 @@
           undated: !!x.undated,
           // Where it was bought (the shop), when the item is a kind of thing like "Groceries".
           ...(typeof x.payee === 'string' && x.payee.trim() ? { payee: x.payee.trim().slice(0, 60) } : {}),
-          ...(typeof x.importKey === 'string' ? { importKey: x.importKey } : {})
+          ...(typeof x.importKey === 'string' ? { importKey: x.importKey } : {}),
+          // Confirmed in the check list (entries from shops that sell many kinds of things).
+          ...(x.checked === true ? { checked: true } : {})
         }));
 
       // Engine 5: every real amount is an entry. Amounts typed straight into a month before
@@ -485,6 +490,16 @@
         }));
       }
       state.movesV1 = true;
+      // Notes cleanup (once): entry notes lose old item names, shop names become payees, item-month bullets
+      // move onto their entry or into the item's standing note. notesUndo keeps what was there (More → Tools).
+      const nu = raw?.notesUndo;
+      if (nu && typeof nu === 'object' && Array.isArray(nu.tx) && Array.isArray(nu.meta)) state.notesUndo = nu;
+      if (raw?.notesKept) state.notesKept = true;
+      if (raw && !raw.notesV1 && !raw.notesKept) {
+        const plan = planNotesCleanup(state);
+        if (plan.count > 0) applyNotesCleanup(state, plan, todayISO());
+      }
+      state.notesV1 = true;
       // Items were tidied into kinds of things (shops kept as payees on the entries).
       state.tidied = !!raw?.tidied;
       return state;

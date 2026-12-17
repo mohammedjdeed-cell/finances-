@@ -12,6 +12,7 @@
       } = useContext(AppContext);
 
       const [tidyOpen, setTidyOpen] = useState(false);
+      const [checkOpen, setCheckOpen] = useState(false);
       const handleSettleIou = (id) => {
         mutateWithUndo(d => {
           const x = d.ious.find(i => i.id === id);
@@ -369,6 +370,7 @@
                   ['fa-icons', iconBusy ? t('askThinking') : `${t('iconsAiTool')}${unmatchedItems().length ? ` (${unmatchedItems().length})` : ''}`, () => suggestIcons(unmatchedItems())],
                   ['fa-file-import', t('importTitle'), openImport],
                   ['fa-broom', t('tdyTitle'), () => setTidyOpen(true)],
+                  ['fa-list-check', t('chkTitle'), () => setCheckOpen(true)],
                   // Learned payees: only once an import has taught some.
                   ...(Object.keys(data.rules || {}).length ? [['fa-wand-magic-sparkles', `${t('rulesRow')} (${Object.keys(data.rules).length})`, () => setRulesOpen(true)]] : []),
                   ...((data.inbox || []).length ? [['fa-inbox', t('inboxTitle', { n: data.inbox.length }), () => setInboxOpen(true)]] : []),
@@ -385,6 +387,7 @@
             ))}
           </div>
           {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
+          {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
         </div>
       );
     }

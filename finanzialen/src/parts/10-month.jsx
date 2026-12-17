@@ -121,7 +121,7 @@
               <button onClick={() => showItem(type, cat)} className="text-start min-w-0">
                 <span className={`flex items-center gap-1.5 min-w-0 text-small font-medium ${done ? 'text-secondary' : 'text-primary'}`}><span className="truncate">{cat}</span>{type === 'expenses' && openPlanFor(cat, selectedYear, selectedMonth) && <PlannedTag label={t('plannedTag')} />}</span>
                 <span className="block truncate text-small text-tertiary">
-                  {sub}{notes.length > 0 ? `${sub ? ' · ' : ''}✎ ${notes.length}` : ''}
+                  {sub}
                 </span>
               </button>
               <button
@@ -172,6 +172,7 @@
                     </div>
                   </div>
                 </div>
+                {meta.note && <p className="text-small text-secondary whitespace-pre-line ps-1"><i className="fa-regular fa-note-sticky text-tertiary me-1.5"></i>{meta.note}</p>}
                 {notes.length > 0 && (
                   <ul className="text-small text-secondary space-y-0.5 ps-1">
                     {notes.map((n, i) => <li key={i}>• {n}</li>)}
@@ -358,8 +359,8 @@
                       className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
                     <ItemIcon spec={iconFor('expenses', p.cat)} tint={tintFor('expenses', p.cat)} size={28} />
                     <button onClick={() => openPlanSheet(p.id)} className="min-w-0 text-start">
-                      <span className="flex items-center gap-1.5 min-w-0 text-small font-medium text-primary"><span className="truncate">{p.cat}{p.note ? ` · ${p.note}` : ''}</span><PlannedTag label={t('plannedTag')} /></span>
-                      <span className="block truncate text-small text-tertiary">{t('planDueBy', { date: planDueText(p.ym) })}</span>
+                      <span className="flex items-center gap-1.5 min-w-0 text-small font-medium text-primary"><span className="truncate">{p.cat}</span><PlannedTag label={t('plannedTag')} /></span>
+                      <span className="block truncate text-small text-tertiary">{[p.note, t('planDueBy', { date: planDueText(p.ym) })].filter(Boolean).join(' · ')}</span>
                     </button>
                     <span className="font-mono text-small text-secondary">{fmtCents(p.amount)}</span>
                   </div>
