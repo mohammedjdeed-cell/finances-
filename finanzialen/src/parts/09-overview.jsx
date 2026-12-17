@@ -185,7 +185,6 @@
       const loc = LOC_OF[lang] || 'de-DE';
       const dayText = (d) => d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
       const [freeOpen, setFreeOpen] = useState(false);
-      const [asideOpen, setAsideOpen] = useState(false);
       const [stdOpen, setStdOpen] = useState(false);
       const [advOpen, setAdvOpen] = useState(false);
       // Free money: what you can spend today without touching a bill, a plan, a spending limit or savings.
@@ -217,7 +216,7 @@
               {up.limitSum > 0 && (
                 <div className="mt-1 text-small text-secondary">{t('freeLimitsLine', { amount: fmt(up.limitSum), day: fmt(up.perDayLimits) })}</div>
               )}
-              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : up.saveSum > 0 ? t('freeOverSave', { amount: fmt(-up.free) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
+              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
               {short && up.left >= 0 && up.limits.length > 0 && (
                 <button type="button" onClick={() => setStdOpen(true)} className="mt-1.5 text-small text-accent hover:underline"><i className="fa-solid fa-scale-balanced me-1.5"></i>{t('spOpen')}</button>
               )}
@@ -243,22 +242,6 @@
                   ))}
                 </div>
               )}
-              {up.setAside.length > 0 && (
-                <button type="button" onClick={() => setAsideOpen(v => !v)} aria-expanded={asideOpen} className="w-full text-start">
-                  {line(t('freeAside'), up.setAsideSum, '− ', 'text-expense', <i className={`fa-solid fa-chevron-down text-micro text-tertiary transition-transform ${asideOpen ? 'rotate-180' : ''}`}></i>)}
-                </button>
-              )}
-              {asideOpen && (
-                <div className="ps-3 space-y-1 border-s-2 border-subtle">
-                  {up.setAside.map(x => (
-                    <div key={x.cat} className="flex items-center justify-between gap-3 text-small">
-                      <span className="text-tertiary truncate">{x.cat} · {t('freeAsideRow', { amount: fmt(x.amount), month: formatMonth(x.m, lang), n: x.every })}</span>
-                      <span className="font-mono text-tertiary shrink-0">{fmt(x.reserve)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {up.saveSum > 0 && line(t('freeSaveRule', { pct: data.health.savePct, income: fmt(up.saveIncome) }), up.saveSum, '− ', 'text-expense')}
               {sub(t('freeTitle'), up.free, short)}
             </div>
             <div className="flex items-center justify-between gap-2 flex-wrap">
