@@ -1593,10 +1593,10 @@
         const tr = d.transfers.find(x => x.id === id);
         const own = tr && tr.txId ? d.tx.find(x => x.id === tr.txId) : null;
         if (own) { applyTx(d, own, -1); d.tx = d.tx.filter(x => x.id !== own.id); }
-        if (tr && tr.moved) {
+        if (tr) {
           const a = d.accounts.find(x => x.id === tr.from), b2 = d.accounts.find(x => x.id === tr.to);
-          if (a) a.balance = round2((a.balance || 0) + tr.amount);
-          if (b2) b2.balance = round2((b2.balance || 0) - tr.amount);
+          if (a && (tr.movedFrom ?? tr.moved)) a.balance = round2((a.balance || 0) + tr.amount);
+          if (b2 && (tr.movedTo ?? tr.moved)) b2.balance = round2((b2.balance || 0) - tr.amount);
         }
         d.transfers = d.transfers.filter(x => x.id !== id);
       }, t('trDeleted'));
@@ -1754,17 +1754,8 @@
       };
 
       const escapeRe = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const isOwnTransfer = (line) => {
-        if (line.mm) return line.kind === 'TRANSFER';
-        if (/TOPUP|TOP-UP|TOP UP|AUFLADUNG/.test(line.kind) || /top-?up|aufladung/i.test(line.desc)) return true;
-        if (line.kind && !/TRANSFER|ÜBERWEISUNG|UEBERWEISUNG|UMBUCHUNG|^OTHERS?$|^SONSTIGE/.test(line.kind)) return false;
-        const names = [data.members.me, data.members.partner]
-          .map(n => (n || '').trim().split(/\s+/)[0])
-          .filter(n => n && n.length >= 2)
-          .map(escapeRe);
-        const own = new RegExp(`\\b(${[...names, 'joint', 'gemeinsam', 'vault', 'pocket', 'savings', 'spartasche', 'tagesgeld'].join('|')})\\b`, 'i');
-        return own.test(line.desc);
-      };
+      const isOwnTransfer = (line, holder) => isOwnTransferLine(line, data.members, holder);
+      const moveKey = (r) => `${r.fixAcct}|${r.amount < 0 ? '-' : '+'}|${String(r.desc || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
 
       const loadScript = (src) => new Promise((resolve, reject) => {
         if (document.querySelector(`script[src="${src}"]`)) return resolve();
@@ -1831,15 +1822,23 @@
             if (c) claimed.add(c.id);
             return c ? c.id : null;
           };
-          const bankRe = /wise/i.test(file.name) ? /wise/i : /sparkasse|konto_\d/i.test(file.name) ? /sparkasse/i : /volksbank|vr/i.test(file.name) ? /volksbank|\bvr\b/i : /revolut/i;
-          const first = (n) => (n || '').trim().split(/\s+/)[0].toLowerCase();
-          const acctFor = (who) => {
-            const personRe = who === 'joint' ? /joint|gemeinsam|مشترك/i : new RegExp(escapeRe(first(who === 'me' ? data.members.me : data.members.partner)) || '^$', 'i');
-            return (data.accounts.find(a => bankRe.test(a.name) && personRe.test(a.name)) || data.accounts.find(a => personRe.test(a.name) && a.kind !== 'cash') || {}).id || '';
+          const shopMatch = (line) => {
+            const type = line.amount > 0 ? 'incomes' : 'expenses', amt = Math.abs(line.amount);
+            const shop = (payeeFromDesc(line.desc) || line.desc || '').toLowerCase().split(/\s+/).find(w => w.length >= 2 && !/^(the|der|die|das|und|and|gmbh|co|kg|ag|ug|se)$/.test(w));
+            if (!shop) return null;
+            const c = data.tx.filter(x => !claimed.has(x.id) && x.type === type && x.source !== 'import' && dayDiff(x.date, line.date) <= 3
+              && Math.abs(x.amount - amt) <= Math.max(1, amt * 0.1)
+              && [x.payee, x.cat, x.note].some(v => (v || '').toLowerCase().includes(shop)))
+              .sort((a, b) => Math.abs(a.amount - amt) - Math.abs(b.amount - amt) || dayDiff(a.date, line.date) - dayDiff(b.date, line.date))[0];
+            if (c) claimed.add(c.id);
+            return c ? c.id : null;
           };
+          const bankRe = /wise/i.test(file.name) ? /wise/i : /sparkasse|konto_\d/i.test(file.name) ? /sparkasse/i : /volksbank|vr/i.test(file.name) ? /volksbank|\bvr\b/i : /revolut/i;
+          const holder = (pdfLines && pdfLines.holder) || '';
+          const acctFor = (who, not) => accountForPerson(who, data.accounts, bankRe, data.members, holder, not);
           const prepared = lines.map((line, i) => {
             const who = whoOf(line);
-            const matchId = !line.mm && !isOwnTransfer(line) && !/EXCHANGE|UMTAUSCH|TOP.?UP/.test(line.kind || '') ? typedMatch(line) : null;
+            const matchId = !line.mm && !/EXCHANGE|UMTAUSCH/.test(line.kind || '') ? typedMatch(line) : null;
             const fixAcct = acctFor(who);
             const base = line.mm ? `mm|${line.date}|${line.desc}|${line.amount}` : `${line.section ? (/joint|gemeinsam/i.test(line.section) ? 'joint' : account === 'joint' ? 'me' : account) : account}|${line.date}|${line.desc}|${line.amount}`;
             counts[base] = (counts[base] || 0) + 1;
@@ -1855,7 +1854,7 @@
             else if (line.date > today) skip = 'future';
             else if (entered(line)) skip = 'entered';
             // Money moved between your own accounts is neither income nor spending for the household.
-            let ownTransfer = !skip && isOwnTransfer(line);
+            let ownTransfer = !skip && !matchId && isOwnTransfer(line, holder);
             // Money into or out of a savings pocket isn't a transfer between spending accounts: it's saving.
             let savTarget = '';
             if (ownTransfer && /saving|vault|pocket|spartasche|tagesgeld|\bfunds?\b|ersparnis|sparen/i.test(line.desc)) {
@@ -1864,8 +1863,51 @@
               if (sCat) { ownTransfer = false; savTarget = `item:${sCat}`; }
             }
             const target = skip || ownTransfer ? '' : savTarget || suggestFor(line);
-            return { ...line, i, who, importKey, skip, ownTransfer, target, include: !skip && !ownTransfer && !!target, matchId, fixAcct, fix: true };
+            // Probably an entry typed in by hand: same amount within 2 days (matchId), or the same shop within
+            // 3 days with an amount a little off (a tip, a deposit, a rounded number). Shown, and left unticked.
+            const probable = !skip && !ownTransfer && !line.mm && !matchId ? shopMatch(line) : null;
+            const typedId = matchId || probable;
+            return { ...line, i, who, importKey, skip, ownTransfer, target, include: !skip && !ownTransfer && !!target && !typedId, matchId, probable, typedId, fixAcct, fix: true };
           }).sort((a, b) => a.date < b.date ? 1 : -1);
+          // Own transfers become money moves between two accounts (never income or spending). When both
+          // accounts are in this statement (Revolut's consolidated one), the two sides are one move.
+          const otherAcct = (r) => {
+            const whos = [...new Set(transferNames(r.desc).map(n => personOfName(n, data.members, holder)).filter(Boolean))];
+            const who = whos.length > 1 || /joint|gemeinsam/i.test(r.desc) ? 'joint' : whos[0] || '';
+            // A savings pocket: the savings account of whoever owns this one.
+            if (!who && OWN_POT_RE.test(r.desc)) {
+              const owner = (data.accounts.find(a => a.id === r.fixAcct) || {});
+              const sav = data.accounts.filter(a => a.kind === 'savings' && a.id !== r.fixAcct && accountOwner(a, data.members, holder) === accountOwner(owner, data.members, holder));
+              return sav.length === 1 ? sav[0].id : '';
+            }
+            return who ? acctFor(who, r.fixAcct) : '';
+          };
+          const moves = prepared.filter(r => r.ownTransfer && !r.skip && r.fixAcct);
+          moves.forEach(r => {
+            if (r.pairOf != null || r.paired) return;
+            const want = otherAcct(r);
+            const q = moves.find(o => o !== r && o.pairOf == null && !o.paired && o.fixAcct !== r.fixAcct && (!want || o.fixAcct === want) && Math.sign(o.amount) === -Math.sign(r.amount)
+              && Math.abs(Math.abs(o.amount) - Math.abs(r.amount)) < 0.005 && dayDiff(o.date, r.date) <= 1);
+            if (q) { r.paired = q.i; q.pairOf = r.i; q.skip = 'pair'; }
+          });
+          moves.forEach(r => {
+            if (r.skip) return;
+            const pair = r.paired != null ? prepared.find(o => o.i === r.paired) : null;
+            const other = pair ? pair.fixAcct : otherAcct(r);
+            // Already typed in by hand as a transfer (same amount, within 2 days, touching this account)?
+            const typed = (data.transfers || []).find(x => !claimed.has(x.id) && Math.abs(x.amount - Math.abs(r.amount)) < 0.005 && dayDiff(x.date, r.date) <= 2
+              && (x.from === r.fixAcct || x.to === r.fixAcct) && (!other || x.from === other || x.to === other));
+            if (typed) { claimed.add(typed.id); r.skip = 'entered'; return; }
+            const saved = !other && (data.moveTo || {})[moveKey(r)];
+            const known = saved && data.accounts.some(a => a.id === saved && a.id !== r.fixAcct) ? saved : '';
+            r.target = other || known ? `move:${other || known}` : '';
+            r.include = !!(other || known) && !!r.fixAcct;
+          });
+          // Several lines from one shop typed in as one entry (7 small charges entered as €32 under Other):
+          // covered by that entry, so they aren't booked twice. Shown, unticked.
+          sumMatches(prepared.filter(r => !r.skip && !r.ownTransfer && !r.typedId && !r.mm), data.tx, claimed).forEach(m => {
+            m.lines.forEach(i => { const r = prepared.find(o => o.i === i); r.covered = { txId: m.txId, sum: m.sum, n: m.lines.length }; r.include = false; });
+          });
           setImportModal(m => ({ ...m, step: 'review', fileName: file.name, rows: prepared, error: '' }));
         } catch (e) {
           console.error(e);
@@ -1935,22 +1977,40 @@
       };
 
       const runImport = () => {
-        const chosen = importModal.rows.filter(r => r.include && r.target);
+        const picked = importModal.rows.filter(r => r.include && r.target);
+        const moveRows = picked.filter(r => r.target.startsWith('move:'));
+        const chosen = picked.filter(r => !r.target.startsWith('move:'));
         // Lines nobody sorted yet wait in the inbox (skipped ones, duplicates and own transfers don't).
         const later = importModal.rows.filter(r => !r.include && !r.skip && !r.ownTransfer);
-        if (!chosen.length && !later.length) return;
+        if (!picked.length && !later.length) return;
         const account = importModal.account;
         const end = statementEndBalance(importModal.rows);
         const acctId = (importModal.rows.find(r => r.fixAcct) || {}).fixAcct || '';
         mutateWithUndo(d => {
           chosen.forEach(r => bookLine(d, r, r.target, account));
+          // Money moves: one transfer per pair; each account's balance moves only for bookings after its last check.
+          moveRows.forEach((r, k) => {
+            const other = r.target.slice(5);
+            const from = r.amount < 0 ? r.fixAcct : other, to = r.amount < 0 ? other : r.fixAcct;
+            if (!from || !to || from === to) return;
+            const fa = d.accounts.find(x => x.id === from), ta = d.accounts.find(x => x.id === to);
+            const mf = !!fa && (!fa.updated || r.date > fa.updated), mt = !!ta && (!ta.updated || r.date > ta.updated);
+            const amount = round2(Math.abs(r.amount));
+            d.transfers.push({ id: 'tr' + Date.now().toString(36) + k, date: r.date, amount, from, to, note: r.desc, moved: mf && mt, movedFrom: mf, movedTo: mt, importKey: r.importKey });
+            if (mf) fa.balance = round2((fa.balance || 0) - amount);
+            if (mt) ta.balance = round2((ta.balance || 0) + amount);
+            d.imported.push(r.importKey);
+            if (r.paired == null) { if (!d.moveTo) d.moveTo = {}; d.moveTo[moveKey(r)] = other; }
+            const pair = r.paired != null ? importModal.rows.find(o => o.i === r.paired) : null;
+            if (pair) d.imported.push(pair.importKey);
+          });
           if (!d.inbox) d.inbox = [];
           later.forEach(r => {
             if (d.inbox.some(x => x.importKey === r.importKey)) return;
             d.inbox.push({ id: newTxId(), importKey: r.importKey, date: r.date, desc: r.desc, amount: r.amount, fee: r.fee || 0, kind: r.kind || '',
               who: r.who || account, fixAcct: r.fixAcct || '', ruleKey: r.ruleKey || '', mm: r.mm || null, target: r.target || '' });
           });
-        }, t('importDone', { n: chosen.length }) + (later.length ? ' · ' + t('inboxSaved', { n: later.length }) : ''));
+        }, t('importDone', { n: chosen.length }) + (moveRows.length ? ' · ' + t('importMovesDone', { n: moveRows.length }) : '') + (later.length ? ' · ' + t('inboxSaved', { n: later.length }) : ''));
         setImportModal(null);
         // The statement says what the account held at its end: offer it as the account's real balance.
         if (end && data.accounts.length) setBalCheck({ acctId, amount: end.amount, date: end.date, keys: chosen.map(r => r.importKey) });
@@ -4413,7 +4473,9 @@
             const rows = m.rows;
             const open = rows.filter(r => !r.skip);
             const skipped = rows.filter(r => r.skip);
-            const chosen = open.filter(r => r.include && r.target);
+            const chosenAll = open.filter(r => r.include && r.target);
+            const chosen = chosenAll.filter(r => !r.target.startsWith('move:'));
+            const nMoves = chosenAll.length - chosen.length;
             const dup = skipped.filter(r => r.skip === 'dup').length;
             const transfers = open.filter(r => r.ownTransfer).length;
             const directionOf = (r) => r.amount > 0 && !/REFUND|ERSTATTUNG|RÜCKERSTATTUNG/.test(r.kind) ? 'incomes' : 'expenses';
@@ -4459,7 +4521,7 @@
                   return <p className="text-small font-mono text-primary">{t('importTotals', { inSum: fmtCents(inSum), outSum: fmtCents(outSum), net: fmtCents(inSum - outSum) })}</p>;
                 })()}
                 <div className="flex gap-3 text-small">
-                  <button onClick={() => setImportModal(x => ({ ...x, rows: x.rows.map(r => ({ ...r, include: !r.skip && !r.ownTransfer && !!r.target })) }))} className="text-accent hover:underline">
+                  <button onClick={() => setImportModal(x => ({ ...x, rows: x.rows.map(r => ({ ...r, include: !r.skip && !!r.target })) }))} className="text-accent hover:underline">
                     {t('importSelectAll')}
                   </button>
                   <button onClick={() => setImportModal(x => ({ ...x, rows: x.rows.map(r => ({ ...r, include: false })) }))} className="text-accent hover:underline">
@@ -4490,10 +4552,31 @@
                           <div className="text-small text-tertiary">
                             {fmtDay(r.date)}{r.kind ? ` · ${r.kind.toLowerCase().replace(/_/g, ' ')}` : ''}
                             {r.ownTransfer && <span className="ms-1.5 px-1.5 py-px rounded bg-accent/10 text-accent font-medium">{t('importOwnTransfer')}</span>}
+                            {r.typedId && (() => { const x = data.tx.find(y => y.id === r.typedId); return x ? (
+                              <span className="block mt-0.5 text-warning-ink">
+                                <i className="fa-solid fa-link me-1"></i>{t(r.probable ? 'importProbable' : 'importTyped', { item: x.payee ? `${x.payee} · ${x.cat}` : x.cat, date: fmtDay(x.date), amount: fmtCents(x.amount) })}
+                              </span>) : null; })()}
+                            {r.covered && (() => { const x = data.tx.find(y => y.id === r.covered.txId); return x ? (
+                              <span className="block mt-0.5 text-warning-ink">
+                                <i className="fa-solid fa-layer-group me-1"></i>{t('importCovered', { item: x.payee ? `${x.payee} · ${x.cat}` : x.cat, date: fmtDay(x.date), amount: fmtCents(x.amount), n: r.covered.n, sum: fmtCents(r.covered.sum) })}
+                              </span>) : null; })()}
                             {r.target.startsWith('item:') && isTickedByHand(data, type, r.target.slice(5), r.date) && (
                               <span className="ms-1.5 px-1.5 py-px rounded bg-income/10 text-income font-medium">{t('importReplacesTick')}</span>
                             )}
                           </div>
+                          {r.ownTransfer ? (
+                            <select value={r.target} onChange={(e) => { const v = e.target.value;
+                                // Picked once, it goes for every unset line with the same text (and is remembered).
+                                setImportModal(m => ({ ...m, rows: m.rows.map(o => o.i === r.i || (!r.target && v && o.ownTransfer && !o.skip && !o.target && o.fixAcct === r.fixAcct
+                                  && Math.sign(o.amount) === Math.sign(r.amount) && moveKey(o) === moveKey(r)) ? { ...o, target: v, include: !!v } : o) })); }}
+                              aria-label={t(r.amount < 0 ? 'importMoveTo' : 'importMoveFrom')}
+                              className="w-full bg-subtle border border-subtle rounded px-2 py-1 text-small text-primary">
+                              <option value="">{t('importSkipOption')}</option>
+                              {data.accounts.filter(a => a.id !== r.fixAcct).map(a => (
+                                <option key={a.id} value={`move:${a.id}`}>{t(r.amount < 0 ? 'importMoveTo' : 'importMoveFrom')} {a.name}{r.paired != null ? ' ✓' : ''}</option>
+                              ))}
+                            </select>
+                          ) : (
                           <select
                             value={r.target}
                             onChange={(e) => setImportRow(r.i, { target: e.target.value, include: !!e.target.value })}
@@ -4514,6 +4597,7 @@
                                   </optgroup>
                                 )}
                           </select>
+                          )}
                         </div>
                       </div>
                     );
@@ -4532,11 +4616,11 @@
                 <div className="flex gap-2 pt-2 border-t border-subtle">
                   <button onClick={close} className="flex-1 py-1.5 bg-subtle text-secondary rounded hover:text-primary">{t('cancelBtn')}</button>
                   <button
-                    disabled={!chosen.length}
+                    disabled={!chosenAll.length}
                     onClick={runImport}
                     className="flex-1 py-1.5 bg-primary text-surface font-semibold rounded disabled:opacity-40"
                   >
-                    {t('importRun', { n: chosen.length })}
+                    {t('importRun', { n: chosen.length })}{nMoves ? ` + ${t('importMovesDone', { n: nMoves })}` : ''}
                   </button>
                 </div>
               </Modal>

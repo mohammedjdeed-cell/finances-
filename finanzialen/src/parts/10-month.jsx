@@ -46,14 +46,15 @@
         setB({ type, cat: '__new', newName: '', newGroup: gid || (type === 'expenses' ? groupForKind(kind) : ''), kind, every: 1, payDay: '', paidNow: kind === 'purchase' || kind === 'bill' || kind === 'sub', date, q: '', amount: '', shop: '', parts: [] });
         setView('book');
       };
-      // A variable group's target applies from the selected month onward.
-      const setGroupTarget = (gid, value) => {
+      // A variable group's target: only the selected month (default), or this and the following months.
+      const [tgtScope, setTgtScope] = useState('one');
+      const setGroupTarget = (gid, value, scope = tgtScope) => {
         const amount = parseFloat(value);
         const startIdx = timelineIndex(selectedYear, selectedMonth);
         mutate(d => {
           if (!d.targets[gid]) d.targets[gid] = {};
           TIMELINE.forEach(({ yr, m }, idx) => {
-            if (idx < startIdx) return;
+            if (idx < startIdx || (scope === 'one' && idx !== startIdx)) return;
             if (!d.targets[gid][yr]) d.targets[gid][yr] = {};
             d.targets[gid][yr][m] = isNaN(amount) ? 0 : amount;
           });
@@ -289,7 +290,7 @@
                 {isVar && (
                   <div className="flex items-center justify-between gap-2 px-2 py-1.5">
                     <div className="min-w-0">
-                      <span className="text-small font-medium text-primary block" title={t('monthlyTargetHint', { month: monthLabel(selectedYear, selectedMonth) })}>{t('monthlyTarget')}</span>
+                      <span className="text-small font-medium text-primary block" >{t('monthlyTarget')}</span>
                     </div>
                     <MoneyInput
                       value={gv.target}
@@ -297,6 +298,15 @@
                       className="w-28 shrink-0"
                       aria-label={`${groupName(g)} ${t('monthlyTarget')}`}
                     />
+                  </div>
+                )}
+                {isVar && (
+                  <div className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5" role="radiogroup" aria-label={t('tgtScopeLabel')}>
+                    {[['one', t('tgtOnlyMonth', { month: monthLabel(selectedYear, selectedMonth) })], ['on', t('tgtFromMonth')]].map(([k, label]) => (
+                      <button key={k} type="button" role="radio" aria-checked={tgtScope === k}
+                        onClick={() => { setTgtScope(k); if (k === 'on') setGroupTarget(g.id, gv.target, 'on'); }}
+                        className={`px-2 py-0.5 rounded-full text-micro border ${tgtScope === k ? 'border-accent bg-accent/10 text-accent font-medium' : 'border-subtle text-secondary'}`}>{label}</button>
+                    ))}
                   </div>
                 )}
                 {isVar && (() => {
