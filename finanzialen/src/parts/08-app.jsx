@@ -1808,6 +1808,8 @@
           const whoOf = (line) => {
             // Consolidated statements say which account each table is.
             if (line.section && /joint|gemeinsam/i.test(line.section)) return 'joint';
+            // A personal table of a consolidated statement belongs to whoever downloaded it, never to the joint account.
+            if (line.section && account === 'joint') return 'me';
             if (!line.mm) return account;
             const a = line.mm.account.toLowerCase();
             const partner = (data.members.partner || '').trim().split(/\s+/)[0].toLowerCase();
@@ -1839,7 +1841,7 @@
             const who = whoOf(line);
             const matchId = !line.mm && !isOwnTransfer(line) && !/EXCHANGE|UMTAUSCH|TOP.?UP/.test(line.kind || '') ? typedMatch(line) : null;
             const fixAcct = acctFor(who);
-            const base = line.mm ? `mm|${line.date}|${line.desc}|${line.amount}` : `${line.section && /joint/i.test(line.section) ? 'joint' : account}|${line.date}|${line.desc}|${line.amount}`;
+            const base = line.mm ? `mm|${line.date}|${line.desc}|${line.amount}` : `${line.section ? (/joint|gemeinsam/i.test(line.section) ? 'joint' : account === 'joint' ? 'me' : account) : account}|${line.date}|${line.desc}|${line.amount}`;
             counts[base] = (counts[base] || 0) + 1;
             const importKey = `${base}|${counts[base]}`;
             const done = !line.state || /COMPLETED|ABGESCHLOSSEN|ERLEDIGT|AUSGEFÜHRT/.test(line.state);
