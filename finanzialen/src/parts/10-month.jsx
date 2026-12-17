@@ -11,7 +11,7 @@
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
         groupForKind, addFor, showItem, toggleDone, tickPlanned, plansIn, openPlanFor, openPaySheet, openPlanSheet, planDueText, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
         KIND_PILL, kindLabel, dismiss, MB, renderCalendar, futureSplit, balanceView, setBalanceView, heroDetails,
-        setHeroDetails, openBalanceModal, setHowOf, dormant, restoreItem,
+        setHeroDetails, openBalanceModal, setHowOf, dormant, restoreItem, entrySwipe, openEntry, whoLabel,
       } = useContext(AppContext);
 
       const toggleBracket = (id) => setOpenBrackets(prev => ({ ...prev, [id]: !isGroupOpen(id) }));
@@ -74,11 +74,14 @@
         const entries = isVar && payday ? periodTx(cat) : monthTx(type, cat);
         if (isVar) {
           const count = entries.length + (node.receipts || 0);
-          sub = count > 1 ? t('receiptsCount', { n: count })
-            : count === 1 ? t('receiptsOne')
+          sub = count > 1 ? t('purchasesN', { n: count })
+            : count === 1 ? t('purchasesOne')
             : node.actual > 0 ? '' : t('nothingYet');
         } else if (done) {
-          sub = (type === 'incomes' ? t('receivedLabel') : t('paidLabel')) +
+          // Paid: say on which day (the newest payment), so a bill shows what happened, not just a tick.
+          const last = entries.find(x => !x.undated);
+          const on = last ? new Date(last.date + 'T12:00').toLocaleDateString(LOC_OF[lang] || 'de-DE', { day: 'numeric', month: 'short' }) : null;
+          sub = (on ? t(type === 'incomes' ? 'receivedOnDate' : 'paidOnDate', { date: on }) : type === 'incomes' ? t('receivedLabel') : t('paidLabel')) +
             (node.budget > 0 && node.actual !== node.budget ? ` · ${t('planLabel')} ${fmtCents(node.budget)}` : '');
         } else if (node.budget > 0) {
           sub = type === 'incomes' ? t('expectedLabel') : meta.payDay ? t('dueOn', { day: meta.payDay }) : t('notPaidYet');
@@ -209,6 +212,267 @@
           <span className="truncate">{label}</span>
         </button>
       );
+
+      // ---- Day-to-day category cards: what was bought, not which items ----
+      // One row per purchase (shop first, then item · note · who), newest day first, so the card answers
+      // "what did I buy" without another tap. The items stay as chips that add up and filter the list.
+      // Bills keep their item rows with ✓: there the item (Rent, Netflix) is the thing paid.
+      const [grpItem, setGrpItem] = useState({});    // category id -> the one item shown (chip), else all
+      const [grpAll, setGrpAll] = useState({});      // category id -> long list shown whole
+      const [grpTools, setGrpTools] = useState({});  // category id -> "Target & items" open
+      const monthPrefix = `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-`;
+      const buysOf = useMemo(() => {
+        const by = {};
+        (data.tx || []).forEach(x => { if (x.type === 'expenses' && x.date.startsWith(monthPrefix)) (by[x.cat] || (by[x.cat] = [])).push(x); });
+        return by;
+      }, [data.tx, monthPrefix]);
+      const isoDay = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+      const dayLabel = (key) => {
+        if (!key) return t('grpNoDay');
+        const now = new Date(), y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        if (key === isoDay(now)) return t('grpToday');
+        if (key === isoDay(y)) return t('grpYesterday');
+        return new Date(key + 'T12:00').toLocaleDateString(LOC_OF[lang] || 'de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+      };
+      // "Add purchase": the Add screen with this category's items (and its shops) picked out.
+      const startPurchase = (gid) => {
+        const date = monthStatus(selectedYear, selectedMonth) === 'current' ? todayISO() : `${monthPrefix}01`;
+        setB({ type: 'expenses', mode: 'now', cat: null, kind: 'purchase', group: gid, newGroup: gid, newName: '', autoNew: false, all: false,
+          paidNow: true, date, q: '', amount: '', shop: '', note: '', parts: [] });
+        setView('book');
+      };
+      // One purchase: the shop (or the note, or the item) in front, what it was underneath, the amount at the end.
+      // "Item · note · person": each part isolated, so mixed Latin/Arabic keeps its order and cuts at the end.
+      const bidiJoin = (parts) => parts.map((s, i) => <React.Fragment key={i}>{i ? ' · ' : ''}<bdi>{s}</bdi></React.Fragment>);
+      const renderBuy = (x, hex, showItemName) => {
+        const shop = (x.payee || '').trim(), note = (x.note || '').trim();
+        const title = shop || note || x.cat;
+        const person = x.who === 'me' || x.who === 'partner' ? whoLabel(x.who) : '';
+        const sub = [showItemName && title !== x.cat ? x.cat : '', shop && note ? note : '', person].filter(Boolean);
+        const brand = shop ? autoIcon(shop) : null;
+        const back = x.amount < 0; // money back on the item (a return)
+        return (
+          <li key={x.id}>
+            <SwipeRow {...entrySwipe(x)} className="rounded-lg">
+              <button type="button" onClick={() => openEntry(x.id)}
+                className="w-full min-h-[46px] grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2.5 ps-2 pe-2.5 py-1.5 rounded-lg text-start hover:bg-subtle/60 active:bg-subtle transition-colors">
+                <ItemIcon spec={brand && brand.kind === 'brand' ? brand : iconFor('expenses', x.cat)} tint={hex} size={32} />
+                {/* Phone: two lines. Wider screens: shop and details side by side, like a register, so columns line up. */}
+                <span className="min-w-0 sm:grid sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-4 sm:items-baseline">
+                  {/* dir=auto: a Latin shop name in Arabic cuts at its end, not its start; the line still lines up with the page. */}
+                  <span dir="auto" className="block truncate text-body font-medium text-primary [text-align:match-parent]">{title}</span>
+                  {sub.length > 0 && <span className="block truncate text-small text-tertiary">{bidiJoin(sub)}</span>}
+                </span>
+                <span className={`font-mono text-body ${back ? 'text-income' : 'text-primary'}`}>{back ? '+ ' : ''}{fmtCents(Math.abs(x.amount))}</span>
+              </button>
+            </SwipeRow>
+          </li>
+        );
+      };
+      // Over budget last month? Preview taking it back from this month's target (or spread over 2–3 months).
+      const renderCatchUp = (gv) => {
+        const { g } = gv;
+        const prev = prevMonthOf(selectedYear, selectedMonth);
+        if (!prev || monthStatus(selectedYear, selectedMonth) === 'past') return null;
+        const prevSpent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + getNode('expenses', c, prev.yr, prev.m).actual, 0);
+        const prevTarget = getTarget(g.id, prev.yr, prev.m);
+        const over = round2(prevSpent - prevTarget);
+        const key = `cu_${g.id}_${prev.yr}_${prev.m}`;
+        if (prevTarget <= 0 || over < 1 || dismissed[key]) return null;
+        const n = cuSpread[g.id] || 1;
+        const cut = round2(over / n);
+        const newTarget = Math.max(0, round2(gv.target - cut));
+        const effect = round2(Math.max(gv.spent, gv.target) - Math.max(gv.spent, newTarget));
+        const row = forwardTimeline[timelineIndex(selectedYear, selectedMonth)];
+        const end = row?.endProjectedBalance;
+        const apply = () => {
+          const i0 = timelineIndex(selectedYear, selectedMonth);
+          mutateWithUndo(d => {
+            for (let k = 0; k < n; k++) {
+              const p = TIMELINE[i0 + k]; if (!p) break;
+              if (!d.targets[g.id]) d.targets[g.id] = {};
+              if (!d.targets[g.id][p.yr]) d.targets[g.id][p.yr] = {};
+              const cur = getTarget(g.id, p.yr, p.m);
+              d.targets[g.id][p.yr][p.m] = Math.max(0, round2(cur - cut));
+            }
+          }, t('cuApplied', { group: groupName(g), amount: fmt(over) }));
+          dismiss(key);
+        };
+        return (
+          <div className="mx-1 my-1 rounded-xl border border-warning/40 bg-warning/10 p-2.5 space-y-2">
+            <div className="text-small text-primary leading-snug">
+              <i className="fa-solid fa-scale-balanced text-warning me-1.5"></i>
+              {t('cuOver', { month: formatMonth(prev.m, lang), amount: fmt(over), target: fmt(prevTarget) })}
+            </div>
+            <div className="flex items-center gap-1.5 text-small">
+              <span className="text-secondary">{t('cuSpread')}</span>
+              {[1, 2, 3].map(k => (
+                <button key={k} onClick={() => setCuSpread(sp => ({ ...sp, [g.id]: k }))}
+                  className={`px-2 py-0.5 rounded-full ${optionCls(n === k)}`}>{k === 1 ? t('cuOneMonth') : t('cuMonths', { n: k })}</button>
+              ))}
+            </div>
+            <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-small space-y-1">
+              <div className="flex justify-between"><span className="text-secondary">{t('cuTarget', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmt(gv.target)} → <b>{fmt(newTarget)}</b>{n > 1 ? ` · ${t('cuPerMonth', { n })}` : ''}</span></div>
+              <div className="flex justify-between"><span className="text-secondary">{t('cuLeft')}</span><span className={`font-mono ${newTarget - gv.spent < 0 ? 'text-expense' : 'text-primary'}`}>{fmt(newTarget - gv.spent)}</span></div>
+              {end != null && <div className="flex justify-between"><span className="text-secondary">{t('cuEnd', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmtBalance(end)} → <b className="text-income">{fmtBalance(end + effect)}</b></span></div>}
+            </div>
+            <div className="flex gap-2">
+              <button onClick={apply} className="flex-1 py-1.5 rounded-lg bg-accent text-white text-small font-semibold">{t('cuApply')}</button>
+              <button onClick={() => dismiss(key)} className="px-3 py-1.5 rounded-lg bg-subtle text-secondary text-small">{t('cuSkip')}</button>
+            </div>
+          </div>
+        );
+      };
+      // A planned spending row (✓ books the real payment, tap to change or move it).
+      const renderPlanRow = (p, tag, big = false) => (
+        <div key={p.id} className={`grid ${big ? 'grid-cols-[24px_32px_minmax(0,1fr)_auto]' : 'grid-cols-[24px_28px_minmax(0,1fr)_auto]'} items-center gap-2.5 ps-2 pe-2.5 py-1.5 rounded-lg bg-warning/10`}>
+          <button onClick={() => openPaySheet(p.id)} aria-label={t('markPaidAria', { name: p.cat })}
+            className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
+          <ItemIcon spec={iconFor('expenses', p.cat)} tint={tintFor('expenses', p.cat)} size={big ? 32 : 28} />
+          <button onClick={() => openPlanSheet(p.id)} className="min-w-0 text-start">
+            <span className={`flex items-center gap-1.5 min-w-0 font-medium text-primary ${big ? 'text-body' : 'text-small'}`}><span dir="auto" className="truncate">{p.note || p.cat}</span>{tag && <PlannedTag label={t('plannedTag')} />}</span>
+            <span className="block truncate text-small text-tertiary">{bidiJoin([p.note ? p.cat : '', t('planDueBy', { date: planDueText(p.ym) })].filter(Boolean))}</span>
+          </button>
+          <span className={`font-mono text-secondary ${big ? 'text-body' : 'text-small'}`}>{fmtCents(p.amount)}</span>
+        </div>
+      );
+      // The body of a day-to-day category: item chips, planned spending, purchases by day, then add / target & items.
+      const renderBuys = (gv, hex, { live, archived, gPlans }) => {
+        const { g } = gv;
+        const once = gv.items.filter(i => i.once && i.node.actual > 0);
+        const all = gv.items.filter(i => !i.once).flatMap(i => buysOf[i.cat] || []);
+        const totals = itemTotals(all);
+        const planOnly = [...new Set(gPlans.map(p => p.cat))].filter(c => !totals.some(r => r[0] === c));
+        const chips = [...totals.map(([cat, amount, n]) => ({ cat, amount, n })), ...planOnly.map(cat => ({ cat, amount: 0, n: 0 }))];
+        const pick = chips.some(c => c.cat === grpItem[g.id]) ? grpItem[g.id] : null;
+        const shown = pick ? all.filter(x => x.cat === pick) : all;
+        const plans = pick ? gPlans.filter(p => p.cat === pick) : gPlans;
+        const expanded = !!grpAll[g.id];
+        const { days, count, hidden } = purchaseDays(shown, expanded);
+        // Chips only when they say something the rows don't: an item with several purchases, a long list, or a plan.
+        const showChips = chips.length >= 2 && (all.length > totals.length || all.length > PURCHASES_ALL || planOnly.length > 0);
+        const nameOnRows = !pick && totals.length > 1;
+        // Amounts typed straight into a month without an entry: one honest row, so the list adds up to the card.
+        const untracked = pick ? 0 : round2(gv.spent - all.reduce((a, x) => a + x.amount, 0));
+        const tools = !!grpTools[g.id];
+        const pickRow = pick && chips.find(c => c.cat === pick);
+        const toggleAll = (e) => {
+          const card = e.currentTarget.closest('[data-group]');
+          setGrpAll(p => ({ ...p, [g.id]: !expanded }));
+          // Folding a long list back: bring the card's top into view instead of leaving the reader far below it.
+          if (expanded && card) requestAnimationFrame(() => { const r = card.getBoundingClientRect(); if (r.top < 0) window.scrollBy({ top: r.top - 76, behavior: 'smooth' }); });
+        };
+        return (
+          <>
+            {showChips && (
+              <div className="flex flex-wrap gap-1.5 px-1 pt-1 pb-0.5" role="group" aria-label={t('grpFilterAria')}>
+                <button type="button" aria-pressed={!pick} onClick={() => setGrpItem(p => ({ ...p, [g.id]: null }))}
+                  className={`h-8 px-3 rounded-full text-small ${optionCls(!pick)}`}>{t('filterAll')}</button>
+                {chips.map(c => (
+                  <button key={c.cat} type="button" aria-pressed={pick === c.cat} onClick={() => { haptic(6); setGrpItem(p => ({ ...p, [g.id]: pick === c.cat ? null : c.cat })); }}
+                    className={`h-8 ps-1 pe-2.5 max-w-full rounded-full inline-flex items-center gap-1.5 text-small ${optionCls(pick === c.cat)}`}>
+                    <ItemIcon spec={iconFor('expenses', c.cat)} tint={hex} size={22} />
+                    <span className="truncate">{c.cat}</span>
+                    {c.n > 0 ? <span className="font-mono text-tertiary font-normal">{Math.abs(c.amount) >= 1 ? fmt(c.amount) : fmtCents(c.amount)}</span> : <i className="fa-solid fa-flag text-micro text-warning"></i>}
+                  </button>
+                ))}
+              </div>
+            )}
+            {pickRow && (
+              <div className="flex items-center justify-between gap-2 px-2 pt-1 text-small">
+                <span className="text-tertiary truncate">{t(pickRow.n === 1 ? 'purchasesOne' : 'purchasesN', { n: pickRow.n })}</span>
+                <button type="button" onClick={() => showItem('expenses', pick)} className="shrink-0 text-accent font-medium hover:underline">{t('grpOpenItem', { name: pick })} <i className="fa-solid fa-chevron-right rtl:rotate-180 text-micro"></i></button>
+              </div>
+            )}
+            {plans.length > 0 && (
+              <div>
+                <div className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-small font-medium text-warning-ink"><i className="fa-solid fa-flag text-micro"></i>{t('grpPlannedHead')}</div>
+                <div className="space-y-1">{plans.map(p => renderPlanRow(p, false, true))}</div>
+              </div>
+            )}
+            {!pick && once.map(i => renderItemRow('expenses', i.cat, g.kind))}
+            {days.map(d => (
+              <div key={d.key || 'no-day'}>
+                <div className="flex items-baseline justify-between gap-2 ps-2 pe-2.5 pt-2.5 pb-0.5">
+                  <h4 className="text-small font-medium text-tertiary">{dayLabel(d.key)}</h4>
+                  {d.n > 1 && <span className="text-small font-mono text-tertiary">{fmtCents(d.total)}</span>}
+                </div>
+                <ul>{d.items.map(x => renderBuy(x, hex, nameOnRows))}</ul>
+              </div>
+            ))}
+            {untracked > 0.004 && (
+              <div className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2.5 ps-2 pe-2.5 py-1.5 mt-1">
+                <span className="w-8 h-8 rounded-[9px] bg-subtle flex items-center justify-center text-tertiary"><i className="fa-solid fa-pen text-small"></i></span>
+                <span className="min-w-0"><span className="block text-body text-primary">{t('grpUntracked')}</span><span className="block text-small text-tertiary">{t('grpUntrackedSub')}</span></span>
+                <span className="font-mono text-body text-primary">{fmtCents(untracked)}</span>
+              </div>
+            )}
+            {count === 0 && plans.length === 0 && once.length === 0 && untracked <= 0.004 && (
+              <p className="px-2 pt-2 pb-1 text-small text-tertiary">{t(monthStatus(selectedYear, selectedMonth) === 'past' ? 'grpNone' : 'grpNoneYet', { month: formatMonth(selectedMonth, lang) })}</p>
+            )}
+            {(hidden > 0 || (expanded && count > PURCHASES_ALL)) && (
+              <button type="button" aria-expanded={expanded} onClick={toggleAll}
+                className="w-full mt-1 h-9 rounded-lg text-small font-medium text-accent hover:bg-subtle/60 flex items-center justify-center gap-1.5">
+                {expanded ? t('grpShowLess') : t('grpShowAll', { n: count })}
+                <i className={`fa-solid fa-chevron-down text-micro transition-transform ${expanded ? 'rotate-180' : ''}`}></i>
+              </button>
+            )}
+            <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+              <button type="button" onClick={() => setGrpTools(p => ({ ...p, [g.id]: !tools }))} aria-expanded={tools}
+                className={`shrink-0 h-10 px-3 rounded-xl text-small flex items-center gap-1.5 active:scale-[.97] transition ${tools ? 'bg-subtle text-primary font-medium' : 'bg-subtle/70 hover:bg-subtle text-secondary'}`}>
+                <i className="fa-solid fa-sliders text-small"></i>{t('grpManage')}
+              </button>
+              {addPill(pick ? t('addToGroup', { group: pick }) : t('grpAddPurchase'), hex, () => pick ? addFor('expenses', pick) : startPurchase(g.id))}
+            </div>
+            {tools && (
+              <div className="pop-in mx-1 mt-1 mb-1 rounded-xl border border-subtle p-1.5 space-y-0.5">
+                <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+                  <span className="text-small font-medium text-primary">{t('monthlyTarget')}</span>
+                  <MoneyInput value={gv.target} onChange={(v) => setGroupTarget(g.id, v)} className="w-28 shrink-0" aria-label={`${groupName(g)} ${t('monthlyTarget')}`} />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5" role="radiogroup" aria-label={t('tgtScopeLabel')}>
+                  {[['one', t('tgtOnlyMonth', { month: monthLabel(selectedYear, selectedMonth) })], ['on', t('tgtFromMonth')]].map(([k, label]) => (
+                    <button key={k} type="button" role="radio" aria-checked={tgtScope === k}
+                      onClick={() => { setTgtScope(k); if (k === 'on') setGroupTarget(g.id, gv.target, 'on'); }}
+                      className={`px-2 py-0.5 rounded-full text-micro border ${tgtScope === k ? 'border-accent bg-accent/10 text-accent font-medium' : 'border-subtle text-secondary'}`}>{label}</button>
+                  ))}
+                </div>
+                <div className="border-t border-subtle mx-1 pt-2 pb-0.5 px-1 text-small font-semibold text-secondary">{t('grpItemsHead', { group: groupName(g) })}</div>
+                {live.filter(i => !i.once).map(i => renderItemRow('expenses', i.cat, g.kind))}
+                {!data.tidied && (() => {
+                  const existing = new Set(data.categories.expenses.map(c => c.toLowerCase()));
+                  const ideas = (STORE_SUGGESTIONS[g.id] || []).filter(n => !existing.has(n.toLowerCase()));
+                  if (!ideas.length) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
+                      <span className="text-small text-tertiary">{t('quickStores')}</span>
+                      {ideas.map(n => (
+                        <button key={n} onClick={() => handleCreateCategory('expenses', n, g.id, 'variable', 0, false, timelineKey(selectedYear, selectedMonth))}
+                          className="px-2 py-0.5 rounded-full border border-dashed border-strong text-small text-secondary hover:text-primary hover:border-primary">+ {n}</button>
+                      ))}
+                    </div>
+                  );
+                })()}
+                {archived.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
+                    <span className="text-small text-tertiary">{t('archivedItems', { n: archived.length })}</span>
+                    {archived.map(i => (
+                      <button key={i.cat} onClick={() => restoreItem(i.cat)} title={t('restoreItem')}
+                        className="px-2 py-0.5 rounded-full border border-dashed border-strong text-small text-secondary hover:text-primary hover:border-primary">
+                        <i className="fa-solid fa-rotate-left text-micro me-1"></i>{i.cat}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="px-1 pt-1.5 pb-0.5">
+                  <button type="button" onClick={() => startNewItem('expenses', g.id)}
+                    className="w-full h-9 rounded-lg border border-dashed border-strong text-small text-secondary hover:text-primary hover:border-primary">+ {t('grpNewItem')}</button>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      };
       const renderGroup = (gv) => {
         const { g } = gv;
         const hex = GROUP_HEX[g.color] || GROUP_HEX.gray;
@@ -229,6 +493,8 @@
         const open = isGroupOpen(g.id);
         // Planned spending on this category's items, not paid yet: listed here too and part of its planned total.
         const gPlans = openPlansIn(data, ymOf(selectedYear, selectedMonth)).filter(p => gv.items.some(i => i.cat === p.cat));
+        // Day-to-day categories count purchases; bills count items.
+        const nBuys = isVar ? gv.items.filter(i => !i.once).reduce((a, i) => a + (buysOf[i.cat] || []).length, 0) : 0;
         let amount, sub, fill, over = false;
         if (isVar) {
           amount = fmtCents(gv.spent);
@@ -245,9 +511,11 @@
           fill = gv.total > 0 ? Math.min(100, (gv.paid / gv.total) * 100) : 0;
         }
         const plannedSub = gv.planned > 0 ? t('groupPlannedSub', { amount: fmtCents(gv.planned) }) : '';
+        const countLabel = isVar ? (nBuys === 0 ? t('nothingYet') : t(nBuys === 1 ? 'purchasesOne' : 'purchasesN', { n: nBuys }))
+          : single ? '' : t('itemsCount', { n: live.length });
 
         return (
-          <section key={g.id} className="card overflow-hidden">
+          <section key={g.id} data-group={g.id} className="card overflow-hidden">
             <div className="flex items-start gap-1 pe-2">
               <button
                 onClick={() => toggleBracket(g.id)}
@@ -255,13 +523,12 @@
                 className="flex-1 min-w-0 grid grid-cols-[10px_minmax(0,1fr)_auto] gap-x-3 items-start text-start ps-3.5 pt-3 pb-2"
               >
                 <span className="w-2.5 h-2.5 rounded-[3px] mt-2" style={{ background: hex }}></span>
-                {/* Same two lines on every card: name, then kind · items · fold arrow. */}
+                {/* Same two lines on every card: name, then kind · purchases (or items) · fold arrow. */}
                 <span className="min-w-0">
                   <span className="block text-title font-semibold text-primary leading-snug break-words">{groupName(g)}</span>
-                  <span className="mt-1 flex items-center gap-1.5 whitespace-nowrap">
-                    <span className={`text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
-                    {!single && <span className="text-small text-tertiary">{t('itemsCount', { n: live.length })}</span>}
-                    <span className={`text-small text-tertiary inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span className={`whitespace-nowrap text-micro font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${KIND_PILL[g.kind]}`}>{kindLabel(g.kind)}</span>
+                    <span className="whitespace-nowrap text-small text-tertiary">{countLabel}{countLabel ? ' ' : ''}<span className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▸</span></span>
                   </span>
                 </span>
                 <span className="text-end min-w-0 max-w-[60vw] sm:max-w-none">
@@ -286,115 +553,16 @@
             </div>
 
             <div className={`fold ${open ? '' : 'closed'}`} aria-hidden={!open}><div>
+              {isVar ? (
+                <div className="border-t border-subtle p-1.5">
+                  {renderCatchUp(gv)}
+                  {renderBuys(gv, hex, { live, archived, gPlans })}
+                </div>
+              ) : (
               <div className="border-t border-subtle p-1.5 space-y-0.5">
-                {isVar && (
-                  <div className="flex items-center justify-between gap-2 px-2 py-1.5">
-                    <div className="min-w-0">
-                      <span className="text-small font-medium text-primary block" >{t('monthlyTarget')}</span>
-                    </div>
-                    <MoneyInput
-                      value={gv.target}
-                      onChange={(v) => setGroupTarget(g.id, v)}
-                      className="w-28 shrink-0"
-                      aria-label={`${groupName(g)} ${t('monthlyTarget')}`}
-                    />
-                  </div>
-                )}
-                {isVar && (
-                  <div className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5" role="radiogroup" aria-label={t('tgtScopeLabel')}>
-                    {[['one', t('tgtOnlyMonth', { month: monthLabel(selectedYear, selectedMonth) })], ['on', t('tgtFromMonth')]].map(([k, label]) => (
-                      <button key={k} type="button" role="radio" aria-checked={tgtScope === k}
-                        onClick={() => { setTgtScope(k); if (k === 'on') setGroupTarget(g.id, gv.target, 'on'); }}
-                        className={`px-2 py-0.5 rounded-full text-micro border ${tgtScope === k ? 'border-accent bg-accent/10 text-accent font-medium' : 'border-subtle text-secondary'}`}>{label}</button>
-                    ))}
-                  </div>
-                )}
-                {isVar && (() => {
-                  // Over budget last month? Preview taking it back from this month's target (or spread over 2–3 months).
-                  const prev = prevMonthOf(selectedYear, selectedMonth);
-                  if (!prev || monthStatus(selectedYear, selectedMonth) === 'past') return null;
-                  const prevSpent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + getNode('expenses', c, prev.yr, prev.m).actual, 0);
-                  const prevTarget = getTarget(g.id, prev.yr, prev.m);
-                  const over = round2(prevSpent - prevTarget);
-                  const key = `cu_${g.id}_${prev.yr}_${prev.m}`;
-                  if (prevTarget <= 0 || over < 1 || dismissed[key]) return null;
-                  const n = cuSpread[g.id] || 1;
-                  const cut = round2(over / n);
-                  const newTarget = Math.max(0, round2(gv.target - cut));
-                  const effect = round2(Math.max(gv.spent, gv.target) - Math.max(gv.spent, newTarget));
-                  const row = forwardTimeline[timelineIndex(selectedYear, selectedMonth)];
-                  const end = row?.endProjectedBalance;
-                  const apply = () => {
-                    const i0 = timelineIndex(selectedYear, selectedMonth);
-                    mutateWithUndo(d => {
-                      for (let k = 0; k < n; k++) {
-                        const p = TIMELINE[i0 + k]; if (!p) break;
-                        if (!d.targets[g.id]) d.targets[g.id] = {};
-                        if (!d.targets[g.id][p.yr]) d.targets[g.id][p.yr] = {};
-                        const cur = getTarget(g.id, p.yr, p.m);
-                        d.targets[g.id][p.yr][p.m] = Math.max(0, round2(cur - cut));
-                      }
-                    }, t('cuApplied', { group: groupName(g), amount: fmt(over) }));
-                    dismiss(key);
-                  };
-                  return (
-                    <div className="mx-1 my-1 rounded-xl border border-warning/40 bg-warning/10 p-2.5 space-y-2">
-                      <div className="text-small text-primary leading-snug">
-                        <i className="fa-solid fa-scale-balanced text-warning me-1.5"></i>
-                        {t('cuOver', { month: formatMonth(prev.m, lang), amount: fmt(over), target: fmt(prevTarget) })}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-small">
-                        <span className="text-secondary">{t('cuSpread')}</span>
-                        {[1, 2, 3].map(k => (
-                          <button key={k} onClick={() => setCuSpread(sp => ({ ...sp, [g.id]: k }))}
-                            className={`px-2 py-0.5 rounded-full ${optionCls(n === k)}`}>{k === 1 ? t('cuOneMonth') : t('cuMonths', { n: k })}</button>
-                        ))}
-                      </div>
-                      <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-small space-y-1">
-                        <div className="flex justify-between"><span className="text-secondary">{t('cuTarget', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmt(gv.target)} → <b>{fmt(newTarget)}</b>{n > 1 ? ` · ${t('cuPerMonth', { n })}` : ''}</span></div>
-                        <div className="flex justify-between"><span className="text-secondary">{t('cuLeft')}</span><span className={`font-mono ${newTarget - gv.spent < 0 ? 'text-expense' : 'text-primary'}`}>{fmt(newTarget - gv.spent)}</span></div>
-                        {end != null && <div className="flex justify-between"><span className="text-secondary">{t('cuEnd', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmtBalance(end)} → <b className="text-income">{fmtBalance(end + effect)}</b></span></div>}
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={apply} className="flex-1 py-1.5 rounded-lg bg-accent text-white text-small font-semibold">{t('cuApply')}</button>
-                        <button onClick={() => dismiss(key)} className="px-3 py-1.5 rounded-lg bg-subtle text-secondary text-small">{t('cuSkip')}</button>
-                      </div>
-                    </div>
-                  );
-                })()}
                 {visible.map(i => renderItemRow('expenses', i.cat, g.kind))}
-                {gPlans.map(p => (
-                  <div key={p.id} className="grid grid-cols-[24px_28px_minmax(0,1fr)_auto] items-center gap-2.5 px-2 py-1.5 rounded-lg bg-warning/10">
-                    <button onClick={() => openPaySheet(p.id)} aria-label={t('markPaidAria', { name: p.cat })}
-                      className="w-6 h-6 rounded-full border-[1.5px] border-strong text-transparent hover:border-income hover:text-income text-small leading-none">✓</button>
-                    <ItemIcon spec={iconFor('expenses', p.cat)} tint={tintFor('expenses', p.cat)} size={28} />
-                    <button onClick={() => openPlanSheet(p.id)} className="min-w-0 text-start">
-                      <span className="flex items-center gap-1.5 min-w-0 text-small font-medium text-primary"><span className="truncate">{p.cat}</span><PlannedTag label={t('plannedTag')} /></span>
-                      <span className="block truncate text-small text-tertiary">{[p.note, t('planDueBy', { date: planDueText(p.ym) })].filter(Boolean).join(' · ')}</span>
-                    </button>
-                    <span className="font-mono text-small text-secondary">{fmtCents(p.amount)}</span>
-                  </div>
-                ))}
+                {gPlans.map(p => renderPlanRow(p, true))}
                 {visible.length === 0 && gPlans.length === 0 && hidden === 0 && <p className="px-2 py-1.5 text-small text-tertiary">{t('groupNothingPlanned')}</p>}
-                {isVar && revealed && (() => {
-                  const existing = new Set(data.categories.expenses.map(c => c.toLowerCase()));
-                  const ideas = (STORE_SUGGESTIONS[g.id] || []).filter(n => !existing.has(n.toLowerCase()));
-                  if (!ideas.length) return null;
-                  return (
-                    <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
-                      <span className="text-small text-tertiary">{t('quickStores')}</span>
-                      {ideas.map(n => (
-                        <button
-                          key={n}
-                          onClick={() => handleCreateCategory('expenses', n, g.id, 'variable', 0, false, timelineKey(selectedYear, selectedMonth))}
-                          className="px-2 py-0.5 rounded-full border border-dashed border-strong text-small text-secondary hover:text-primary hover:border-primary"
-                        >
-                          + {n}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
                 {revealed && archived.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5">
                     <span className="text-small text-tertiary">{t('archivedItems', { n: archived.length })}</span>
@@ -416,6 +584,7 @@
                   {addPill(t('addToGroup', { group: groupName(g) }), hex, () => startNewItem('expenses', g.id))}
                 </div>
               </div>
+              )}
             </div></div>
           </section>
         );

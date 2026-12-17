@@ -2068,7 +2068,7 @@
       const addFor = (type, cat) => {
         const status = monthStatus(selectedYear, selectedMonth);
         const date = status === 'current' ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-${pad2(Math.min(Number.isInteger(getMeta(type, cat).payDay) ? getMeta(type, cat).payDay : 1, getDaysInMonth(selectedYear, selectedMonth)))}`;
-        setB({ type, cat, date, q: '', amount: '' });
+        setB({ type, cat, date, q: '', amount: '', group: null });
         setView('book');
       };
 
@@ -2165,7 +2165,7 @@
         const x = (data.tx || []).find(e => e.id === id);
         if (!x) return;
         setEntrySheet({ origCat: x.cat, origAmount: x.amount, pick: false, q: '', newName: '', newGroup: '', moveAll: false, id: x.id, type: x.type, cat: x.cat, amount: String(x.amount).replace('.', lang === 'en' ? '.' : ','), date: x.date,
-          who: x.who || 'joint', note: x.note || '', account: x.account || '', source: x.source, undated: !!x.undated });
+          who: x.who || 'joint', note: x.note || '', payee: x.payee || '', account: x.account || '', source: x.source, undated: !!x.undated });
       };
       // Entries that look like the same purchase (same item, same amount): moved together when asked.
       const sameEntries = (f) => (data.tx || []).filter(x => x.id !== f.id && x.type === f.type && x.cat === f.origCat && Math.abs(x.amount - f.origAmount) < 0.005);
@@ -2194,6 +2194,7 @@
           applyTx(d, cur, -1);
           Object.assign(cur, { amount, date: f.date, cat, who: f.who, note: f.note.trim(), account: f.account || null,
             undated: false, source: cur.source === 'legacy' || cur.source === 'tick' ? 'manual' : cur.source });
+          if (f.type === 'expenses') { const shop = (f.payee || '').trim().slice(0, 60); if (shop) cur.payee = shop; else delete cur.payee; }
           applyTx(d, cur, +1);
         }, t('entrySaved'));
         setEntrySheet(null);
@@ -4254,7 +4255,7 @@
         incomeEndings,
         dormant, restoreItem,
         monthHow, setHowOf, inboxSuggest, bookInbox, dropInbox, setInboxOpen, setRulesOpen, balCheck, setBalCheck, applyBalCheck, liveBalOf: (id) => { const a = data.accounts.find(x => x.id === id); return a ? liveBal(a) : null; },
-        itemSwipe, entrySwipe, shareMonth, showItemIn,
+        itemSwipe, entrySwipe, openEntry, shareMonth, showItemIn,
         lang, t, changeLanguage, data, selectedYear, selectedMonth, setSelectedMonth, setView,
         setActivityTab, activityTab, monthPane, setMonthPane, heroDetails, setHeroDetails, setShowEmpty,
         showEmpty, cuSpread, setCuSpread, setCollapsed, dismissed, setIsBurgerOpen, labs, setOpenBrackets,
@@ -5309,6 +5310,13 @@
                   <span className="text-small font-semibold uppercase tracking-wide text-tertiary">{t('bkWho')}</span>
                   <div className="grid grid-cols-3 gap-1.5">{WHO.map(w => <button key={w} type="button" onClick={() => set({ who: w })} className={`px-2 py-2 rounded-xl text-small truncate ${optionCls(f.who === w)}`}>{whoLabel(w)}</button>)}</div>
                 </div>
+                {f.type === 'expenses' && (
+                  <>
+                    <input data-free list="entry-shops" value={f.payee || ''} onChange={(e) => set({ payee: e.target.value })} placeholder={t('payeeLabel')} aria-label={t('payeeLabel')}
+                      className="w-full bg-subtle border border-subtle rounded-xl px-3 py-2.5 text-body text-primary outline-none" />
+                    <datalist id="entry-shops">{[...new Set((data.tx || []).map(x => (x.payee || '').trim()).filter(Boolean))].slice(0, 200).map(n => <option key={n} value={n} />)}</datalist>
+                  </>
+                )}
                 <input data-free value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder={t('bkNote')}
                   className="w-full bg-subtle border border-subtle rounded-xl px-3 py-2.5 text-body text-primary outline-none" />
                 <div className="flex gap-2 pt-1">

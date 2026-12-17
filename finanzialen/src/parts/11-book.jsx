@@ -9,6 +9,8 @@
         dormant,
       } = useContext(AppContext);
       const [pickDate, setPickDate] = useState(false);
+      // "Add purchase" on a category card shows only that category's items; leaving Add drops the filter.
+      useEffect(() => () => setB({ group: null }), []);
 
       const shrinkImage = (file) => new Promise((resolve, reject) => {
         const img = new Image();
@@ -202,7 +204,9 @@
         : getMeta('expenses', c).oneTime ? 'onebill' : kindForGroup('expenses', getMeta('expenses', c).bracket);
       const curKind = bk.kind || (type === 'incomes' ? 'oneoff' : 'purchase');
       const isPlan = type === 'expenses' && bk.mode === 'plan';
-      const filtered = q ? items.filter(c => c.toLowerCase().includes(q)).sort((a, b) => matchRank(b) - matchRank(a)) : items.filter(c => kindOf(c) === curKind);
+      const inGroup = type === 'expenses' && bk.group && data.groups.some(g => g.id === bk.group) ? bk.group : null;
+      const filtered = q ? items.filter(c => c.toLowerCase().includes(q)).sort((a, b) => matchRank(b) - matchRank(a))
+        : items.filter(c => kindOf(c) === curKind && (!inGroup || getMeta('expenses', c).bracket === inGroup));
       // Shops you've bought at (payees), each with the item it's used for most: tap one to fill both.
       const payees = useMemo(() => {
         const by = {};
@@ -215,7 +219,7 @@
           .filter(e => !data.categories.expenses.some(c => c.toLowerCase() === e.name.toLowerCase())).sort((a, b) => b.n - a.n);
       }, [data.tx, data.categories.expenses]);
       const payeeTiles = type !== 'expenses' ? [] : q ? payees.filter(e => e.name.toLowerCase().includes(q)).slice(0, 8)
-        : curKind === 'purchase' && data.tidied ? payees.slice(0, 6) : [];
+        : curKind === 'purchase' && data.tidied ? payees.filter(e => !inGroup || getMeta('expenses', e.cat).bracket === inGroup).slice(0, 6) : [];
       // After tidying, a shop from the directory goes to the item for its kind of thing (Rewe → Groceries).
       const tidyItemFor = (name) => {
         if (!data.tidied) return null;
@@ -240,7 +244,7 @@
       return (
         <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
           <section className="min-w-0 card p-4 space-y-4">
-            <Segmented full options={[['expenses', t('bkOut')], ['incomes', t('bkIn')], ...(data.accounts.length > 1 ? [['transfer', t('bkTransfer')]] : [])]} value={type} onChange={(v) => setB({ type: v, cat: null, q: '', all: false, kind: v === 'incomes' ? 'oneoff' : 'purchase', mode: 'now' })} />
+            <Segmented full options={[['expenses', t('bkOut')], ['incomes', t('bkIn')], ...(data.accounts.length > 1 ? [['transfer', t('bkTransfer')]] : [])]} value={type} onChange={(v) => setB({ type: v, cat: null, q: '', all: false, kind: v === 'incomes' ? 'oneoff' : 'purchase', mode: 'now', group: null })} />
             {type === 'expenses' && (
               <Segmented full size="sm" value={isPlan ? 'plan' : 'now'} onChange={(v) => setB({ mode: v, cat: null, autoNew: false, newName: '', all: false, err: '', ...(v === 'plan' ? { planYm } : {}) })}
                 options={[['now', <><i className="fa-solid fa-check me-1.5"></i>{t('bkModeNow')}</>], ['plan', <><i className="fa-solid fa-flag me-1.5"></i>{t('bkModePlan')}</>]]} />
@@ -262,12 +266,13 @@
             {type === 'expenses' && !bk.amount && <div className="-mt-2 text-small text-tertiary">{receiptBusy ? t('rcBusy') : t('rcHint')}</div>}
 
             {(() => {
-              // Repeat a recent entry with one tap (amount, item, account and person; the date stays).
+              // Repeat a recent entry with one tap (amount, item, shop, account and person; the date stays).
               if (type === 'transfer' || isPlan) return null;
               const seen = new Set(), recent = [];
               [...(data.tx || [])].reverse().forEach(x => {
-                const k = x.type + '|' + x.cat + '|' + x.amount;
+                const k = x.type + '|' + x.cat + '|' + (x.payee || '') + '|' + x.amount;
                 if (x.type !== type || seen.has(k) || recent.length >= 4 || !data.categories[x.type].includes(x.cat)) return;
+                if (inGroup && getMeta('expenses', x.cat).bracket !== inGroup) return; // came from a category card: its purchases only
                 seen.add(k); recent.push(x);
               });
               if (!recent.length) return null;
@@ -275,16 +280,16 @@
                 <div className="space-y-1.5">
                   {label(t('bkRepeat'))}
                   <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-                    {recent.map(x => (
-                      <button key={x.id} type="button" onClick={() => setB({ amount: String(x.amount).replace('.', ','), cat: x.cat, account: x.account || '', who: x.who || bk.who, note: x.note || '' })}
+                    {recent.map(x => { const brand = x.payee ? autoIcon(x.payee) : null; return (
+                      <button key={x.id} type="button" onClick={() => setB({ amount: String(x.amount).replace('.', ','), cat: x.cat, account: x.account || '', who: x.who || bk.who, note: x.note || '', shop: type === 'expenses' ? (x.payee || '') : '' })}
                         className="shrink-0 flex items-center gap-2 ps-1.5 pe-3 py-1.5 rounded-card border border-transparent bg-subtle/50 hover:bg-subtle active:scale-95 transition">
-                        <ItemIcon spec={iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={24} />
+                        <ItemIcon spec={brand && brand.kind === 'brand' ? brand : iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={24} />
                         <span className="text-start leading-tight">
-                          <span className="block text-small text-primary max-w-[110px] truncate">{x.cat}</span>
+                          <span className="block text-small text-primary max-w-[110px] truncate">{x.payee || x.cat}</span>
                           <span className="block text-small font-mono text-secondary">{fmtCents(x.amount)}</span>
                         </span>
                       </button>
-                    ))}
+                    ); })}
                   </div>
                 </div>
               );
@@ -317,7 +322,7 @@
                   <div className={`grid gap-1.5 ${kinds.length === 4 ? 'grid-cols-4' : 'grid-cols-2'}`}>
                     {kinds.map(([id, ic, lbl]) => (
                       <button key={id} type="button"
-                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: true,
+                        onClick={() => setB({ kind: id, newGroup: type === 'expenses' ? groupForKind(id) : bk.newGroup, paidNow: true, group: id === curKind ? bk.group : null,
                           ...(bk.cat && bk.cat !== '__new' && kindOf(bk.cat) !== id ? { cat: null } : {}), all: false })}
                         className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${optionCls(curKind === id)}`}>
                         <i className={`fa-solid ${ic} text-title`}></i>
@@ -357,6 +362,19 @@
                 )}
               </div>
               {q && <div className="text-small text-tertiary">{t('bkFound', { n: filtered.length + payeeTiles.length })}</div>}
+              {!q && inGroup && (() => {
+                const g = data.groups.find(x => x.id === inGroup);
+                return (
+                  <div className="flex">
+                    <span className="inline-flex items-center gap-2 ps-3 pe-1 h-8 rounded-full border border-accent bg-accent/10 text-small font-medium text-primary">
+                      <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: GROUP_HEX[g.color] || GROUP_HEX.gray }}></span>
+                      {groupName(g)}
+                      <button type="button" onClick={() => setB({ group: null })} aria-label={t('bkGroupClear')} title={t('bkGroupClear')}
+                        className="w-6 h-6 rounded-full text-secondary hover:text-primary hover:bg-subtle flex items-center justify-center"><i className="fa-solid fa-xmark text-micro"></i></button>
+                    </span>
+                  </div>
+                );
+              })()}
               <div className={`grid grid-cols-3 sm:grid-cols-4 gap-1.5 ${bk.err === 'cat' ? 'rounded-xl ring-2 ring-expense/40 p-1' : ''}`}>
                 {shown.map(c => {
                   const on = bk.cat === c;
@@ -381,7 +399,7 @@
                     </button>
                   );
                 })}
-                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? groupForKind(curKind) : '', paidNow: true })}
+                <button type="button" onClick={() => setB({ cat: '__new', autoNew: false, newName: bk.q.trim() || bk.newName, kind: curKind, newGroup: type === 'expenses' ? inGroup || groupForKind(curKind) : '', paidNow: true })}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1.5 py-2 border border-dashed transition ${bk.cat === '__new' ? 'border-accent bg-accent/10' : 'border-strong'}`}>
                   <span className="w-[30px] h-[30px] rounded-[9px] bg-subtle flex items-center justify-center text-secondary"><i className="fa-solid fa-plus text-small"></i></span>
                   <span className="text-small text-secondary">{t('bkNew')}</span>

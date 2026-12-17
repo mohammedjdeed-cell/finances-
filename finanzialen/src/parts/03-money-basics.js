@@ -55,6 +55,33 @@
       const ms = m ? parseInt(m[1], 36) : NaN;
       return ms > 1.5e12 && ms < 4e12 ? ms : null;
     };
+    // A category card lists what was bought, not its items: newest first (same day: the one typed in
+    // last first), one section per day, entries without a day at the end. Long lists show the newest
+    // PURCHASES_SHOW and say how many more there are; up to PURCHASES_ALL they show whole (hiding one
+    // or two rows behind a button saves nothing). Day totals always count the whole day.
+    const PURCHASES_SHOW = 6, PURCHASES_ALL = 8;
+    const byNewest = (a, b) => (!!a.undated - !!b.undated) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)
+      || (txCreatedAt(b.id) || 0) - (txCreatedAt(a.id) || 0);
+    const purchaseDays = (entries, expanded = false) => {
+      const all = (entries || []).slice().sort(byNewest);
+      const show = expanded || all.length <= PURCHASES_ALL ? all.length : PURCHASES_SHOW;
+      const totals = {}, counts = {};
+      all.forEach(x => { const k = x.undated ? '' : x.date; totals[k] = Math.round(((totals[k] || 0) + x.amount) * 100) / 100; counts[k] = (counts[k] || 0) + 1; });
+      const days = [];
+      all.slice(0, show).forEach(x => {
+        const k = x.undated ? '' : x.date;
+        let d = days[days.length - 1];
+        if (!d || d.key !== k) days.push(d = { key: k, items: [], total: totals[k], n: counts[k] });
+        d.items.push(x);
+      });
+      return { days, count: all.length, hidden: all.length - show };
+    };
+    // What a category's purchases add up to per item, biggest first: [[item, total, count], ...].
+    const itemTotals = (entries) => {
+      const by = {};
+      (entries || []).forEach(x => { const e = by[x.cat] || (by[x.cat] = [x.cat, 0, 0]); e[1] = Math.round((e[1] + x.amount) * 100) / 100; e[2]++; });
+      return Object.values(by).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    };
     // An account's balance right now: the real balance last typed in, plus every entry booked to this
     // account since then (income adds, spending takes off). Entries count from the day after the check,
     // or the same day when saved after it, and only once their day has come. Entries made by a transfer

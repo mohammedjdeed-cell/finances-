@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -332,6 +332,33 @@ eq("standard plan", [core.stdPlanFor('groceries', 'modest', 2), core.stdPlanFor(
   eq("adviser: spare month", [b.steps.length, b.spare], [0, 335]);
   const c = core.adviseBudget({ ...base, income: 1500 });
   eq("adviser: still short", [c.steps.map(s => s.kind).join(','), c.short, c.covered], ['limit,limit,limit,plan,sub,save', 228, false]);
+}
+
+// Category cards list purchases: newest first, a section per day, long lists cut with a count
+{
+  const at = (iso) => 'tx' + Date.parse(iso).toString(36) + 'cd34';
+  const e = (id, date, cat, amount, extra = {}) => ({ id, date, cat, amount, type: 'expenses', ...extra });
+  const list = [
+    e(at('2026-12-14T09:00:00Z'), '2026-12-14', 'Furniture', 65),
+    e(at('2026-12-14T18:00:00Z'), '2026-12-14', 'Home electronics', 16),      // same day, typed later: first
+    e(at('2026-12-16T10:00:00Z'), '2026-12-16', 'Household items', 24.6),
+    e('lg_2026_Dez_e_x', '2026-12-01', 'Furniture', 10, { undated: true }),   // no day: last
+  ];
+  const r = core.purchaseDays(list);
+  eq("purchases: days newest first", r.days.map(d => [d.key, d.items.map(x => x.amount), d.total, d.n]),
+    [['2026-12-16', [24.6], 24.6, 1], ['2026-12-14', [16, 65], 81, 2], ['', [10], 10, 1]]);
+  eq("purchases: short list whole", [r.count, r.hidden], [4, 0]);
+  const many = Array.from({ length: 11 }, (_, i) => e(at(`2026-12-${String(i + 1).padStart(2, '0')}T09:00:00Z`), `2026-12-${String(i + 1).padStart(2, '0')}`, 'Groceries', 10 + i));
+  const cut = core.purchaseDays(many);
+  eq("purchases: long list cut", [cut.days.length, cut.days[0].key, cut.hidden, core.PURCHASES_SHOW], [6, '2026-12-11', 5, 6]);
+  eq("purchases: expanded shows all", core.purchaseDays(many, true).hidden, 0);
+  eq("purchases: up to 8 never cut", core.purchaseDays(many.slice(0, core.PURCHASES_ALL)).hidden, 0);
+  // A day split by the cut still shows its whole total
+  const split = [...many.slice(0, 5), e(at('2026-12-06T10:00:00Z'), '2026-12-06', 'Drinks', 5), e(at('2026-12-06T11:00:00Z'), '2026-12-06', 'Drinks', 7),
+    e(at('2026-12-05T11:00:00Z'), '2026-12-05', 'Drinks', 1), e(at('2026-12-05T12:00:00Z'), '2026-12-05', 'Drinks', 2), e(at('2026-12-04T08:00:00Z'), '2026-12-04', 'Drinks', 3)];
+  const s2 = core.purchaseDays(split);
+  eq("purchases: cut day keeps full total", s2.days.map(d => [d.key, d.items.length, d.total, d.n]), [['2026-12-06', 2, 12, 2], ['2026-12-05', 3, 17, 3], ['2026-12-04', 1, 16, 2]]);
+  eq("items: totals biggest first", core.itemTotals(list), [['Furniture', 75, 2], ['Household items', 24.6, 1], ['Home electronics', 16, 1]]);
 }
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
