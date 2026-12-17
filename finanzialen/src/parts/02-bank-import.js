@@ -166,7 +166,51 @@
     // ---- PDF statements (Sparkasse, Volksbank and similar German banks) ----
     // Lines like "17.08.2026 elektr. Überweisung   -79,00" start a booking; the indented lines under it
     // name who was paid. Balance lines ("Kontostand …") and fee notes without an amount are skipped.
+    // ---- Revolut PDF statements (also the consolidated one with every account) ----
+    // "Jul 17, 2026   Amazon   Merchant   -€4.59   €89.42   €0.00   €0.00   €0.00": date, description,
+    // category, amount, balance, then taxes and fees. A long name wraps onto the next line. A title like
+    // "Joint Account (EUR)" starts the table of that account; savings-interest tables are skipped.
+    const REVOLUT_CATS = /\s+(merchant|top[ -]?up|others?|transfers?|refund|chargeback|cashback|atm|exchange|fees?|reward or interest|interest|salary|savings|händler|aufladung|sonstiges|überweisung|erstattung|rückbuchung|geldautomat|umtausch|gebühr|prämie oder zinsen|zinsen)$/i;
+    const readRevolutPdf = (lines) => {
+      const money = '-?\\s?€\\s?[\\d.,]+|-?[\\d.,]+\\s?€';
+      const rowRe = new RegExp(`^((?:[A-Za-zäÄ]{3,}\\.? \\d{1,2}, \\d{4})|(?:\\d{1,2}\\.? [A-Za-zäÄ]{3,}\\.? \\d{4}))\\s+(.+?)\\s+(${money})\\s+(${money})((?:\\s+(?:${money}))*)\\s*$`);
+      const out = [];
+      let section = '', cur = null, inTable = false;
+      lines.forEach(raw => {
+        const line = String(raw || '').replace(/\u00a0/g, ' ').trim();
+        if (!line) return;
+        const sec = /^(.{2,60}?)\s+\(([A-Z]{3})\)$/.exec(line);
+        if (sec) { section = line; cur = null; inTable = !/saving|spar/i.test(sec[1]); return; }
+        if (/^transaction statement \(only interest|^transaktionsauszug \(nur zins/i.test(line)) { inTable = false; cur = null; return; }
+        const m = rowRe.exec(line);
+        if (m && inTable !== false) {
+          const date = parseBankDate(m[1]);
+          let text = m[2].trim(), kind = '';
+          const parts = text.split(/\s{3,}/);
+          const cm = REVOLUT_CATS.exec(text);
+          if (cm) { kind = cm[1]; text = text.slice(0, cm.index).trim(); }
+          else if (parts.length > 1) { kind = parts.pop(); text = parts.join(' '); }
+          const amount = parseBankNumber(m[3].replace(/[€\s]/g, ''));
+          cur = { date, desc: text.replace(/\s+/g, ' '), amount, fee: 0, currency: /\(([A-Z]{3})\)$/.exec(section)?.[1] || 'EUR', state: '',
+            kind: /top.?up|aufladung/i.test(kind) ? 'TOPUP' : /exchange|umtausch/i.test(kind) ? 'EXCHANGE' : kind.toUpperCase(),
+            balance: parseBankNumber(m[4].replace(/[€\s]/g, '')), section };
+          if (date && amount) out.push(cur);
+          return;
+        }
+        // A wrapped name: a short line right under a booking, with no money and no table words.
+        if (cur && line.length <= 40 && !/€|\d{4}|statement|auszug|^total|^gesamt|^date\b|^datum\b|money in|^\/out|generated|erstellt/i.test(line)) {
+          cur.desc = (cur.desc + ' ' + line).slice(0, 120);
+          return;
+        }
+        cur = null;
+      });
+      return out;
+    };
     const readPdfStatement = (lines) => {
+      if (lines.some(l => /revolut/i.test(l))) {
+        const rev = readRevolutPdf(lines);
+        if (rev.length) return rev;
+      }
       const out = [];
       let cur = null;
       const amountRe = /(-?\s?[\d.]+,\d{2})\s*([+-])?$/;

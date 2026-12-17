@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, planNotesCleanup, applyNotesCleanup, undoNotesCleanup");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -266,6 +266,26 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
   eq("notes: applied", [d.tx[0].note, d.tx[0].payee, d.meta.expenses.TEDi.note, Object.keys(d.notes.expenses).length, d.notesUndo.n], ['meat thermometer', 'Amazon', '11/2026: notebooks · pot lid', 0, 7]);
   core.undoNotesCleanup(d);
   eq("notes: undo restores", [d.tx[0].note, d.tx[0].payee, d.tx[9].payee, d.meta.expenses.TEDi.note, d.notes.expenses.TEDi['2026_Nov'].length, d.notesKept], ['amazon items · meat thermometer', undefined, 'Woolworth', undefined, 2, true]);
+}
+
+// Revolut PDF statement (consolidated: one table per account, wrapped names, savings interest skipped)
+{
+  const lines = ["Custom Statement", "Revolut Bank UAB", "Current Accounts Transaction Statements", "Personal Account (EUR)", "Transaction statement",
+    "Money in Tax Other", "Date   Description   Category   Balance   Fees", "/out   withheld taxes  ",
+    "Jul 16, 2026   Payment from ALEX Top up   €100.00   €100.00   €0.00   €0.00   €0.00",
+    "Jul 17, 2026   Card Delivery Fee   Merchant   -€7.99   €92.01   €0.00   €0.00   €7.99",
+    "Jul 30, 2026   Transfer from SAM & Others   €1,050.00   €1,142.01   €0.00   €0.00   €0.00", "ALEX EXAMPLE",
+    "Total   €1,142.01   €0.00   €0.00   €7.99", "Custom Statement", "Jul 15, 2026 - Dec 17, 2026", "Generated on the Dec 17, 2026",
+    "Joint Account (EUR)", "Transaction statement", "Date   Description   Category   Balance   Fees",
+    "Sep 9, 2026   Tedi   Merchant   -€29.00   €71.00   €0.00   €0.00   €0.00",
+    "Savings (EUR)", "Transaction statement (only interest receipt)", "9/7/26 Net Interest Paid for Sep 7, 2026   2.25%   €0.03   €0.00   €0.00   €0.00   €0.03"];
+  const r = core.readPdfStatement(lines);
+  eq("revolut pdf rows", r.map(x => [x.date, x.desc, x.amount, x.kind, x.section]), [
+    ["2026-07-16", "Payment from ALEX", 100, "TOPUP", "Personal Account (EUR)"],
+    ["2026-07-17", "Card Delivery Fee", -7.99, "MERCHANT", "Personal Account (EUR)"],
+    ["2026-07-30", "Transfer from SAM & ALEX EXAMPLE", 1050, "OTHERS", "Personal Account (EUR)"],
+    ["2026-09-09", "Tedi", -29, "MERCHANT", "Joint Account (EUR)"]]);
+  eq("revolut pdf balance", r[2].balance, 1142.01);
 }
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);

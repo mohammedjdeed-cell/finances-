@@ -311,7 +311,7 @@
               <div className="text-title font-semibold text-primary"><i className="fa-solid fa-list-check text-accent me-2"></i>{t('chkCardTitle')}</div>
               <button onClick={() => { dismiss('checkCard'); if (notes) dismiss('notesDone'); }} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle shrink-0"><i className="fa-solid fa-xmark text-small"></i></button>
             </div>
-            <p className="text-small text-secondary leading-snug">{[notes ? t('chkCardNotes', { n: notes }) : '', n ? t('chkCardEntries', { n }) : ''].filter(Boolean).join(' ')}</p>
+            <p className="text-small text-secondary leading-snug">{[notes ? t('chkCardNotes', { n: notes }) : '', n ? t(n === 1 ? 'chkCardEntriesOne' : 'chkCardEntries', { n }) : ''].filter(Boolean).join(' ')}</p>
             <button onClick={() => setCheckOpen(true)} className="px-3 py-1.5 rounded-lg bg-accent text-white text-small font-semibold">{t('chkCardBtn')}</button>
           </section>
         );

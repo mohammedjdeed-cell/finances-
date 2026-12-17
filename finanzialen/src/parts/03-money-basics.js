@@ -366,6 +366,8 @@
 
     // Shops that sell many kinds of things: their entries are worth a second look at which item they're on.
     const MIXED_SHOP_RE = /amazon|\baction\b|\btedi\b|\bkodi\b|^dm$|\bdm[\s-]|rossmann|m[üu]ller|kaufland|ebay|temu|ali\s*(baba|express)|woolworth|tk\s*maxx|primark|\bshein\b/i;
+    // The shop of an entry: its payee, or the item itself when the item is named after a shop ("amazon items").
+    const entryShop = (x) => (x.payee || '').trim() || shopOfName(x.cat);
     const mixedShopEntries = (tx, since, skipCat) => (tx || [])
-      .filter(x => x.type === 'expenses' && !x.checked && x.date >= since && MIXED_SHOP_RE.test((x.payee || '').trim()) && !(skipCat && skipCat(x.cat)))
+      .filter(x => x.type === 'expenses' && !x.checked && x.date >= since && MIXED_SHOP_RE.test(entryShop(x)) && !(skipCat && skipCat(x.cat)))
       .sort((a, b) => b.date.localeCompare(a.date));

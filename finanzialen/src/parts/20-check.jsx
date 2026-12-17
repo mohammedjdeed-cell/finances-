@@ -7,7 +7,7 @@
       const list = useMemo(() => mixedShopEntries(data.tx, since, (c) => !!getMeta('expenses', c).move), [data, since]);
       const byShop = useMemo(() => {
         const m = new Map();
-        list.forEach(x => { const k = x.payee.trim(); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+        list.forEach(x => { const k = entryShop(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
         return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
       }, [list]);
       const nu = data.notesUndo;
