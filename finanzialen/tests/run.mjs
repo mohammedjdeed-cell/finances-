@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -311,6 +311,17 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
 }
 
 eq("standard plan", [core.stdPlanFor('groceries', 'modest', 2), core.stdPlanFor('groceries', 'average', 2), core.stdPlanFor('groceries', 'modest', 1), core.stdPlanFor('clothing', 'modest', 3), core.stdPlanFor('xyz', 'modest', 2)], [420, 560, 280, 85, null]);
+
+{
+  const base = { income: 2500, bills: [{ cat: 'Rent', amount: 1200 }, { cat: 'Netflix', amount: 15, sub: true }], plans: [{ id: 'p1', cat: 'Phone', amount: 300 }],
+    groups: [{ id: 'groceries', target: 500, avg3: 450, std: 420 }, { id: 'leisure', target: 300, avg3: 150, std: 180 }, { id: 'clothing', target: 150, avg3: 200, std: 70 }], save: 200, buffer: 100 };
+  const a = core.adviseBudget(base);
+  eq("adviser: short month", [a.before, a.steps.map(s => [s.kind, s.id, s.to]), a.after], [-165, [['limit', 'leisure', 150], ['limit', 'groceries', 485]], 0]);
+  const b = core.adviseBudget({ ...base, income: 3000 });
+  eq("adviser: spare month", [b.steps.length, b.spare], [0, 335]);
+  const c = core.adviseBudget({ ...base, income: 1500 });
+  eq("adviser: still short", [c.steps.map(s => s.kind).join(','), c.short, c.covered], ['limit,limit,limit,plan,sub,save', 228, false]);
+}
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
 process.exit(failed ? 1 : 0);

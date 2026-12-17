@@ -13,6 +13,7 @@
 
       const [tidyOpen, setTidyOpen] = useState(false);
       const [stdOpen, setStdOpen] = useState(false);
+      const [advOpen, setAdvOpen] = useState(false);
       const [checkOpen, setCheckOpen] = useState(false);
       const handleSettleIou = (id) => {
         mutateWithUndo(d => {
@@ -374,6 +375,7 @@
                   ['fa-icons', iconBusy ? t('askThinking') : `${t('iconsAiTool')}${unmatchedItems().length ? ` (${unmatchedItems().length})` : ''}`, () => suggestIcons(unmatchedItems())],
                   ['fa-file-import', t('importTitle'), openImport],
                   ['fa-broom', t('tdyTitle'), () => setTidyOpen(true)],
+                  ['fa-user-tie', t('advTitle'), () => setAdvOpen(true)],
                   ['fa-scale-balanced', t('spTitle'), () => setStdOpen(true)],
                   ['fa-list-check', t('chkTitle'), () => setCheckOpen(true)],
                   // Learned payees: only once an import has taught some.
@@ -393,6 +395,7 @@
           </div>
           {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
           {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
+          {advOpen && <AdviserSheet onClose={() => setAdvOpen(false)} />}
           {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
         </div>
       );
