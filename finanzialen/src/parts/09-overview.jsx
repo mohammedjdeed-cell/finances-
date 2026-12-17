@@ -12,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, untilPayday, recentTx, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
+        setInsightsOpen, untilPayday, recentTx, txTitle, txLine, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -295,6 +295,27 @@
           </section>
         );
       };
+      // ---- Check list: notes cleanup result + entries from mixed shops (Amazon, DM …) ----
+      const [checkOpen, setCheckOpen] = useState(false);
+      const checkCount = useMemo(() => {
+        const d = new Date(); d.setMonth(d.getMonth() - 6);
+        return mixedShopEntries(data.tx, d.toISOString().slice(0, 10), (c) => !!data.meta.expenses[c]?.move).length;
+      }, [data]);
+      const renderCheck = () => {
+        const notes = data.notesUndo && !dismissed.notesDone ? data.notesUndo.n : 0;
+        const n = dismissed.checkCard ? 0 : checkCount;
+        if (!notes && !n) return null;
+        return (
+          <section className="rounded-card border border-accent/30 bg-accent/[0.06] p-4 space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="text-title font-semibold text-primary"><i className="fa-solid fa-list-check text-accent me-2"></i>{t('chkCardTitle')}</div>
+              <button onClick={() => { dismiss('checkCard'); if (notes) dismiss('notesDone'); }} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle shrink-0"><i className="fa-solid fa-xmark text-small"></i></button>
+            </div>
+            <p className="text-small text-secondary leading-snug">{[notes ? t('chkCardNotes', { n: notes }) : '', n ? t('chkCardEntries', { n }) : ''].filter(Boolean).join(' ')}</p>
+            <button onClick={() => setCheckOpen(true)} className="px-3 py-1.5 rounded-lg bg-accent text-white text-small font-semibold">{t('chkCardBtn')}</button>
+          </section>
+        );
+      };
       const renderAhead = () => {
         if (nowIdx < 0 || dismissed['ahead_' + nowIdx]) return null;
         const ahead = forwardTimeline.slice(nowIdx + 1, nowIdx + 13);
@@ -492,8 +513,8 @@
             <button key={x.id} onClick={() => showItem(x.type, x.cat)} className="w-full grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1 text-start rounded-lg hover:bg-subtle/60">
               <ItemIcon spec={(x.payee && autoIcon(x.payee)) || iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />
               <span className="min-w-0">
-                <span className="block text-body text-primary truncate">{x.payee ? <>{x.payee}<span className="text-tertiary"> · {x.cat}</span></> : x.cat}{x.note ? <span className="text-tertiary"> · {x.note}</span> : null}</span>
-                <span className="block text-small text-tertiary truncate">{[new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), x.who ? whoLabel(x.who) : ''].filter(Boolean).join(' · ')}</span>
+                <span className="block text-body text-primary truncate">{txTitle(x)}</span>
+                <span className="block text-small text-tertiary truncate">{[new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), txLine(x, { acct: false })].filter(Boolean).join(' · ')}</span>
               </span>
               <span className={`font-mono text-body ${x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{x.type === 'incomes' ? '+' : '−'} {fmtCents(x.amount)}</span>
             </button>
@@ -547,6 +568,8 @@
             {renderSetup()}
             {renderTidy()}
             {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
+            {renderCheck()}
+            {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
             {renderInbox()}
             {renderPayday()}
             {renderExtra()}
