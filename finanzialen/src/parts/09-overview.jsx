@@ -12,7 +12,7 @@
         tintFor, dismiss, panel, futureSplit, abWhich, setAbWhich, afterBills, abList, setAbList,
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
-        setInsightsOpen, untilPayday, recentTx, txTitle, txLine, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
+        setInsightsOpen, moneyView, untilPayday, recentTx, txTitle, txLine, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -322,27 +322,26 @@
           </section>
         );
       };
+      // Heads-up: one line on the next 24 months (the mid or chosen case on Plan › Ahead), only when something is coming.
       const renderAhead = () => {
-        if (nowIdx < 0 || dismissed['ahead_' + nowIdx]) return null;
-        const ahead = forwardTimeline.slice(nowIdx + 1, nowIdx + 13);
-        const neg = ahead.find(r => r.endProjectedBalance != null && r.endProjectedBalance < 0);
-        // Regular incomes that stop within the next 12 months, one line per month they stop in.
-        const ends = incomeEndings.groups.filter(g => timelineIndex(g.from.yr, g.from.m) <= nowIdx + 12)
-          .map(g => ({ g, lost: incomeEndings.rows.filter(r => r.from.yr === g.from.yr && r.from.m === g.from.m).reduce((a, r) => a + r.amount, 0) }));
-        if (!neg && !ends.length) return null;
-        const realGap = neg ? null : ahead.find(r => r.realIn < r.realEx - 0.5);
+        const mv = moneyView;
+        if (!mv || nowIdx < 0 || dismissed['ahead_' + nowIdx]) return null;
+        const r = mv.active, nj = mv.noJob;
+        const lab = (i) => ymLabelOf(i <= 0 ? ymAdd(mv.months[0], -1) : mv.months[i - 1], lang);
+        const ends = incomeEndings.groups.filter(g => timelineIndex(g.from.yr, g.from.m) <= nowIdx + 12);
+        if (r.zero == null && !(nj && nj.zero != null) && !ends.length) return null;
+        const lost = ends.reduce((a, g) => a + g.total, 0);
+        const lines = [
+          ends.length ? t('aheadEnds', { amount: fmt(lost), month: monthLabel(ends[ends.length - 1].from.yr, ends[ends.length - 1].from.m) }) : '',
+          r.zero != null ? t('aheadLasts', { month: lab(r.zero - 1) }) : nj && nj.zero != null ? t('aheadJob', { month: lab(nj.zero - 1) }) : t('aheadOk')
+        ].filter(Boolean).join(' ');
         return (
-          <section className="rounded-card border border-warning/40 bg-warning/10 p-4 space-y-2">
+          <section className={`rounded-card border p-4 space-y-1.5 ${r.zero != null ? 'border-warning/40 bg-warning/10' : 'border-subtle bg-surface'}`}>
             <div className="flex items-start justify-between gap-3">
-              <div className="text-title font-semibold text-primary"><i className="fa-solid fa-triangle-exclamation text-warning me-2"></i>{t('aheadTitle')}</div>
+              <p className="text-body text-primary leading-snug"><i className={`fa-solid ${r.zero != null ? 'fa-triangle-exclamation text-warning' : 'fa-chart-line text-accent'} me-2`}></i>{lines}</p>
               <button onClick={() => dismiss('ahead_' + nowIdx)} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle shrink-0"><i className="fa-solid fa-xmark text-small"></i></button>
             </div>
-            <ul className="space-y-1 text-small text-primary leading-snug">
-              {ends.map(({ g, lost }) => <li key={g.from.yr + g.from.m}>{t('aheadIncome', { month: monthLabel(g.from.yr, g.from.m), amount: fmt(lost) })}</li>)}
-              {neg && <li>{t('aheadNeg', { month: monthLabel(neg.year, neg.month), amount: fmt(neg.endProjectedBalance) })}</li>}
-              {!neg && realGap && <li>{t('aheadGap', { month: monthLabel(realGap.year, realGap.month), amount: fmt(realGap.realEx - realGap.realIn) })}</li>}
-            </ul>
-            <button onClick={() => setView('plan')} className="text-small text-accent hover:underline">{t('aheadOpen')}</button>
+            <button onClick={() => setView('health')} className="text-small text-accent hover:underline">{t('aheadOpen')}</button>
           </section>
         );
       };
@@ -540,6 +539,25 @@
         incomeEnd: () => renderIncomeEnd(true), forecast: () => renderForecast(), healthLink: () => renderHealthLink(),
         closeMonth: () => renderCloseMonth(), splitUp: () => renderSplitUp()
       };
+      // To do: setup steps, tidy-up and checks in one row that opens; one item alone shows as it is.
+      const [todoOpen, setTodoOpen] = useState(false);
+      const renderTodo = () => {
+        const items = [['setup', renderSetup()], ['tidy', renderTidy()], ['check', renderCheck()], ['data', renderDataCheck()]].filter(([, el]) => el);
+        if (!items.length) return null;
+        if (items.length === 1) return items[0][1];
+        return (
+          <div className="space-y-3">
+            <button type="button" onClick={() => setTodoOpen(o => !o)} aria-expanded={todoOpen}
+              className="w-full card min-h-[48px] px-4 flex items-center gap-3 text-start hover:bg-subtle/60">
+              <i className="fa-solid fa-list-check text-accent"></i>
+              <span className="text-body font-semibold text-primary">{t('todoTitle', { n: items.length })}</span>
+              <span className="flex-1 min-w-0 truncate text-small text-tertiary">{items.map(([k]) => t('todo_' + k)).join(' · ')}</span>
+              <i className={`fa-solid fa-chevron-down text-small text-tertiary transition-transform ${todoOpen ? 'rotate-180' : ''}`}></i>
+            </button>
+            {todoOpen && <div className="space-y-3 pop-in">{items.map(([k, el]) => <React.Fragment key={k}>{el}</React.Fragment>)}</div>}
+          </div>
+        );
+      };
       const insights = ovOrder.filter(k => cards[k] && !ovHidden[k]);
       return (
         <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
@@ -571,42 +589,18 @@
                 </div>
               </section>
             )}
-            {renderSetup()}
-            {renderTidy()}
+            {renderTodo()}
             {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
             {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
             {advOpen && <AdviserSheet onClose={() => setAdvOpen(false)} />}
-            {renderCheck()}
             {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
             {renderInbox()}
             {renderPayday()}
-            {renderExtra()}
             {renderAhead()}
             {renderBeforePayday()}
           </div>
           <div className="space-y-4 min-w-0">
             {renderRecent()}
-            <div className="grid grid-cols-4 gap-2">
-              {quick.map(([icon, label, fn]) => (
-                <button key={label} onClick={fn} className="card py-3 flex flex-col items-center gap-1.5 hover:bg-subtle active:scale-[.98] transition">
-                  <span className="w-9 h-9 rounded-full bg-subtle flex items-center justify-center text-primary"><i className={`fa-solid ${icon} text-body`}></i></span>
-                  <span className="text-small font-medium text-primary">{label}</span>
-                </button>
-              ))}
-            </div>
-            {insights.length > 0 && (
-              <div className="space-y-4">
-                <button onClick={() => setInsightsOpen(o => !o)} aria-expanded={insightsOpen}
-                  className="w-full flex items-center justify-between card px-4 py-3 text-title font-semibold text-primary">
-                  <span><i className="fa-solid fa-layer-group me-2 text-secondary"></i>{t('moreInsights')}</span>
-                  <span className="text-small text-tertiary font-normal">{insights.length} <i className={`fa-solid fa-chevron-down ms-1 transition-transform ${insightsOpen ? 'rotate-180' : ''}`}></i></span>
-                </button>
-                {insightsOpen && <div className="space-y-4 pop-in">{insights.map(k => <React.Fragment key={k}>{cards[k]()}</React.Fragment>)}</div>}
-              </div>
-            )}
-            <button onClick={() => setArrangeOpen(true)} className="w-full py-2 rounded-xl border border-dashed border-strong text-small text-secondary hover:text-primary">
-              <i className="fa-solid fa-sliders me-2"></i>{t('ovArrange')}
-            </button>
           </div>
         </div>
       );

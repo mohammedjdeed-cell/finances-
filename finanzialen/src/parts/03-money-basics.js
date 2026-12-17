@@ -451,3 +451,41 @@
       const short = gap < 0 ? r2(-gap) : 0;
       return { before, after: gap, steps, short, covered: short > 0 && buffer >= short, spare: gap > 0 ? gap : 0 };
     };
+
+    // ---- Plan ahead: what-if cases on top of the month plan ----
+    // A future income (a new job) with its own amount and start in each case, how much the household goes
+    // over its limits each month, and a raise on the salaries from a month on. Kept in state.whatIf.
+    const WHATIF_CASES = ['worst', 'mid', 'best'];
+    const isYm = (v) => typeof v === 'string' && /^\d{4}-\d{2}$/.test(v);
+    const cleanWhatIf = (raw) => {
+      const r = raw && typeof raw === 'object' ? raw : {};
+      const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
+      const cases = {};
+      WHATIF_CASES.forEach(k => {
+        const c = r.cases && typeof r.cases[k] === 'object' && r.cases[k] ? r.cases[k] : {};
+        cases[k] = { pay: num(c.pay, 0, 20000) ?? 0, start: isYm(c.start) ? c.start : '', over: num(c.over, 0, 5000), raise: num(c.raise, 0, 100) ?? 0 };
+      });
+      return { on: r.on === true, name: typeof r.name === 'string' ? r.name.slice(0, 40) : '', active: WHATIF_CASES.includes(r.active) ? r.active : 'mid',
+        raiseFrom: isYm(r.raiseFrom) ? r.raiseFrom : '', cases };
+    };
+    // Values a case really uses: over = null follows the household's own average (worst a bit more, best none).
+    const whatIfCase = (w, k, autoOver) => {
+      const c = (w && w.cases && w.cases[k]) || { pay: 0, start: '', over: null, raise: 0 };
+      const step = (v) => Math.round(v / 25) * 25;
+      const over = c.over != null ? c.over : k === 'worst' ? step(autoOver * 1.5) : k === 'best' ? 0 : step(autoOver);
+      return { pay: w && w.on ? c.pay : 0, start: c.start, over, raise: c.raise || 0 };
+    };
+    // Month-end balances from start, one per month in months ('YYYY-MM'), nets = the plan's own result per month.
+    const runScenario = ({ start, months, nets, pay = 0, payFrom = '', over = 0, raise = 0, raiseFrom = '', salaryBase = 0 }) => {
+      let b = start;
+      const bal = [round2(start)], net = [];
+      months.forEach((ym, i) => {
+        let n = (nets[i] || 0) - over;
+        if (pay > 0 && payFrom && ym >= payFrom) n += pay;
+        if (raise > 0 && raiseFrom && ym >= raiseFrom) n += salaryBase * raise / 100;
+        n = round2(n); net.push(n); b = round2(b + n); bal.push(b);
+      });
+      let low = 0; bal.forEach((v, i) => { if (v < bal[low]) low = i; });
+      const zero = bal.findIndex(v => v < 0);
+      return { bal, net, low, zero: zero < 0 ? null : zero, end: bal[bal.length - 1] };
+    };

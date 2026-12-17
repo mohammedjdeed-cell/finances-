@@ -162,14 +162,6 @@
         renderReview, renderAiTips, renderDataCheck,
       } = useContext(AppContext);
 
-      const addWish = () => {
-        const amount = Math.round((parseFloat(String(wishAmount).replace(',', '.')) || 0) * 100) / 100;
-        if (!wishName.trim()) return;
-        mutate(d => { d.wishlist.push({ id: 'w' + Date.now().toString(36), name: wishName.trim(), amount, added: new Date().toISOString(), status: 'wait', decided: null }); });
-        setWishName(''); setWishAmount('');
-      };
-      const decideWish = (id, status) => mutate(d => { const w = d.wishlist.find(x => x.id === id); if (w) { w.status = status; w.decided = new Date().toISOString(); } });
-      const removeWish = (id) => mutate(d => { d.wishlist = d.wishlist.filter(x => x.id !== id); });
       // Each topic is its own card, so the page can spread over two columns on wide screens.
       const renderHealth = (only) => {
         const h = health;
@@ -416,6 +408,32 @@
           </>
         );
       };
+      // Looking back: last month, the trend, the safety net and what's regular. (Plan › Ahead looks forward.)
+      const h = health;
+      return (
+        <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
+          <div className="space-y-4 min-w-0">
+            {renderHealth(['fa-chart-pie', 'fa-chart-column'])}
+          </div>
+          <div className="space-y-4 min-w-0">
+            {renderHealth(['fa-umbrella', 'fa-calendar-days', ...(h && h.debts.length ? ['fa-hand-holding-dollar'] : [])])}
+          </div>
+        </div>
+      );
+    }
+
+
+    // The 72-hour wishlist (lives in More).
+    function WishlistCard() {
+      const { t, data, mutate, fmt, panel, WISH_WAIT, setWishName, wishName, setWishAmount, wishAmount } = useContext(AppContext);
+      const addWish = () => {
+        const amount = Math.round((parseFloat(String(wishAmount).replace(',', '.')) || 0) * 100) / 100;
+        if (!wishName.trim()) return;
+        mutate(d => { d.wishlist.push({ id: 'w' + Date.now().toString(36), name: wishName.trim(), amount, added: new Date().toISOString(), status: 'wait', decided: null }); });
+        setWishName(''); setWishAmount('');
+      };
+      const decideWish = (id, status) => mutate(d => { const w = d.wishlist.find(x => x.id === id); if (w) { w.status = status; w.decided = new Date().toISOString(); } });
+      const removeWish = (id) => mutate(d => { d.wishlist = d.wishlist.filter(x => x.id !== id); });
       const renderWishlist = () => {
         const now = Date.now();
         const open = data.wishlist.filter(x => x.status === 'wait');
@@ -458,20 +476,5 @@
         ));
       };
 
-      return (
-        <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
-          <div className="space-y-4 min-w-0">
-            {renderReview(true)}
-            {renderHealth(['fa-umbrella', 'fa-chart-column', 'fa-piggy-bank', 'fa-scale-balanced', 'fa-chart-line'])}
-            <div className="lg:hidden space-y-4">{renderHealth(['fa-chart-pie', 'fa-calendar-days', 'fa-hand-holding-dollar'])}</div>
-          </div>
-          <div className="space-y-4 min-w-0">
-            {renderAiTips()}
-            {renderDataCheck()}
-            {renderWishlist()}
-            <div className="hidden lg:block space-y-4">{renderHealth(['fa-chart-pie', 'fa-hand-holding-dollar', 'fa-calendar-days'])}</div>
-          </div>
-        </div>
-      );
+      return renderWishlist();
     }
-

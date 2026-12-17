@@ -276,7 +276,8 @@
           .map(w => ({ id: w.id, name: w.name, amount: typeof w.amount === 'number' ? w.amount : 0,
             added: typeof w.added === 'string' ? w.added : new Date().toISOString(),
             status: ['wait', 'bought', 'skipped'].includes(w.status) ? w.status : 'wait', decided: typeof w.decided === 'string' ? w.decided : null })),
-        values: {}
+        values: {},
+        whatIf: cleanWhatIf(raw?.whatIf)
       };
 
       const sourceMeta = (type, cat) => {

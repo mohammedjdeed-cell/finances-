@@ -119,7 +119,7 @@
   [data-theme="dark"] main .card { box-shadow: none; }
 
   /* One UI–style layer: big title area for one-handed reach, floating tab bar. */
-  .oneui-hero { height: clamp(116px, 21vh, 200px); display: flex; flex-direction: column; justify-content: flex-end; padding: 0 6px 18px; }
+  .oneui-hero { height: clamp(84px, 12vh, 128px); display: flex; flex-direction: column; justify-content: flex-end; padding: 0 6px 18px; }
   .oneui-hero-title { font-size: clamp(30px, 8.6vw, 38px); font-weight: 650; letter-spacing: -0.03em; line-height: 1.05; color: rgb(var(--text-primary)); }
   .oneui-hero-sub { margin-top: 6px; font-size: theme('fontSize.body'); color: rgb(var(--text-secondary)); }
   [dir="rtl"] .oneui-hero-title { letter-spacing: 0; }
