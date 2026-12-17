@@ -381,7 +381,7 @@
         const has = (type, ok) => data.categories[type].some(c => { const n = getNode(type, c, p.yr, p.m); return (n.budget > 0 || n.actual > 0) && ok(c); });
         const groupKind = (c) => (data.groups.find(g => g.id === getMeta('expenses', c).bracket) || {}).kind;
         const steps = [
-          ['payday', 'fa-calendar-day', Number.isInteger(data.payday), () => setView('more')],
+          ['payday', 'fa-calendar-day', Number.isInteger(data.payday) || salaryDays(data).length > 0, () => setView('more')],
           ['income', 'fa-arrow-down', has('incomes', () => true), () => { setMonthPane('incomes'); setView('month'); }],
           ['bills', 'fa-file-invoice', has('expenses', c => groupKind(c) === 'fixed'), () => { setMonthPane('expenses'); setView('month'); }],
           ['limit', 'fa-basket-shopping', data.groups.some(g => g.kind === 'variable' && getTarget(g.id, p.yr, p.m) > 0), () => { setMonthPane('expenses'); setView('month'); }],

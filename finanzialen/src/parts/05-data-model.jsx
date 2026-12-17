@@ -124,7 +124,10 @@
       ...(typeof src.born === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.born) ? { born: src.born } : {}),
       ...(src.keep === true ? { keep: true } : {}),
       // One standing note on the item (what it is for, account numbers, contract end …).
-      ...(typeof src.note === 'string' && src.note.trim() ? { note: src.note.trim().slice(0, 600) } : {}) });
+      ...(typeof src.note === 'string' && src.note.trim() ? { note: src.note.trim().slice(0, 600) } : {}),
+      // Income only: a salary runs on every month until salaryEnd (last month paid), if set.
+      ...(src.salary === true ? { salary: true } : {}),
+      ...(typeof src.salaryEnd === 'string' && /^\d{4}-\d{2}$/.test(src.salaryEnd) ? { salaryEnd: src.salaryEnd } : {}) });
 
     // Tidy up: moves every entry, plan, note, rule and amount of item `from` into item `to` (made in group
     // `gid` when missing), keeps the old name as the payee of its entries (unless it's a kind of thing, not
@@ -463,6 +466,7 @@
         const prevEnd = savedEndYear > TIMELINE[TIMELINE.length - 1].yr ? LAST_TIMELINE_KEY // another device already looks further ahead
           : TIMELINE.some(x => timelineKey(x.yr, x.m) === raw.calendarEnd) ? raw.calendarEnd : OLD_LAST_KEY;
         extendOpenPlans(state, TIMELINE, TIMELINE.findIndex(x => timelineKey(x.yr, x.m) === prevEnd));
+        fillSalaries(state, TIMELINE, TIMELINE.findIndex(x => x.yr === new Date().getFullYear() && x.m === ALL_MONTHS[new Date().getMonth()]));
         Object.keys(raw.values).filter(y => !YEARS.includes(+y)).forEach(y => { state.values[y] = raw.values[y]; });
         Object.keys(state.targets).forEach(gid => Object.keys(raw.targets?.[gid] || {})
           .filter(y => !YEARS.includes(+y)).forEach(y => { state.targets[gid][y] = raw.targets[gid][y]; }));

@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, planNotesCleanup, applyNotesCleanup, undoNotesCleanup");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, planNotesCleanup, applyNotesCleanup, undoNotesCleanup");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -195,6 +195,27 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
   eq("payday setting is used", core.planDueDay({ payday: 26 }), 25);
   eq("before payday: plans are for this month", core.planMonthIdx({}, 7, new Date(2026, 11, 23)), 7);
   eq("from payday on: plans are for next month", core.planMonthIdx({}, 7, new Date(2026, 11, 24)), 8);
+
+  // Two paychecks: the next money day is whichever salary comes first.
+  const two = { categories: { incomes: ["Job A", "Job B", "Sperrkonto"] }, meta: { incomes: {
+    "Job A": { salary: true, payDay: 1 }, "Job B": { salary: true, payDay: 15 }, "Sperrkonto": { payDay: 3 } } }, values: {} };
+  eq("salary days", core.salaryDays(two), [1, 15]);
+  eq("next pay: before the 15th", core.nextPayOf(two, new Date(2027, 0, 5)), { day: 15, off: 0 });
+  eq("next pay: after the 15th it's the 1st next month", core.nextPayOf(two, new Date(2027, 0, 20)), { day: 1, off: 1 });
+  eq("no salaries: main payday", core.nextPayOf({ payday: 24 }, new Date(2027, 0, 20)), { day: 24, off: 0 });
+  const ended = { ...two, meta: { incomes: { ...two.meta.incomes, "Job B": { salary: true, payDay: 15, salaryEnd: "2026-12" } } } };
+  eq("an ended salary no longer counts", core.nextPayOf(ended, new Date(2027, 0, 5)), { day: 1, off: 1 });
+
+  // Salaries run on: empty months ahead get the usual amount (median of the last 3), up to the last month.
+  const tl = [{ yr: 2026, m: "Okt" }, { yr: 2026, m: "Nov" }, { yr: 2026, m: "Dez" }, { yr: 2027, m: "Jan" }, { yr: 2027, m: "Feb" }, { yr: 2027, m: "Mrz" }];
+  const nd = (b, a) => ({ budget: b, actual: a });
+  const sal = { categories: { incomes: ["Job"] }, meta: { incomes: { Job: { salary: true, payDay: 25, salaryEnd: "2027-02" } } },
+    values: { 2026: { incomes: { Job: { Okt: nd(0, 2000), Nov: nd(0, 3500), Dez: nd(0, 2100) } } },
+      2027: { incomes: { Job: { Jan: nd(0, 0), Feb: nd(2400, 0), Mrz: nd(2100, 0) } } } } };
+  core.fillSalaries(sal, tl, 3);
+  eq("salary: empty month filled with the median (a bonus month doesn't count)", sal.values[2027].incomes.Job.Jan.budget, 2100);
+  eq("salary: a planned raise stays", sal.values[2027].incomes.Job.Feb.budget, 2400);
+  eq("salary: nothing after the last month", sal.values[2027].incomes.Job.Mrz.budget, 0);
 }
 
 // History keeps no trace of deleted receipts
