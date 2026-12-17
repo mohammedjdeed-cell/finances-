@@ -216,7 +216,7 @@
               {up.limitSum > 0 && (
                 <div className="mt-1 text-small text-secondary">{t('freeLimitsLine', { amount: fmt(up.limitSum), day: fmt(up.perDayLimits) })}</div>
               )}
-              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : up.saveSum > 0 ? t('freeOverSave', { amount: fmt(-up.free) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
+              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
               {short && up.left >= 0 && up.limits.length > 0 && (
                 <button type="button" onClick={() => setStdOpen(true)} className="mt-1.5 text-small text-accent hover:underline"><i className="fa-solid fa-scale-balanced me-1.5"></i>{t('spOpen')}</button>
               )}
@@ -242,7 +242,6 @@
                   ))}
                 </div>
               )}
-              {up.saveSum > 0 && line(t('freeSaveRule', { pct: data.health.savePct, income: fmt(up.saveIncome) }), up.saveSum, '− ', 'text-expense')}
               {sub(t('freeTitle'), up.free, short)}
             </div>
             <div className="flex items-center justify-between gap-2 flex-wrap">
