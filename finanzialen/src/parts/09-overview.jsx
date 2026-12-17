@@ -186,6 +186,7 @@
       const dayText = (d) => d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
       const [freeOpen, setFreeOpen] = useState(false);
       const [asideOpen, setAsideOpen] = useState(false);
+      const [stdOpen, setStdOpen] = useState(false);
       // Free money: what you can spend today without touching a bill, a plan, a spending limit or savings.
       const renderPayday = () => {
         if (!up) return null;
@@ -215,7 +216,10 @@
               {up.limitSum > 0 && (
                 <div className="mt-1 text-small text-secondary">{t('freeLimitsLine', { amount: fmt(up.limitSum), day: fmt(up.perDayLimits) })}</div>
               )}
-              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
+              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : up.saveSum > 0 ? t('freeOverSave', { amount: fmt(-up.free) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
+              {short && up.left >= 0 && up.limits.length > 0 && (
+                <button type="button" onClick={() => setStdOpen(true)} className="mt-1.5 text-small text-accent hover:underline"><i className="fa-solid fa-scale-balanced me-1.5"></i>{t('spOpen')}</button>
+              )}
             </div>
             <div className="rounded-xl bg-subtle/60 px-3.5 py-3 space-y-1.5">
               {line(up.real ? t('upMoneyReal') : t('upMoneyApp'), up.money, '', 'text-primary')}
@@ -252,7 +256,7 @@
                   ))}
                 </div>
               )}
-              {up.saveSum > 0 && line(t('freeSave'), up.saveSum, '− ', 'text-expense')}
+              {up.saveSum > 0 && line(t('freeSaveRule', { pct: data.health.savePct, income: fmt(up.saveIncome) }), up.saveSum, '− ', 'text-expense')}
               {sub(t('freeTitle'), up.free, short)}
             </div>
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -568,6 +572,7 @@
             {renderSetup()}
             {renderTidy()}
             {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
+            {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
             {renderCheck()}
             {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
             {renderInbox()}

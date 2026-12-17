@@ -371,3 +371,23 @@
     const mixedShopEntries = (tx, since, skipCat) => (tx || [])
       .filter(x => x.type === 'expenses' && !x.checked && x.date >= since && MIXED_SHOP_RE.test(entryShop(x)) && !(skipCat && skipCat(x.cat)))
       .sort((a, b) => b.date.localeCompare(a.date));
+
+    // Standard plan: monthly limits for the day-to-day groups, from what households in Germany really
+    // spend (Destatis, Laufende Wirtschaftsrechnungen 2025, couples without children: food 533, clothes 124,
+    // home 196, health 160, leisure 404 + eating out 317, transport 542 € a month). "Modest" is about two
+    // thirds of that, for a household living on one or two smaller incomes. Scaled by household size with
+    // the OECD scale (1 adult 1.0, each further person 0.5, a child 0.3; a couple is 1.5).
+    const STD_PLAN = {
+      groceries: { modest: 420, average: 560 },
+      personal: { modest: 70, average: 160 },
+      clothing: { modest: 70, average: 125 },
+      household: { modest: 100, average: 195 },
+      leisure: { modest: 180, average: 400 },
+      transport: { modest: 100, average: 250 },
+    };
+    const stdPlanFor = (gid, level, size) => {
+      const base = STD_PLAN[gid];
+      if (!base) return null;
+      const oecd = size <= 1 ? 1 : 1.5 + Math.max(0, size - 2) * 0.3;
+      return Math.round(base[level] * oecd / 1.5 / 5) * 5;
+    };
