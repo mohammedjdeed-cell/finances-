@@ -6013,6 +6013,23 @@
                 false,
                 recurringForm.every
               )}
+              {activeEditCat && (() => {
+                      // Entries dated in a month that hasn't started (old imports, a wrong year): offer to remove them.
+                      const { type, cat } = activeEditCat;
+                      const ahead = data.tx.filter(x => x.type === type && x.cat === cat && (() => { const p = dateToMonth(x.date); return p && monthStatus(p.yr, p.m) === 'future'; })());
+                      if (!ahead.length) return null;
+                      return (
+                        <div className="rounded-lg bg-warning/10 border border-warning/30 px-2.5 py-2 space-y-1.5">
+                          <p className="text-small text-warning-ink"><i className="fa-solid fa-clock me-1"></i>{t('pmAheadList', { n: ahead.length, list: ahead.map(x => `${x.date.split('-').reverse().join('.')} ${fmtCents(x.amount)}`).join(', ') })}</p>
+                          <button type="button" onClick={() => mutateWithUndo(d => {
+                            const ids = new Set(ahead.map(x => x.id));
+                            d.tx.filter(x => ids.has(x.id)).forEach(x => applyTx(d, x, -1));
+                            d.tx = d.tx.filter(x => !ids.has(x.id));
+                          }, t('pmAheadDone', { n: ahead.length }))} className="text-small font-semibold text-expense hover:underline">
+                            <i className="fa-solid fa-trash-can me-1"></i>{t('pmAheadRemove', { n: ahead.length })}</button>
+                        </div>
+                      );
+                    })()}
               {recurringForm.perMonthOn && activeEditCat && (() => {
                 const { type, cat } = activeEditCat;
                 const [a, b] = rangeIndexes(recurringForm.from, recurringForm.until);
@@ -6049,7 +6066,6 @@
                       })}
                     </div>
                     <p className="text-small text-tertiary">{t('pmHint')}</p>
-                    {months.some(({ yr, m }) => monthStatus(yr, m) === 'future' && getNode(type, cat, yr, m).actual > 0) && <p className="text-small text-warning-ink"><i className="fa-solid fa-clock me-1"></i>{t('pmAheadHint')}</p>}
                   </div>
                 );
               })()}
