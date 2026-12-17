@@ -232,6 +232,8 @@
           })),
         imported: Array.isArray(raw?.imported) ? raw.imported.filter(k => typeof k === 'string') : [],
         // Bank lines from an import that still wait for an item (sorted later from Today).
+        // Own transfers whose other account you picked once at import ("To <your name>" -> Sparkasse).
+        moveTo: raw?.moveTo && typeof raw.moveTo === 'object' ? Object.fromEntries(Object.entries(raw.moveTo).filter(([k, v]) => typeof v === 'string')) : {},
         inbox: Array.isArray(raw?.inbox) ? raw.inbox.filter(x => x && typeof x.id === 'string' && typeof x.date === 'string' && typeof x.amount === 'number') : [],
         // Change history: when which amount was changed, by whom (newest last).
         log: pruneDeletedFromLog((Array.isArray(raw?.log) ? raw.log : []).filter(e => e && typeof e.t === 'string' && typeof e.k === 'string'), Array.isArray(raw?.tx) ? raw.tx.filter(x => x && typeof x.id === 'string') : []).slice(-LOG_MAX),
@@ -264,7 +266,11 @@
         transfers: (Array.isArray(raw?.transfers) ? raw.transfers : [])
           .filter(x => x && typeof x.id === 'string' && typeof x.amount === 'number' && typeof x.date === 'string')
           .map(x => ({ id: x.id, date: x.date, amount: x.amount, from: typeof x.from === 'string' ? x.from : '', to: typeof x.to === 'string' ? x.to : '',
-            note: typeof x.note === 'string' ? x.note : '', moved: !!x.moved })),
+            note: typeof x.note === 'string' ? x.note : '', moved: !!x.moved,
+            ...(typeof x.txId === 'string' ? { txId: x.txId } : {}),
+            // Imported moves: each side's balance moves only if the booking is newer than that account's last check.
+            ...(typeof x.movedFrom === 'boolean' ? { movedFrom: x.movedFrom } : {}), ...(typeof x.movedTo === 'boolean' ? { movedTo: x.movedTo } : {}),
+            ...(typeof x.importKey === 'string' ? { importKey: x.importKey } : {}) })),
         wishlist: (Array.isArray(raw?.wishlist) ? raw.wishlist : [])
           .filter(w => w && typeof w.id === 'string' && typeof w.name === 'string')
           .map(w => ({ id: w.id, name: w.name, amount: typeof w.amount === 'number' ? w.amount : 0,

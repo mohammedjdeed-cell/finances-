@@ -209,7 +209,7 @@
     const readPdfStatement = (lines) => {
       if (lines.some(l => /revolut/i.test(l))) {
         const rev = readRevolutPdf(lines);
-        if (rev.length) return rev;
+        if (rev.length) { rev.holder = pdfHolder(lines); return rev; }
       }
       const out = [];
       let cur = null;
@@ -383,4 +383,111 @@
         .filter(w => !/^(sagt|danke|card|karte|kartenzahlung|lastschrift|zahlung|payment|to|from|an|am|im|in|der|die|das|von|gmbh|ag|se|kg|ug|co)$/i.test(w));
       const name = words.slice(0, 2).join(' ').slice(0, 30);
       return name ? name.replace(/\S+/g, w => w.length <= 3 && w === w.toUpperCase() ? w : w[0].toUpperCase() + w.slice(1).toLowerCase()) : '';
+    };
+
+    // ---- Own money moves and matching (pure, tested in tests/run.mjs) ----
+    // The account holder printed at the top of a PDF statement ("ALEX STONE"), for telling
+    // your own name apart from relatives who share a first name or a surname.
+    const pdfHolder = (lines) => {
+      const i = (lines || []).findIndex(l => /^(generated on|erstellt am)/i.test(String(l || '').trim()));
+      const n = i < 0 ? '' : String(lines[i + 1] || '').trim();
+      return /^[\p{L}][\p{L}' .-]{1,60}$/u.test(n) && n.split(/\s+/).length >= 2 && n.split(/\s+/).length <= 5 ? n : '';
+    };
+    const nameTokens = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^\p{L}]+/u).filter(Boolean);
+    // "Transfer to SAM RIVER & ALEX STONE" -> ['SAM RIVER', 'ALEX STONE']
+    const transferNames = (desc) => {
+      const m = /^(?:transfer\s+(?:to|from)|payment\s+from|überweisung\s+(?:an|von)|to|from|an|von)\s+(.+)$/i.exec(String(desc || '').trim());
+      return m ? m[1].split(/\s*(?:&|\+|,|\band\b|\bund\b)\s*/i).map(s => s.trim()).filter(Boolean) : [];
+    };
+    // Surnames: the holder's surname belongs to whichever member has the holder's first name.
+    const memberNames = (members, holder) => {
+      const h = nameTokens(holder), me = nameTokens(members && members.me), pt = nameTokens(members && members.partner);
+      const last = (t) => t.length > 1 ? t[t.length - 1] : '';
+      return {
+        me: { first: me[0] || '', last: last(me) || (h[0] && h[0] === me[0] ? last(h) : '') },
+        partner: { first: pt[0] || '', last: last(pt) || (h[0] && h[0] === pt[0] ? last(h) : '') },
+      };
+    };
+    // 'me' | 'partner' | '' for a person's name. First name must lead; a known surname must be there too,
+    // so another Alex or a relative named Stone isn't taken for you.
+    const personOfName = (name, members, holder) => {
+      const t = nameTokens(name);
+      if (!t.length) return '';
+      const n = memberNames(members, holder);
+      for (const who of ['me', 'partner']) {
+        const p = n[who];
+        if (p.first && t[0] === p.first && (!p.last || t.length === 1 || t.includes(p.last))) return who;
+      }
+      return '';
+    };
+    const OWN_POT_RE = /\b(joint|gemeinsam|vault|pocket|savings|spartasche|sparkonto|tagesgeld)\b/i;
+    // A line that moves money between the household's own accounts (not income or spending).
+    const isOwnTransferLine = (line, members, holder) => {
+      if (line.mm) return line.kind === 'TRANSFER';
+      const topup = /TOPUP|TOP-UP|TOP UP|AUFLADUNG/.test(line.kind || '') || /top-?up|aufladung/i.test(line.desc || '');
+      if (line.kind && !topup && !/TRANSFER|ÜBERWEISUNG|UEBERWEISUNG|UMBUCHUNG|^OTHERS?$|^SONSTIGE/.test(line.kind)) return false;
+      const names = transferNames(line.desc);
+      if (names.length) {
+        const who = names.map(x => personOfName(x, members, holder));
+        if (who.every(Boolean)) return true;
+        if (topup) return false; // "Payment from PAYBACK", a relative paying in
+      }
+      return topup || OWN_POT_RE.test(line.desc || '');
+    };
+    // Whose account this is, from its name: 'joint' | 'me' | 'partner' | ''.
+    const accountOwner = (a, members, holder) => {
+      if (/joint|gemeinsam|مشترك/i.test(a.name)) return 'joint';
+      const t = nameTokens(a.name), n = memberNames(members, holder);
+      for (const who of ['me', 'partner']) if ((n[who].first && t.includes(n[who].first)) || (n[who].last && t.includes(n[who].last))) return who;
+      return '';
+    };
+    // The person's account at this bank. A nickname ("Revolut Bunny") is found as the one account
+    // at the bank that belongs to nobody else.
+    const accountForPerson = (who, accounts, bankRe, members, holder, not) => {
+      const pool = (accounts || []).filter(a => a.kind !== 'cash' && a.id !== not);
+      const mine = pool.filter(a => accountOwner(a, members, holder) === who);
+      let hit = mine.find(a => bankRe.test(a.name) && a.kind !== 'savings');
+      // Only when the person has no account at this bank under their own name.
+      if (!hit && who !== 'joint' && !(accounts || []).some(a => bankRe.test(a.name) && a.kind !== 'savings' && accountOwner(a, members, holder) === who)) {
+        const rest = pool.filter(a => bankRe.test(a.name) && a.kind !== 'savings' && !accountOwner(a, members, holder));
+        if (rest.length === 1) hit = rest[0];
+      }
+      hit = hit || mine.find(a => bankRe.test(a.name)) || (mine.length === 1 ? mine[0] : null);
+      return hit ? hit.id : '';
+    };
+    const GENERIC_CAT_RE = /^(other|others|sonstiges|sonstige|andere|misc|أخرى|اخرى)$/i;
+    // Several bank lines from one shop that you typed in as ONE entry (e.g. 7 small streaming charges
+    // entered as €32 under Other): lines [{i, date, amount, desc}], txs = hand entries.
+    // Returns [{txId, lines: [i...], sum}] and never uses an entry twice.
+    const sumMatches = (lines, txs, used) => {
+      const taken = used || new Set(), out = [];
+      const groups = {};
+      lines.forEach(l => {
+        const shop = (payeeFromDesc(l.desc) || l.desc || '').toLowerCase().trim();
+        if (!shop) return;
+        const k = (l.amount > 0 ? '+' : '-') + (l.section || '') + '|' + shop;
+        (groups[k] = groups[k] || []).push(l);
+      });
+      const day = (d) => new Date(d + 'T12:00').getTime() / 864e5;
+      Object.values(groups).filter(g => g.length >= 2).forEach(g => {
+        g.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+        const type = g[0].amount > 0 ? 'incomes' : 'expenses';
+        const word = nameTokens(payeeFromDesc(g[0].desc) || g[0].desc).find(w => w.length >= 3) || '';
+        const fits = txs.filter(x => !taken.has(x.id) && x.type === type && x.source !== 'import'
+          && (GENERIC_CAT_RE.test(String(x.cat || '').trim()) || (word && [x.payee, x.cat, x.note].some(v => String(v || '').toLowerCase().includes(word)))));
+        for (const x of fits.sort((a, b) => a.date < b.date ? -1 : 1)) {
+          // Lines of one account from the two weeks before the entry (up to 3 days after it), or only those of
+          // its calendar month. Under a catch-all category ("Other") it takes at least 3 small lines.
+          const named = word && [x.payee, x.cat, x.note].some(v => String(v || '').toLowerCase().includes(word));
+          const near = g.filter(l => day(l.date) >= day(x.date) - 14 && day(l.date) <= day(x.date) + 3);
+          const sameMonth = near.filter(l => l.date.slice(0, 7) === x.date.slice(0, 7));
+          const total = (s) => s.reduce((t, l) => t + Math.abs(l.amount), 0);
+          const tryG = [near, sameMonth].find(s => s.length >= (named ? 2 : 3) && Math.abs(total(s) - x.amount) <= Math.max(1, x.amount * 0.03));
+          if (!tryG || tryG.some(l => l.used)) continue;
+          taken.add(x.id);
+          tryG.forEach(l => { l.used = true; });
+          out.push({ txId: x.id, lines: tryG.map(l => l.i), sum: Math.round(total(tryG) * 100) / 100 });
+        }
+      });
+      return out;
     };

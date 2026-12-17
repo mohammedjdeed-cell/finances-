@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -286,6 +286,28 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
     ["2026-07-30", "Transfer from SAM & ALEX EXAMPLE", 1050, "OTHERS", "Personal Account (EUR)"],
     ["2026-09-09", "Tedi", -29, "MERCHANT", "Joint Account (EUR)"]]);
   eq("revolut pdf balance", r[2].balance, 1142.01);
+}
+
+// Own money moves: names, accounts by nickname, many lines typed in as one entry (synthetic people)
+{
+  const members = { me: 'Alex', partner: 'Sam' }, holder = 'ALEX STONE';
+  eq("holder from pdf", core.pdfHolder(["Custom Statement", "Generated on the Dec 17, 2026", "ALEX STONE", "Some Street"]), 'ALEX STONE');
+  eq("names in transfer", core.transferNames("Transfer to SAM RIVER & ALEX STONE"), ['SAM RIVER', 'ALEX STONE']);
+  eq("who is who", ["ALEX STONE", "Alex Bob Stone", "Alex Brown", "Kim Stone", "Sam River", "Samuel X"].map(n => core.personOfName(n, members, holder)),
+    ['me', 'me', '', '', 'partner', '']);
+  const own = (desc, kind) => core.isOwnTransferLine({ desc, kind }, members, holder);
+  eq("own transfers", [own("Transfer to SAM RIVER & ALEX STONE", 'OTHERS'), own("Payment from ALEX STONE", 'TOPUP'), own("Payment from PAYBACK E.V.", 'TOPUP'),
+    own("Transfer from Kim Stone", 'OTHERS'), own("Transfer from Alex Brown", 'OTHERS'), own("To Instant Access Savings", 'OTHERS'), own("Netto", 'MERCHANT')],
+    [true, true, false, false, false, true, false]);
+  const accounts = [{ id: 'a1', name: 'Revolut Stone', kind: 'main' }, { id: 'a2', name: 'Revolut Bunny', kind: 'main' }, { id: 'a3', name: 'Revolut Joint', kind: 'main' },
+    { id: 'a4', name: 'Bank sam', kind: 'gateway' }, { id: 'a5', name: 'Revolut sam savings', kind: 'savings' }, { id: 'a6', name: 'Wise Stone', kind: 'gateway' }, { id: 'a7', name: 'Cash', kind: 'cash' }];
+  const acc = (who, not) => core.accountForPerson(who, accounts, /revolut/i, members, holder, not);
+  eq("accounts by nickname", [acc('me'), acc('partner'), acc('joint'), acc('me', 'a1')], ['a1', 'a2', 'a3', 'a6']);
+  const lines = [['2026-12-09', -3], ['2026-12-09', -6], ['2026-12-12', -6], ['2026-12-14', -6], ['2026-12-14', -1.25], ['2026-12-16', -5], ['2026-12-16', -5]]
+    .map(([date, amount], i) => ({ i, date, amount, desc: 'Streamy Live' })).concat([{ i: 9, date: '2026-12-10', amount: -12, desc: 'Netto' }]);
+  const txs = [{ id: 't1', type: 'expenses', cat: 'Other', amount: 32, date: '2026-12-16' }, { id: 't2', type: 'expenses', cat: 'Food', amount: 12, date: '2026-12-10' }];
+  eq("lines typed in as one entry", core.sumMatches(lines, txs), [{ txId: 't1', lines: [0, 1, 2, 3, 4, 5, 6], sum: 32.25 }]);
+  eq("one entry covers once", core.sumMatches(lines, txs, new Set(['t1'])), []);
 }
 
 console.log(failed ? `✗ ${failed} failed, ${passed} passed` : `✓ all ${passed} checks passed`);
