@@ -675,7 +675,9 @@
       if (inline) {
         return <section className="card p-4 space-y-3 text-small">{children}</section>;
       }
-      return (
+      // Portalled to <body>: a sheet opened from inside a screen (which slides with a transform) would
+      // otherwise sit in that screen's layer, under the tab bar.
+      return ReactDOM.createPortal(
         <div ref={dc.back} data-noswipe className={`backdrop-in fixed inset-0 bg-black/60 backdrop-blur-sm ${layer} flex items-end sm:items-center justify-center sm:p-4`}
           onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
           <div ref={dc.sheet} {...dc.handlers} role="dialog" aria-modal="true" className={`sheet-in bg-surface border border-subtle rounded-t-2xl sm:rounded-2xl ${size} w-full p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl text-small max-h-[92dvh] overflow-y-auto overscroll-contain`}>
@@ -688,7 +690,8 @@
             </div>
             {children}
           </div>
-        </div>
+        </div>,
+        document.body
       );
     }
 

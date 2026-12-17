@@ -4227,6 +4227,10 @@
                   <button onClick={() => setIsBurgerOpen(true)} aria-label={syncLabel} title={syncLabel} className={`lg:hidden w-8 h-8 rounded-full hover:bg-subtle ${syncColor}`}>
                     <i className={`fa-solid ${syncIcon} text-small`}></i>
                   </button>
+                  <button onClick={() => setView('more')} aria-label={t('navMore')} title={t('navMore')} aria-current={view === 'more' ? 'page' : undefined}
+                    className={`lg:hidden w-8 h-8 rounded-full ${view === 'more' ? 'bg-subtle text-primary' : 'text-secondary hover:bg-subtle'}`}>
+                    <i className="fa-solid fa-ellipsis text-small"></i>
+                  </button>
                 </div>
               </div>
             </header>
@@ -4256,8 +4260,9 @@
 
           {/* TAB BAR (phone) */}
           <nav ref={tabsRef} className="oneui-tabs lg:hidden fixed inset-x-0 z-40">
-            <div className="oneui-tabs-in grid grid-cols-6 h-16">
-              {NAV.map(([id, icon, label]) => id === 'book' ? (
+            {/* Two tabs, Add in the middle, two tabs: More lives in the top bar on phones. */}
+            <div className="oneui-tabs-in grid grid-cols-5 h-16">
+              {NAV.filter(n => n[0] !== 'more').map(([id, icon, label]) => id === 'book' ? (
                 <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}
                   className="relative flex flex-col items-center justify-center gap-1 text-small font-medium text-primary">
                   <span className={`w-12 h-12 -mt-5 rounded-full flex items-center justify-center shadow-lg transition-transform active:scale-95 ${view === id ? 'bg-accent text-white' : 'bg-primary text-surface'}`}>
