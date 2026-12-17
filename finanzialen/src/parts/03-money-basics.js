@@ -391,3 +391,63 @@
       const oecd = size <= 1 ? 1 : 1.5 + Math.max(0, size - 2) * 0.3;
       return Math.round(base[level] * oecd / 1.5 / 5) * 5;
     };
+
+    // ---- Budget adviser (pure; tested) ----
+    // Makes a month add up: income against bills, one-time plans, day-to-day limits and the savings rule.
+    // When the month is short it proposes, in this order, only as much as needed:
+    //  1. limits above what you really spend (3-month average) come down to that average;
+    //  2. wants before needs: leisure, clothes, home, personal, transport, then groceries, down to a floor
+    //     (the modest standard plan; groceries keep 90 % of it, the rest 60 %);
+    //  3. one-time plans move to next month, biggest first;
+    //  4. subscriptions you could drop, biggest first;
+    //  5. the savings rule pauses for this month.
+    // Whatever is still missing comes out of the balance: covered by it, or flagged when it isn't.
+    const ADVISE_ORDER = ['leisure', 'clothing', 'household', 'personal', 'transport', 'groceries'];
+    const adviseBudget = ({ income, bills = [], plans = [], groups = [], save = 0, buffer = 0 }) => {
+      const r2 = (n) => Math.round(n * 100) / 100;
+      const out = (s) => r2(bills.reduce((a, x) => a + x.amount, 0) + plans.reduce((a, x) => a + x.amount, 0) + groups.reduce((a, g) => a + g.target, 0) + s);
+      const before = r2(income - out(save));
+      let gap = before;
+      const steps = [];
+      const take = (want) => r2(Math.min(want, Math.max(0, -gap)));
+      const rank = (g) => { const i = ADVISE_ORDER.indexOf(g.id); return i < 0 ? ADVISE_ORDER.length - 1 : i; };
+      const cur = Object.fromEntries(groups.map(g => [g.id, g.target]));
+      // 1. Down to what you really spend.
+      [...groups].sort((a, b) => rank(a) - rank(b)).forEach(g => {
+        const avg = Math.max(g.avg3 || 0, g.spent || 0);
+        if (gap >= 0 || !(g.avg3 > 0) || avg >= cur[g.id]) return;
+        const cut = take(cur[g.id] - avg);
+        if (cut <= 0.004) return;
+        steps.push({ kind: 'limit', why: 'avg', id: g.id, from: cur[g.id], to: r2(cur[g.id] - cut), saves: cut });
+        cur[g.id] = r2(cur[g.id] - cut); gap = r2(gap + cut);
+      });
+      // 2. Wants before needs, down to a floor.
+      [...groups].sort((a, b) => rank(a) - rank(b)).forEach(g => {
+        if (gap >= 0) return;
+        // Never below what's already spent this month.
+        const floor = Math.max(g.spent || 0, g.std ? r2(g.std * (g.id === 'groceries' ? 0.9 : 0.6)) : r2(cur[g.id] * 0.8));
+        if (cur[g.id] <= floor) return;
+        const cut = take(cur[g.id] - floor);
+        if (cut <= 0.004) return;
+        const prev = steps.find(s => s.kind === 'limit' && s.id === g.id);
+        if (prev) { prev.to = r2(prev.to - cut); prev.saves = r2(prev.saves + cut); prev.why = 'trim'; }
+        else steps.push({ kind: 'limit', why: 'trim', id: g.id, from: cur[g.id], to: r2(cur[g.id] - cut), saves: cut });
+        cur[g.id] = r2(cur[g.id] - cut); gap = r2(gap + cut);
+      });
+      // 3. One-time plans wait a month.
+      [...plans].sort((a, b) => b.amount - a.amount).forEach(p => {
+        if (gap >= 0) return;
+        steps.push({ kind: 'plan', id: p.id, cat: p.cat, from: p.amount, to: 0, saves: p.amount });
+        gap = r2(gap + p.amount);
+      });
+      // 4. Subscriptions you might not need.
+      [...bills].filter(b => b.sub).sort((a, b) => b.amount - a.amount).forEach(b => {
+        if (gap >= 0) return;
+        steps.push({ kind: 'sub', id: b.cat, cat: b.cat, from: b.amount, to: 0, saves: b.amount });
+        gap = r2(gap + b.amount);
+      });
+      // 5. Saving pauses.
+      if (gap < 0 && save > 0) { steps.push({ kind: 'save', id: 'save', from: save, to: 0, saves: save }); gap = r2(gap + save); }
+      const short = gap < 0 ? r2(-gap) : 0;
+      return { before, after: gap, steps, short, covered: short > 0 && buffer >= short, spare: gap > 0 ? gap : 0 };
+    };

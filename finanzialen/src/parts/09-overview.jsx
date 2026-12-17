@@ -187,6 +187,7 @@
       const [freeOpen, setFreeOpen] = useState(false);
       const [asideOpen, setAsideOpen] = useState(false);
       const [stdOpen, setStdOpen] = useState(false);
+      const [advOpen, setAdvOpen] = useState(false);
       // Free money: what you can spend today without touching a bill, a plan, a spending limit or savings.
       const renderPayday = () => {
         if (!up) return null;
@@ -220,6 +221,7 @@
               {short && up.left >= 0 && up.limits.length > 0 && (
                 <button type="button" onClick={() => setStdOpen(true)} className="mt-1.5 text-small text-accent hover:underline"><i className="fa-solid fa-scale-balanced me-1.5"></i>{t('spOpen')}</button>
               )}
+              <button type="button" onClick={() => setAdvOpen(true)} className={`mt-1.5 flex items-center gap-1.5 text-small hover:underline ${short ? 'text-accent font-medium' : 'text-secondary'}`}><i className="fa-solid fa-user-tie"></i>{t(short ? 'advOpenShort' : 'advOpen')}</button>
             </div>
             <div className="rounded-xl bg-subtle/60 px-3.5 py-3 space-y-1.5">
               {line(up.real ? t('upMoneyReal') : t('upMoneyApp'), up.money, '', 'text-primary')}
@@ -573,6 +575,7 @@
             {renderTidy()}
             {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
             {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
+            {advOpen && <AdviserSheet onClose={() => setAdvOpen(false)} />}
             {renderCheck()}
             {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
             {renderInbox()}
