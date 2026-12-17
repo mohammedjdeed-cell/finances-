@@ -278,6 +278,23 @@
         );
       };
       // ---- Heads-up: the first month ahead that ends below zero, or a regular income that stops soon ----
+      // ---- One-time tidy-up: shops and loose items that would merge into a few categories ----
+      const [tidyOpen, setTidyOpen] = useState(false);
+      const renderTidy = () => {
+        if (data.tidied || dismissed.tidyCard) return null;
+        const n = tidySuggestCount(data, t);
+        if (n < 2) return null;
+        return (
+          <section className="rounded-card border border-accent/30 bg-accent/[0.06] p-4 space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="text-title font-semibold text-primary"><i className="fa-solid fa-broom text-accent me-2"></i>{t('tdyCardTitle')}</div>
+              <button onClick={() => dismiss('tidyCard')} aria-label={t('dismiss')} className="w-7 h-7 rounded-full text-tertiary hover:bg-subtle shrink-0"><i className="fa-solid fa-xmark text-small"></i></button>
+            </div>
+            <p className="text-small text-secondary leading-snug">{t('tdyCardText', { n })}</p>
+            <button onClick={() => setTidyOpen(true)} className="px-3 py-1.5 rounded-lg bg-accent text-white text-small font-semibold">{t('tdyCardBtn')}</button>
+          </section>
+        );
+      };
       const renderAhead = () => {
         if (nowIdx < 0 || dismissed['ahead_' + nowIdx]) return null;
         const ahead = forwardTimeline.slice(nowIdx + 1, nowIdx + 13);
@@ -528,6 +545,8 @@
               </section>
             )}
             {renderSetup()}
+            {renderTidy()}
+            {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
             {renderInbox()}
             {renderPayday()}
             {renderExtra()}
