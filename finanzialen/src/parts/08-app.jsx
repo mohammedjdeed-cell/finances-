@@ -3180,7 +3180,9 @@
         }).filter(x => x.target > 0 || x.spent > 0);
         const limitSum = round2(limits.reduce((a2, x) => a2 + x.share, 0));
         // Savings first: the share of this month's real income to save, minus what already went to savings.
-        const realIncome = data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((a2, c) => a2 + expectedIncome(getNode('incomes', c, pos.yr, pos.m)), 0);
+        // Only income that has already come in this month counts: saving comes out of money you have, not
+        // out of a salary still on its way (that one is saved from on its own payday).
+        const realIncome = data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((a2, c) => a2 + (getNode('incomes', c, pos.yr, pos.m).actual || 0), 0);
         const saved = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((a2, c) => a2 + getNode('expenses', c, pos.yr, pos.m).actual, 0);
         const saveSum = data.health.savePct > 0 ? round2(Math.max(0, realIncome * data.health.savePct / 100 - saved)) : 0;
         // Set aside for bills that come every few months (radio fee, insurance, bank fees): each month keeps
@@ -3208,7 +3210,7 @@
         const setAsideSum = round2(setAside.reduce((a2, x) => a2 + x.reserve, 0));
         const free = round2(left - limitSum - saveSum - setAsideSum);
         return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft,
-          limits, limitSum, saveSum, setAside, setAsideSum, free, perDayLimits: limitSum / daysLeft };
+          limits, limitSum, saveSum, saveIncome: round2(realIncome), setAside, setAsideSum, free, perDayLimits: limitSum / daysLeft };
       }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
       // The last few entries, newest first (entries booked for later days wait for their day).
       const recentTx = useMemo(() => {

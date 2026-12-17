@@ -12,6 +12,7 @@
       } = useContext(AppContext);
 
       const [tidyOpen, setTidyOpen] = useState(false);
+      const [stdOpen, setStdOpen] = useState(false);
       const [checkOpen, setCheckOpen] = useState(false);
       const handleSettleIou = (id) => {
         mutateWithUndo(d => {
@@ -373,6 +374,7 @@
                   ['fa-icons', iconBusy ? t('askThinking') : `${t('iconsAiTool')}${unmatchedItems().length ? ` (${unmatchedItems().length})` : ''}`, () => suggestIcons(unmatchedItems())],
                   ['fa-file-import', t('importTitle'), openImport],
                   ['fa-broom', t('tdyTitle'), () => setTidyOpen(true)],
+                  ['fa-scale-balanced', t('spTitle'), () => setStdOpen(true)],
                   ['fa-list-check', t('chkTitle'), () => setCheckOpen(true)],
                   // Learned payees: only once an import has taught some.
                   ...(Object.keys(data.rules || {}).length ? [['fa-wand-magic-sparkles', `${t('rulesRow')} (${Object.keys(data.rules).length})`, () => setRulesOpen(true)]] : []),
@@ -390,6 +392,7 @@
             ))}
           </div>
           {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
+          {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
           {checkOpen && <CheckSheet onClose={() => setCheckOpen(false)} />}
         </div>
       );

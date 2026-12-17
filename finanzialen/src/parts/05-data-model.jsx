@@ -504,6 +504,8 @@
       // move onto their entry or into the item's standing note. notesUndo keeps what was there (More → Tools).
       const nu = raw?.notesUndo;
       if (nu && typeof nu === 'object' && Array.isArray(nu.tx) && Array.isArray(nu.meta)) state.notesUndo = nu;
+      // The limits as they were before a standard plan was applied (More → Standard plan → Restore).
+      if (raw?.planBackup && typeof raw.planBackup === 'object' && raw.planBackup.targets && typeof raw.planBackup.targets === 'object') state.planBackup = raw.planBackup;
       if (raw?.notesKept) state.notesKept = true;
       if (raw && !raw.notesV1 && !raw.notesKept) {
         const plan = planNotesCleanup(state);
