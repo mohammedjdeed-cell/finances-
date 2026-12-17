@@ -55,7 +55,7 @@
       const noJob = w.on ? runOf(k, true) : null;
       const c = live.c;
       const monthAt = (i) => (i <= 0 ? ymNow : mv.months[i - 1]);
-      const lastsText = (r) => r.zero == null ? t('mvLastsAll', { n: mv.months.length }) : t('mvLastsUntil', { month: lab(monthAt(r.zero - 1)) });
+      const lastsText = (r) => r.zero == null ? t('mvLastsAll', { n: mv.months.length }) : t('mvLastsUntil', { month: lab(monthAt(r.zero)) });
       const ends = (incomeEndings.rows || []).filter(r => timelineIndex(r.from.yr, r.from.m) <= nowIdx + mv.months.length);
       const lost = ends.reduce((a, r) => a + r.amount, 0);
 
@@ -65,8 +65,8 @@
         : t('mvHeadOk', { n: mv.months.length });
       const sub = [
         untilPayday ? t('mvSubToday', { amount: fmt(untilPayday.free), date: untilPayday.payDate.toLocaleDateString(LOC_OF[lang] || 'de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) }) : '',
-        ends.length ? t('mvSubEnds', { amount: fmt(lost), month: lab(ymOf(ends[ends.length - 1].from.yr, ends[ends.length - 1].from.m)) }) : '',
-        noJob && noJob.zero != null ? t('mvSubNoJob', { month: lab(monthAt(noJob.zero - 1)) }) : ''
+        ends.length ? t('mvSubEnds', { list: ends.map(r => `${r.cat} (${lab(ymOf(r.last.yr, r.last.m))})`).join(', ') }) : '',
+        noJob && noJob.zero != null ? t('mvSubNoJob', { month: lab(monthAt(noJob.zero)) }) : ''
       ].filter(Boolean).join(' ');
 
       const kpis = [
@@ -78,7 +78,9 @@
       ];
 
       // ---- Balance chart ----
-      const H = W < 520 ? 240 : 300, padL = W < 520 ? 44 : 56, padR = 12, padT = 18 + (w.on ? 3 : 2) * 14, padB = 26;
+      const H = W < 520 ? 240 : 300, padL = W < 520 ? 44 : 56, padR = 12, padT = 18 + Math.max(1, Math.min(4, ends.length + (w.on ? 1 : 0))) * 14 + 8, padB = 26;
+      // Axis: short labels (−€30k) so the minus sign never gets cut off.
+      const fmtAx = (v) => { const a = Math.abs(v); return (v < 0 ? '−' : '') + '€' + (a >= 1000 ? (a / 1000).toLocaleString(LOC_OF[lang] || 'de-DE', { maximumFractionDigits: 1 }) + 'k' : a); };
       const all = [].concat(live.bal, runs.worst.bal, noJob ? noJob.bal : [], [0], mv.goal ? [mv.goal] : []);
       const span0 = Math.max(...all) - Math.min(...all) || 1000;
       const step = [500, 1000, 2500, 5000, 10000, 25000, 50000].find(s => span0 / s <= 6) || 100000;
@@ -235,12 +237,12 @@
                   {ticks.map(v => (
                     <g key={v}>
                       <line x1={padL} x2={W - padR} y1={Y(v)} y2={Y(v)} style={{ stroke: v === 0 ? 'rgb(var(--text-tertiary))' : 'rgb(var(--border-subtle))' }} />
-                      <text x={padL - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" style={{ fill: 'rgb(var(--text-secondary))' }}>{fmt(v)}</text>
+                      <text x={padL - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" style={{ fill: 'rgb(var(--text-secondary))' }}>{fmtAx(v)}</text>
                     </g>
                   ))}
                   {mv.goal > 0 && mv.goal <= hi && <>
                     <line x1={padL} x2={W - padR} y1={Y(mv.goal)} y2={Y(mv.goal)} strokeDasharray="2 4" strokeWidth="1.5" style={{ stroke: 'rgb(var(--income))' }} />
-                    <text x={W - padR} y={Y(mv.goal) - 5} textAnchor="end" fontSize="11" style={{ fill: 'rgb(var(--income-ink))' }}>{t('mvGoalLine', { amount: fmt(mv.goal) })}</text>
+                    <text x={W - padR} y={Y(mv.goal) + 14} textAnchor="end" fontSize="11" style={{ fill: 'rgb(var(--income-ink))' }}>{t('mvGoalLine', { amount: fmt(mv.goal) })}</text>
                   </>}
                   <path d={band} style={{ fill: 'rgb(var(--accent))', fillOpacity: 0.1 }} />
                   {noJob && <path d={path(noJob.bal)} fill="none" strokeWidth="2" strokeDasharray="5 4" style={{ stroke: 'rgb(var(--text-tertiary))' }} />}

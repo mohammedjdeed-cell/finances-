@@ -328,12 +328,11 @@
         if (!mv || nowIdx < 0 || dismissed['ahead_' + nowIdx]) return null;
         const r = mv.active, nj = mv.noJob;
         const lab = (i) => ymLabelOf(i <= 0 ? ymAdd(mv.months[0], -1) : mv.months[i - 1], lang);
-        const ends = incomeEndings.groups.filter(g => timelineIndex(g.from.yr, g.from.m) <= nowIdx + 12);
+        const ends = incomeEndings.rows.filter(g => timelineIndex(g.from.yr, g.from.m) <= nowIdx + 12);
         if (r.zero == null && !(nj && nj.zero != null) && !ends.length) return null;
-        const lost = ends.reduce((a, g) => a + g.total, 0);
         const lines = [
-          ends.length ? t('aheadEnds', { amount: fmt(lost), month: monthLabel(ends[ends.length - 1].from.yr, ends[ends.length - 1].from.m) }) : '',
-          r.zero != null ? t('aheadLasts', { month: lab(r.zero - 1) }) : nj && nj.zero != null ? t('aheadJob', { month: lab(nj.zero - 1) }) : t('aheadOk')
+          ends.length ? t('aheadEnds', { list: ends.map(g => `${g.cat} (${monthLabel(g.last.yr, g.last.m)})`).join(', ') }) : '',
+          r.zero != null ? t('aheadLasts', { month: lab(r.zero) }) : nj && nj.zero != null ? t('aheadJob', { month: lab(nj.zero) }) : t('aheadOk')
         ].filter(Boolean).join(' ');
         return (
           <section className={`rounded-card border p-4 space-y-1.5 ${r.zero != null ? 'border-warning/40 bg-warning/10' : 'border-subtle bg-surface'}`}>

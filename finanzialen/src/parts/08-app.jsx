@@ -3340,9 +3340,8 @@
         const rows = forwardTimeline.slice(nowIdx + 1, nowIdx + 25);
         const months = rows.map(r => ymOf(r.year, r.month));
         const nets = rows.map(r => r.projectedNet);
-        // The plan's balance can drift from the accounts: start from what the accounts really hold.
-        const offset = health && health.hasAccounts && appNow != null ? accountsTotal - appNow : 0;
-        const start = round2((nowRow.endProjectedBalance ?? 0) + offset);
+        // Same start as Month and Year (expected end of this month). Drift from the typed account balances is fixed with "Correct with real balance".
+        const start = round2(nowRow.endProjectedBalance ?? 0);
         // How far the everyday groups went over their limits in the last 3 finished months, rounded to 25.
         const past = [1, 2, 3].map(i => forwardTimeline[nowIdx - i]).filter(r => r && monthStatus(r.year, r.month) === 'past');
         const varGroups = data.groups.filter(g => g.kind === 'variable');
@@ -3368,7 +3367,7 @@
         const active = cases[w.active] || cases.mid;
         const noJob = w.on ? run(w.active, true) : null;
         const goal = health && health.core > 0 ? Math.round(health.core * (data.health.efMonths || 3)) : 0;
-        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal, offset };
+        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal };
       }, [data, forwardTimeline, nowIdx, health, accountsTotal, appNow]);
 
       // Wishlist: wait 72 hours before buying.
@@ -3975,7 +3974,7 @@
               <span className="block text-body font-semibold text-primary">{t('healthTitle')}</span>
               <span className="block text-small text-secondary truncate">
                 <span className={tone}>{h.months == null ? '–' : t('efMonths', { n: h.months.toFixed(1).replace('.', lang === 'en' ? '.' : ',') })}</span>
-                {' · '}{t('srTitle')} {lastRate ? pct(lastRate.rate) : '–'}
+                {' · '}{t('srTitle')} {lastRate ? `${formatMonth(lastRate.m, lang)} ${pct(lastRate.rate)}` : '–'}
                 {data.wishlist.some(x => x.status === 'wait') ? ` · ${t('wlTitle').split(' (')[0]} ${data.wishlist.filter(x => x.status === 'wait').length}` : ''}
               </span>
             </span>
