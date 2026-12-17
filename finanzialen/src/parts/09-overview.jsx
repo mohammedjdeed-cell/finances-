@@ -185,7 +185,6 @@
       const loc = LOC_OF[lang] || 'de-DE';
       const dayText = (d) => d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
       const [freeOpen, setFreeOpen] = useState(false);
-      const [asideOpen, setAsideOpen] = useState(false);
       const [stdOpen, setStdOpen] = useState(false);
       const [advOpen, setAdvOpen] = useState(false);
       // Free money: what you can spend today without touching a bill, a plan, a spending limit or savings.
@@ -239,21 +238,6 @@
                     <div key={x.g.id} className="flex items-center justify-between gap-3 text-small">
                       <span className="text-tertiary truncate">{groupName(x.g)} · {t('freeLimitRow', { rest: fmt(x.restMonth), target: fmt(x.target) })}</span>
                       <span className="font-mono text-tertiary shrink-0">{fmt(x.share)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {up.setAside.length > 0 && (
-                <button type="button" onClick={() => setAsideOpen(v => !v)} aria-expanded={asideOpen} className="w-full text-start">
-                  {line(t('freeAside'), up.setAsideSum, '− ', 'text-expense', <i className={`fa-solid fa-chevron-down text-micro text-tertiary transition-transform ${asideOpen ? 'rotate-180' : ''}`}></i>)}
-                </button>
-              )}
-              {asideOpen && (
-                <div className="ps-3 space-y-1 border-s-2 border-subtle">
-                  {up.setAside.map(x => (
-                    <div key={x.cat} className="flex items-center justify-between gap-3 text-small">
-                      <span className="text-tertiary truncate">{x.cat} · {t('freeAsideRow', { amount: fmt(x.amount), month: formatMonth(x.m, lang), n: x.every })}</span>
-                      <span className="font-mono text-tertiary shrink-0">{fmt(x.reserve)}</span>
                     </div>
                   ))}
                 </div>
