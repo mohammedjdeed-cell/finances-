@@ -10,7 +10,7 @@
       const [selectedYear, setSelectedYear] = useState(initialDate.year);
       const [selectedMonth, setSelectedMonth] = useState(initialDate.month);
       // Sections of the app: overview, month, activity, plan, more.
-      const VIEWS = ['overview', 'month', 'book', 'activity', 'plan', 'health', 'more'];
+      const VIEWS = ['overview', 'month', 'book', 'activity', 'health', 'back', 'plan', 'more'];
       // View mode (default): page fields are locked; tap the pencil in the header to edit.
       const [view, setViewState] = useState(() => {
         // Icon shortcuts open the app with ?view=book (etc.).
@@ -18,7 +18,7 @@
         const v = safeStorage.get('budget_view', 'overview'); return VIEWS.includes(v) ? v : 'overview';
       });
       const [anim, setAnim] = useState('view');
-      const TAB_ORDER = ['overview', 'month', 'book', 'activity', 'plan', 'health', 'more'];
+      const TAB_ORDER = ['overview', 'month', 'book', 'activity', 'health', 'back', 'plan', 'more'];
       // instant: no slide (for calls from start-up code, where React can't flush synchronously).
       const setView = (v, instant = false) => {
         if (v === view) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} return; }
@@ -3331,6 +3331,46 @@
           netWorth: money != null ? money - debtTotal + owedToUs : null };
       }, [data, forwardTimeline, nowIdx, accountsTotal, appNow, lang]);
 
+      // ---- Plan ahead: the next 24 months in three cases (worst, mid, best) ----
+      // Each month's own planned result (bills, limits, plans, incomes with their end dates), started from the real
+      // balance at the end of this month, plus the what-if: a future income, going over the limits, a raise.
+      const moneyView = useMemo(() => {
+        if (nowIdx < 0) return null;
+        const nowRow = forwardTimeline[nowIdx];
+        const rows = forwardTimeline.slice(nowIdx + 1, nowIdx + 25);
+        const months = rows.map(r => ymOf(r.year, r.month));
+        const nets = rows.map(r => r.projectedNet);
+        // The plan's balance can drift from the accounts: start from what the accounts really hold.
+        const offset = health && health.hasAccounts && appNow != null ? accountsTotal - appNow : 0;
+        const start = round2((nowRow.endProjectedBalance ?? 0) + offset);
+        // How far the everyday groups went over their limits in the last 3 finished months, rounded to 25.
+        const past = [1, 2, 3].map(i => forwardTimeline[nowIdx - i]).filter(r => r && monthStatus(r.year, r.month) === 'past');
+        const varGroups = data.groups.filter(g => g.kind === 'variable');
+        // Net over all of them: less on groceries makes up for more on clothes.
+        const overOf = (r) => Math.max(0, varGroups.reduce((a, g) => {
+          const spent = data.categories.expenses.filter(c => { const m = getMeta('expenses', c); return m.bracket === g.id && !m.oneTime && !m.move; })
+            .reduce((s2, c) => s2 + (getNode('expenses', c, r.year, r.month).actual || 0), 0);
+          return a + spent - getTarget(g.id, r.year, r.month);
+        }, 0));
+        // The middle month of the three, so one big purchase doesn't set the pace for two years.
+        const overs = past.map(overOf).sort((x, y) => x - y);
+        const autoOver = overs.length ? Math.round(overs[Math.floor((overs.length - 1) / 2)] / 25) * 25 : 0;
+        const ymNow = ymOf(nowRow.year, nowRow.month);
+        const salaryBase = salaryItems(data, ymNow).reduce((a, c) => a + expectedIncome(getNode('incomes', c, nowRow.year, nowRow.month)), 0);
+        const w = data.whatIf;
+        // Default: a raise from the first January at least a year away.
+        const raiseFrom = w.raiseFrom || `${+ymNow.slice(0, 4) + (ymNow.endsWith('-01') ? 1 : 2)}-01`;
+        const run = (k, noJob) => {
+          const c = whatIfCase(w, k, autoOver);
+          return { ...runScenario({ start, months, nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom, salaryBase }), c };
+        };
+        const cases = { worst: run('worst'), mid: run('mid'), best: run('best') };
+        const active = cases[w.active] || cases.mid;
+        const noJob = w.on ? run(w.active, true) : null;
+        const goal = health && health.core > 0 ? Math.round(health.core * (data.health.efMonths || 3)) : 0;
+        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal, offset };
+      }, [data, forwardTimeline, nowIdx, health, accountsTotal, appNow]);
+
       // Wishlist: wait 72 hours before buying.
       const WISH_WAIT = 72 * 3600 * 1000;
       const [wishName, setWishName] = useState('');
@@ -3580,11 +3620,11 @@
         ['book', 'fa-plus', t('navBook')],
         ['activity', 'fa-receipt', t('navActivity')],
         // Insights: Money health and the year plan, two panes of one tab.
-        ['health', 'fa-chart-line', t('navInsights')],
+        ['health', 'fa-chart-line', t('navPlan')],
         ['more', 'fa-ellipsis', t('navMore')]
       ];
-      const navOn = (id) => view === id || (id === 'health' && view === 'plan');
-      const viewTitle = view === 'plan' ? t('navInsights') : (NAV.find(n => n[0] === view) || NAV[0])[2];
+      const navOn = (id) => view === id || (id === 'health' && (view === 'plan' || view === 'back'));
+      const viewTitle = view === 'plan' || view === 'back' ? t('navPlan') : (NAV.find(n => n[0] === view) || NAV[0])[2];
       // Large title area (phones): the small title in the bar appears once the big one has scrolled away.
       const [scrolled, setScrolled] = useState(false);
       useEffect(() => {
@@ -4239,7 +4279,7 @@
         WISH_WAIT, setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount,
         useAccountsAsReal, tidyMoves, abWhich, setAbWhich, afterBills, abList, setAbList, renderForecast,
         MB, renderIncomeEnd, pct, dataIssues, renderReview, renderAiTips, renderDataCheck,
-        renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
+        moneyView, setAskInput, renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
         setInsightsOpen, renderCalendar, ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT, untilPayday, recentTx, locOf,
       };
 
@@ -4312,11 +4352,12 @@
                 {view === 'month' && MB && <MonthScreen />}
                 {view === 'book' && <BookScreen />}
                 {view === 'activity' && <ActivityScreen />}
-                {(view === 'plan' || view === 'health') && (
-                  <div className="mb-4"><Segmented options={[['health', t('healthTitle')], ['plan', t('insYear')]]} value={view} onChange={setView} /></div>
+                {(view === 'plan' || view === 'health' || view === 'back') && (
+                  <div className="mb-4"><Segmented options={[['health', t('mvPaneAhead')], ['back', t('mvPaneBack')], ['plan', t('insYear')]]} value={view} onChange={setView} /></div>
                 )}
                 {view === 'plan' && <PlanScreen />}
-                {view === 'health' && <HealthScreen />}
+                {view === 'health' && <AheadScreen />}
+                {view === 'back' && <HealthScreen />}
                 {view === 'more' && <MoreScreen />}
               </AppContext.Provider>
             </main>

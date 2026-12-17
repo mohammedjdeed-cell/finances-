@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -37,6 +37,17 @@ const eq = (name, got, want) => {
   eq("account never checked stays", core.accountLive({ id: 'a1', balance: 0, updated: null }, tx, [], '2026-12-15').balance, 0);
   eq("account edit/delete follows", core.accountLive(acc, tx.slice(1, 2), [], '2026-12-15').balance, 1200);
   eq("tx id time", core.txCreatedAt(at('2026-12-11T09:00:00Z')), Date.parse('2026-12-11T09:00:00Z'));
+}
+// Plan ahead: what-if cases
+{
+  const months = ['2027-01', '2027-02', '2027-03'];
+  const r = core.runScenario({ start: 100, months, nets: [-50, -100, 20], pay: 60, payFrom: '2027-02', over: 10, raise: 10, raiseFrom: '2027-03', salaryBase: 1000 });
+  eq("scenario balances", r.bal, [100, 40, -10, 160]);
+  eq("scenario low/zero", [r.low, r.zero, r.end], [2, 2, 160]);
+  const w = core.cleanWhatIf({ on: true, cases: { mid: { pay: 1000, start: '2027-04', over: null, raise: 5 } } });
+  eq("whatif mid follows average", core.whatIfCase(w, 'mid', 140), { pay: 1000, start: '2027-04', over: 150, raise: 5 });
+  eq("whatif worst/best over", [core.whatIfCase(w, 'worst', 140).over, core.whatIfCase(w, 'best', 140).over], [200, 0]);
+  eq("whatif off = no pay", core.whatIfCase(core.cleanWhatIf({ cases: { mid: { pay: 900 } } }), 'mid', 0).pay, 0);
 }
 
 // Money moves: loans, savings and deposits are found by name (and by the IOU list)

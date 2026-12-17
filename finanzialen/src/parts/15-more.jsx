@@ -393,6 +393,7 @@
               </div>
             ))}
           </div>
+          <div className="mt-4 lg:max-w-[calc(50%-10px)]"><WishlistCard /></div>
           {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
           {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
           {advOpen && <AdviserSheet onClose={() => setAdvOpen(false)} />}
