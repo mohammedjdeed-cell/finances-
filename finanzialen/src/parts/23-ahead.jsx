@@ -65,7 +65,7 @@
         : t('mvHeadOk', { n: mv.months.length });
       const sub = [
         untilPayday ? t('mvSubToday', { amount: fmt(untilPayday.free), date: untilPayday.payDate.toLocaleDateString(LOC_OF[lang] || 'de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) }) : '',
-        ends.length ? t('mvSubEnds', { list: ends.map(r => `${r.cat} (${lab(ymOf(r.last.yr, r.last.m))})`).join(', ') }) : '',
+        ends.length ? t('mvSubEnds', { list: ends.map(r => `\u2068${r.cat} (${lab(ymOf(r.last.yr, r.last.m))})\u2069`).join(', ') }) : '',
         noJob && noJob.zero != null ? t('mvSubNoJob', { month: lab(monthAt(noJob.zero)) }) : ''
       ].filter(Boolean).join(' ');
 
@@ -93,7 +93,7 @@
       const ticks = []; for (let v = lo; v <= hi + 0.5; v += step) ticks.push(v);
       const idxOfYm = (ym) => mv.months.indexOf(ym) + 1; // balance point at the end of that month
       const events = [
-        ...ends.map(r => ({ i: idxOfYm(ymOf(r.last.yr, r.last.m)), label: t('mvEvEnds', { name: r.cat.length > 22 ? r.cat.slice(0, 21) + '…' : r.cat }), tone: 'expense' })),
+        ...ends.map(r => ({ i: idxOfYm(ymOf(r.last.yr, r.last.m)), label: t('mvEvEnds', { name: '\u2068' + (r.cat.length > 22 ? r.cat.slice(0, 21) + '…' : r.cat) + '\u2069' }), tone: 'expense' })),
         ...(w.on && c.start && idxOfYm(c.start) > 0 ? [{ i: idxOfYm(c.start) - 1, label: t('mvEvStart', { name: w.name || t('mvJobDefault') }), tone: 'accent' }] : [])
       ].filter(e => e.i >= 0).sort((a, b) => a.i - b.i).slice(0, 4);
       const tickMonths = [0, 3, 6, 9, 12, 15, 18, 21, 24].filter(i => i <= n && (W >= 520 || i % 6 === 0));
@@ -233,7 +233,7 @@
               </div>
               <div className="flex flex-wrap gap-1.5 mt-3">{chip('worst', t('mvWorst'))}{chip('mid', t('mvMid'))}{chip('best', t('mvBest'))}</div>
               <div ref={boxRef} className="mt-2">
-                <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('mvChartTitle', { n })} onPointerMove={onMove} onPointerDown={onMove} style={{ touchAction: 'pan-y', display: 'block' }}>
+                <svg direction="ltr" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('mvChartTitle', { n })} onPointerMove={onMove} onPointerDown={onMove} style={{ direction: 'ltr', touchAction: 'pan-y', display: 'block' }}>
                   {ticks.map(v => (
                     <g key={v}>
                       <line x1={padL} x2={W - padR} y1={Y(v)} y2={Y(v)} style={{ stroke: v === 0 ? 'rgb(var(--text-tertiary))' : 'rgb(var(--border-subtle))' }} />
@@ -318,7 +318,7 @@
                     const pl = 8, pr = 8, PX = (d) => pl + (d - 1) * (PW - pl - pr) / Math.max(1, pace.dIn - 1);
                     const top = Math.max(pace.limit, pace.end, pace.spent) * 1.1, PY = (v) => PH - 22 - v / top * (PH - 40);
                     return (
-                      <svg width={PW} height={PH} viewBox={`0 0 ${PW} ${PH}`} role="img" aria-label={t('mvPaceAria')} style={{ display: 'block' }}>
+                      <svg direction="ltr" width={PW} height={PH} viewBox={`0 0 ${PW} ${PH}`} role="img" aria-label={t('mvPaceAria')} style={{ direction: 'ltr', display: 'block' }}>
                         <line x1={pl} x2={PW - pr} y1={PY(0)} y2={PY(0)} style={{ stroke: 'rgb(var(--border-subtle))' }} />
                         <line x1={pl} x2={PW - pr} y1={PY(pace.limit)} y2={PY(pace.limit)} strokeDasharray="3 3" style={{ stroke: 'rgb(var(--warning))' }} />
                         <text x={pl} y={PY(pace.limit) - 5} fontSize="11" style={{ fill: 'rgb(var(--warning-ink))' }}>{t('mvPaceLimit', { amount: fmt(pace.limit) })}</text>
@@ -338,7 +338,7 @@
               <h3 className="text-title font-semibold text-primary">{t('mvBarsTitle')}</h3>
               <p className="text-small text-secondary mt-1 leading-snug">{t('mvBarsText')}</p>
               <div ref={barRef} className="mt-2">
-                <svg width={BW} height={BH} viewBox={`0 0 ${BW} ${BH}`} role="img" aria-label={t('mvBarsTitle')} style={{ display: 'block' }}>
+                <svg direction="ltr" width={BW} height={BH} viewBox={`0 0 ${BW} ${BH}`} role="img" aria-label={t('mvBarsTitle')} style={{ direction: 'ltr', display: 'block' }}>
                   <line x1="4" x2={BW - 4} y1={(BH - 20) / 2} y2={(BH - 20) / 2} style={{ stroke: 'rgb(var(--text-tertiary))' }} />
                   {barsAll.map((b, i) => {
                     const z = (BH - 20) / 2, h = Math.max(1, Math.abs(b.v) / bmax * (z - 6));
