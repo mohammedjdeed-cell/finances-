@@ -314,7 +314,7 @@
         const ends = incomeEndings.rows.filter(g => timelineIndex(g.from.yr, g.from.m) <= nowIdx + 12);
         if (r.zero == null && !(nj && nj.zero != null) && !ends.length) return null;
         const lines = [
-          ends.length ? t('aheadEnds', { list: ends.map(g => `${g.cat} (${monthLabel(g.last.yr, g.last.m)})`).join(', ') }) : '',
+          ends.length ? t('aheadEnds', { list: ends.map(g => `\u2068${g.cat} (${monthLabel(g.last.yr, g.last.m)})\u2069`).join(', ') }) : '',
           r.zero != null ? t('aheadLasts', { month: lab(r.zero) }) : nj && nj.zero != null ? t('aheadJob', { month: lab(nj.zero) }) : t('aheadOk')
         ].filter(Boolean).join(' ');
         return (
