@@ -681,6 +681,21 @@
               // Only lines with another item take money from the main item; the rest stays on it.
               const mainCat = bk.cat === '__new' ? bk.newName.trim() : bk.cat;
               const rest = Math.round((total - parts.reduce((a2, p) => a2 + (p.cat && p.cat !== mainCat ? parseAmount(p.amount) || 0 : 0), 0)) * 100) / 100;
+              // Item list for a split line: the main item first, then the most used, then every category's items A–Z.
+              const coll = new Intl.Collator(lang === 'ar' ? 'ar' : lang === 'en' ? 'en' : 'de', { sensitivity: 'base' });
+              const strip = (c) => c.replace(/^[^\p{L}\p{N}]+/u, '');
+              const az = (list) => [...list].sort((x, y) => coll.compare(strip(x), strip(y)));
+              const allCats = data.categories.expenses.filter(c => c !== mainCat);
+              const top = allCats.filter(c => (bkUsage['expenses|' + c] || 0) > 0)
+                .sort((x, y) => (bkUsage['expenses|' + y] || 0) - (bkUsage['expenses|' + x] || 0)).slice(0, 6);
+              const splitOpts = <>
+                {data.categories.expenses.includes(mainCat) && <option value={mainCat}>{mainCat}</option>}
+                {top.length > 0 && <optgroup label={t('splitTop')}>{top.map(c => <option key={'t:' + c} value={c}>{c}</option>)}</optgroup>}
+                {data.groups.map(g => { const list = az(allCats.filter(c => getMeta('expenses', c).bracket === g.id));
+                  return list.length ? <optgroup key={g.id} label={groupName(g)}>{list.map(c => <option key={c} value={c}>{c}</option>)}</optgroup> : null; })}
+                {(() => { const rest = az(allCats.filter(c => !data.groups.some(g => g.id === getMeta('expenses', c).bracket)));
+                  return rest.length ? <optgroup label={t('splitOther')}>{rest.map(c => <option key={c} value={c}>{c}</option>)}</optgroup> : null; })()}
+              </>;
               if (!parts.length) return (
                 <button type="button" onClick={() => setB({ parts: [{ cat: '', amount: '' }] })} className="text-body text-accent font-medium hover:underline">
                   <i className="fa-solid fa-code-branch me-1.5 text-small"></i>{t('splitBtn')}
@@ -702,7 +717,7 @@
                       <select data-free value={p.cat} onChange={(e) => setPart(i, { cat: e.target.value })} style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
                         className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-body text-primary">
                         <option value="">{t('mergePick')}</option>
-                        {data.categories.expenses.map(c => <option key={c} value={c}>{c}</option>)}
+                        {splitOpts}
                       </select>
                       <input data-free value={p.amount} onChange={(e) => setPart(i, { amount: cleanAmount(e.target.value) })} inputMode="decimal" placeholder="0,00" style={{ width: 88, flex: '0 0 88px' }}
                         className="bg-surface border border-subtle rounded-lg px-2 py-1.5 text-body text-end font-mono text-primary outline-none focus:border-accent" />
