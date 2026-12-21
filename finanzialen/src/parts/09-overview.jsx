@@ -226,6 +226,8 @@
               {line(up.real ? t('upMoneyReal') : t('upMoneyApp'), up.money, '', 'text-primary')}
               {line(t('upDue'), up.dueSum, '− ', 'text-expense')}
               {up.inSum > 0 && line(t('upIn'), up.inSum, '+ ', 'text-income')}
+              {up.bookedOut > 0 && line(t('upBookedOut'), up.bookedOut, '− ', 'text-expense')}
+              {up.bookedIn > 0 && line(t('upBookedIn'), up.bookedIn, '+ ', 'text-income')}
               {sub(t('freeAfterBills'), up.left, up.left < 0)}
               {up.limits.length > 0 && (
                 <button type="button" onClick={() => setFreeOpen(v => !v)} aria-expanded={freeOpen} className="w-full text-start">
@@ -329,7 +331,7 @@
       };
       // ---- Month end: last month left money over; give it a job (savings, a goal) or keep it as buffer ----
       const renderExtra = () => {
-        if (nowIdx < 1 || new Date().getDate() >= paydayOf(data)) return null; // until the next salary arrives
+        if (nowIdx < 1 || paydayReached(data)) return null; // until the next salary arrives
         const prev = forwardTimeline[nowIdx - 1];
         if (!prev || monthStatus(prev.year, prev.month) !== 'past') return null;
         const extra = round2(prev.realInActual - prev.realExActual);
@@ -469,9 +471,9 @@
               </button>
             )}
             {!up.due.length && !late.length && <p className="text-body text-secondary py-1"><i className="fa-solid fa-circle-check text-income me-2"></i>{t('upNothingDue')}</p>}
-            {up.incoming.length > 0 && (
+            {up.incoming.some(x => !x.late) && (
               <div className="pt-1 space-y-1">
-                {up.incoming.map(x => (
+                {up.incoming.filter(x => !x.late).map(x => (
                   <div key={'in' + x.cat + x.m} className="flex items-center justify-between gap-3 text-small">
                     <span className="text-secondary truncate"><i className="fa-solid fa-arrow-down text-income me-2"></i>{x.cat} · {t('upIncomeOn', { day: x.day, month: formatMonth(x.m, lang) })}</span>
                     <span className="font-mono text-income">+ {fmt(x.amount)}</span>

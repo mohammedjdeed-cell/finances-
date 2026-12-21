@@ -266,7 +266,7 @@
 
       const todayIso = todayISO();
       // From payday on, this month's money is spent: plans start in the next month.
-      const planStartYm = +todayIso.slice(8, 10) >= paydayOf(data) ? ymAdd(todayIso.slice(0, 7), 1) : todayIso.slice(0, 7);
+      const planStartYm = paydayReached(data) ? ymAdd(todayIso.slice(0, 7), 1) : todayIso.slice(0, 7);
       const planYm = bk.planYm && bk.planYm >= planStartYm ? bk.planYm : planStartYm;
 
       return (
@@ -505,7 +505,7 @@
                   {label(t('planMonth'))}
                   <MonthChips value={planYm} from={planStartYm} count={8} onPick={(ym) => setB({ planYm: ym })} lang={lang} />
                   <span className="block text-small text-secondary"><i className="fa-regular fa-calendar me-1.5"></i>{t('kDueIn', {
-                    date: new Date(+planYm.slice(0, 4), +planYm.slice(5, 7) - 1, planDueDay(data)).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }),
+                    date: planDueDate(data, planYm).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }),
                     payday: dayOrd(paydayOf(data), lang) })}</span>
                   <div className="text-small text-tertiary leading-snug">{t('planHint', { payday: dayOrd(paydayOf(data), lang) })}</div>
                 </div>
