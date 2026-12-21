@@ -2068,7 +2068,7 @@
       const addFor = (type, cat) => {
         const status = monthStatus(selectedYear, selectedMonth);
         const date = status === 'current' ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-${pad2(Math.min(Number.isInteger(getMeta(type, cat).payDay) ? getMeta(type, cat).payDay : 1, getDaysInMonth(selectedYear, selectedMonth)))}`;
-        setB({ type, cat, date, q: '', amount: '', group: null });
+        setB({ type, cat, date, q: '', amount: '', group: null, mode: 'now', shop: '', parts: [], newName: '', autoNew: false, auto: {} });
         setView('book');
       };
 
@@ -4101,7 +4101,7 @@
           <div key={iso} className="pop-in space-y-2">
             {o.list.length === 0 && <p className="text-small text-tertiary py-2">{t('calDayEmpty')}</p>}
             {o.list.map(row)}
-            <button onClick={() => { setB({ date: iso }); if (view !== 'book') setView('book'); else try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }}
+            <button onClick={() => { setB({ date: iso, ...(bk.mode === 'plan' ? { mode: 'now', cat: null, autoNew: false, newName: '' } : {}) }); if (view !== 'book') setView('book'); else try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }}
               className="w-full py-2 rounded-xl border border-dashed border-strong text-small text-accent">{t('calAddHere')}</button>
           </div>
         );
@@ -4165,7 +4165,7 @@
                     )}
                   </div>
                   <button type="button" className="cw-add" aria-label={t('calAddHere')} title={t('calAddHere')}
-                    onClick={() => { setB({ date: dayIso2 }); if (view !== 'book') setView('book'); else try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }}>
+                    onClick={() => { setB({ date: dayIso2, ...(bk.mode === 'plan' ? { mode: 'now', cat: null, autoNew: false, newName: '' } : {}) }); if (view !== 'book') setView('book'); else try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }}>
                     <i className="fa-solid fa-plus"></i>
                   </button>
                 </div>

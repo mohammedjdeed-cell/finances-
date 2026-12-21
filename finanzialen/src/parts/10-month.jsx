@@ -43,7 +43,7 @@
         const status = monthStatus(selectedYear, selectedMonth);
         const date = status === 'current' ? todayISO() : `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-01`;
         const kind = type === 'incomes' ? 'regular' : gid ? kindForGroup(type, gid) : 'purchase';
-        setB({ type, cat: '__new', newName: '', newGroup: gid || (type === 'expenses' ? groupForKind(kind) : ''), kind, every: 1, payDay: '', paidNow: kind === 'purchase' || kind === 'bill' || kind === 'sub', date, q: '', amount: '', shop: '', parts: [] });
+        setB({ type, cat: '__new', newName: '', newGroup: gid || (type === 'expenses' ? groupForKind(kind) : ''), kind, every: 1, payDay: '', paidNow: kind === 'purchase' || kind === 'bill' || kind === 'sub', date, q: '', amount: '', shop: '', parts: [], mode: 'now', autoNew: false, group: null, auto: {} });
         setView('book');
       };
       // A variable group's target: only the selected month (default), or this and the following months.
@@ -238,7 +238,7 @@
       const startPurchase = (gid) => {
         const date = monthStatus(selectedYear, selectedMonth) === 'current' ? todayISO() : `${monthPrefix}01`;
         setB({ type: 'expenses', mode: 'now', cat: null, kind: 'purchase', group: gid, newGroup: gid, newName: '', autoNew: false, all: false,
-          paidNow: true, date, q: '', amount: '', shop: '', note: '', parts: [] });
+          paidNow: true, date, q: '', amount: '', shop: '', note: '', parts: [], auto: {} });
         setView('book');
       };
       // One purchase: the shop (or the note, or the item) in front, what it was underneath, the amount at the end.
