@@ -34,9 +34,12 @@
     // What an amount field may hold while typing or after a paste: digits and a decimal mark
     // (comma or dot), nothing else. "1.234,50 €" pasted becomes "1234,50"; letters never get in.
     const cleanAmount = (v, neg = false) => {
-      let s = String(v ?? '');
+      // Arabic and Persian keyboards type their own digits (١٢٫٥٠): read them as 12.50.
+      let s = String(v ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) & 15)).replace(/\u066B/g, '.').replace(/\u066C/g, '');
       const minus = neg && /^\s*[-−]/.test(s);
       s = s.replace(/[^\d.,]/g, '');
+      // Two or more dots and no comma are thousands dots: 1.234.567 = 1234567.
+      if (!s.includes(',') && (s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
       if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '') : s.replace(/,/g, '');
       const c = s.indexOf(',');
       if (c >= 0) s = s.slice(0, c + 1) + s.slice(c + 1).replace(/,/g, '').slice(0, 2);

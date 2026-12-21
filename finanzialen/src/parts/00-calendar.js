@@ -90,15 +90,21 @@
     };
     // The next money day after today: the next salary to arrive (this month, or the first one next month).
     // off = 0 this month, 1 next month. With no salaries marked it is the main payday.
+    // A pay day of 29-31 falls on the month's last day in shorter months (salary "on the 31st" comes on 28 Feb).
+    const dayIn = (day, yr, mIdx) => Math.min(day, new Date(yr, mIdx + 1, 0).getDate());
     const nextPayOf = (state, today = new Date()) => {
-      const d = today.getDate();
-      const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+      const d = today.getDate(), yr = today.getFullYear(), mi = today.getMonth();
+      const ym = `${yr}-${String(mi + 1).padStart(2, '0')}`;
       const days = salaryDays(state, ym);
-      if (!days.length) { const pd = paydayOf(state); return d >= pd ? { day: pd, off: 1 } : { day: pd, off: 0 }; }
-      const later = days.filter(x => x > d);
+      if (!days.length) { const pd = paydayOf(state); return d >= dayIn(pd, yr, mi) ? { day: pd, off: 1 } : { day: pd, off: 0 }; }
+      const later = days.filter(x => dayIn(x, yr, mi) > d);
       return later.length ? { day: later[0], off: 0 } : { day: days[0], off: 1 };
     };
+    // Payday has come this month (on or after the main payday, as this month has it).
+    const paydayReached = (state, today = new Date()) => today.getDate() >= dayIn(paydayOf(state), today.getFullYear(), today.getMonth());
     const planDueDay = (state) => paydayOf(state) - 1;
+    // The day a plan for month ym ('YYYY-MM') is due: the day before that month's payday.
+    const planDueDate = (state, ym) => { const yr = +ym.slice(0, 4), mi = +ym.slice(5, 7) - 1; return new Date(yr, mi, Math.max(1, dayIn(paydayOf(state), yr, mi) - 1)); };
     // Salaries run until they're stopped: every month from now on without a plan or a payment gets the
     // usual amount (median of the last 3 received, so a bonus month doesn't count), up to salaryEnd.
     // Months planned by hand (a raise from some month on, a known extra) are left as they are.
@@ -126,7 +132,7 @@
     // A day of the month as people say it: 24th, 24., 24.
     const dayOrd = (n, lang) => lang === 'en' ? n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th') : lang === 'de' ? n + '.' : String(n);
     // Index of the month plans are made for today: this month, or the next one from payday on.
-    const planMonthIdx = (state, nowIdx, today = new Date()) => (nowIdx >= 0 && today.getDate() >= paydayOf(state) ? nowIdx + 1 : nowIdx);
+    const planMonthIdx = (state, nowIdx, today = new Date()) => (nowIdx >= 0 && paydayReached(state, today) ? nowIdx + 1 : nowIdx);
 
     // ---- Planned spending ----
     // A plan is a note on top of the normal items: "about €900 at MediaMarkt in January". It is not an

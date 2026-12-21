@@ -529,7 +529,12 @@
           const today = new Date().getDate();
           const day = Number.isInteger(pd) ? Math.min(Math.max(pd, 1), days, status === 'current' ? today : days) : status === 'current' ? today : 1;
           const pm = d.meta[type][cat] || {};
-          d.tx.push({ id: newTxId(), date: prefix + pad2(day), type, cat, amount: diff, who: pm.payWho || null, note: '', source, account: pm.payAccount || null,
+          // Ticked as paid with no "paid from" account on the item: book it to the account last used, so the
+          // money leaves the accounts too (otherwise the bill drops out of "due" while the balance stays: free money grows).
+          const lastAcct = safeStorage.get('budget_last_account', '');
+          const fallback = source === 'tick' && (d.accounts || []).some(a => a.id === lastAcct) ? lastAcct
+            : source === 'tick' ? ((d.accounts || []).find(a => a.kind === 'main') || {}).id || null : null;
+          d.tx.push({ id: newTxId(), date: prefix + pad2(day), type, cat, amount: diff, who: pm.payWho || null, note: '', source, account: pm.payAccount || fallback,
             undated: !Number.isInteger(pd) && status !== 'current' });
         } else if (diff < -0.005) {
           const mine = d.tx.filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix));
@@ -1492,7 +1497,7 @@
       const openPlanAmount = (yr, m) => round2(openPlansIn(data, ymOf(yr, m)).reduce((s2, p) => s2 + p.amount, 0));
       const openPlanFor = (cat, yr, m) => openPlansIn(data, ymOf(yr, m)).find(p => p.cat === cat) || null;
       const locOf = () => (lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE');
-      const planDueText = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, planDueDay(data)).toLocaleDateString(locOf(), { day: 'numeric', month: 'short' });
+      const planDueText = (ym) => planDueDate(data, ym).toLocaleDateString(locOf(), { day: 'numeric', month: 'short' });
       const amountText = (v) => String(v).replace('.', lang === 'en' ? '.' : ',');
       const openPaySheet = (planId, edited = null) => {
         const p0 = planById(planId), p = p0 && edited ? { ...p0, ...edited } : p0;
@@ -3142,7 +3147,9 @@
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), today);
         const daysLeft = Math.max(1, Math.round((payDate - startOfToday) / 86400000));
         // A bill belongs before payday unless its day is on or after payday in the month payday falls in.
-        const before = (x) => (x.off === (afterPay ? 1 : 0)) ? (x.day == null || x.day < pd) : (afterPay && x.off === 0);
+        // Compare days as the month has them: a payday on the 31st is the 28th in February.
+        const payDay = payDate.getDate();
+        const before = (x) => (x.off === (afterPay ? 1 : 0)) ? (x.day == null || x.day < payDay) : (afterPay && x.off === 0);
         const due = dueSoon.filter(before).map(x => {
           const p = TIMELINE[nowIdx + x.off];
           return { ...x, date: x.day ? new Date(p.yr, ALL_MONTHS.indexOf(p.m), x.day) : null };
@@ -3152,17 +3159,28 @@
           const p = TIMELINE[nowIdx + off];
           if (!p || (off === 1 && !afterPay)) return;
           data.categories.incomes.forEach(cat => {
-            const n = getNode('incomes', cat, p.yr, p.m), d = getMeta('incomes', cat).payDay;
-            if (!(n.budget > 0) || n.actual > 0.004 || !Number.isInteger(d)) return;
-            const inWindow = off === 0 ? d >= today && (afterPay || d < pd) : d < pd;
-            if (inWindow) incoming.push({ cat, amount: n.budget, day: d, yr: p.yr, m: p.m });
+            const n = getNode('incomes', cat, p.yr, p.m), d0 = getMeta('incomes', cat).payDay;
+            if (!(n.budget > 0) || n.actual > 0.004 || !Number.isInteger(d0)) return;
+            const d = Math.min(d0, getDaysInMonth(p.yr, p.m));
+            // Income of this month that is late (its day has passed, nothing booked yet) still counts: it is
+            // listed as late above the bills, and a salary a day late doesn't mean it won't come.
+            const late = off === 0 && d < today;
+            const inWindow = off === 0 ? late || (d >= today && (afterPay || d < payDay)) : d < payDay;
+            if (inWindow) incoming.push({ cat, amount: n.budget, day: d, yr: p.yr, m: p.m, late });
           });
         });
         const real = data.accounts.some(a => a.kind !== 'savings' && a.updated);
         const money = real ? accountsTotal : appNow;
         const dueSum = round2(due.reduce((a, x) => a + x.amount, 0));
         const inSum = round2(incoming.reduce((a, x) => a + x.amount, 0));
-        const left = round2(money - dueSum + inSum);
+        // Entries already booked for a day after today but before payday: not in the balance yet, and no longer
+        // "due" either (their item counts as paid), so they are taken off (or added) here.
+        const todayIso = todayISO(), payIso = `${payDate.getFullYear()}-${pad2(payDate.getMonth() + 1)}-${pad2(payDate.getDate())}`;
+        const fromTransfer = new Set((data.transfers || []).map(x => x.txId).filter(Boolean));
+        const booked = (data.tx || []).filter(x => x.date > todayIso && x.date < payIso && !x.undated && !fromTransfer.has(x.id));
+        const bookedOut = round2(booked.filter(x => x.type === 'expenses').reduce((a, x) => a + x.amount, 0));
+        const bookedIn = round2(booked.filter(x => x.type === 'incomes').reduce((a, x) => a + x.amount, 0));
+        const left = round2(money - dueSum + inSum - bookedOut + bookedIn);
         // Free money: what's left once the spending limits until payday are also kept back, and the savings
         // still to set aside this month. Limits count only their part up to payday (a limit is per month).
         const pos = TIMELINE[nowIdx], dim = getDaysInMonth(pos.yr, pos.m), restDays = dim - today + 1;
@@ -3186,7 +3204,7 @@
         // only counts what is paid before payday. One that falls due before payday is already in the bills above;
         // one after payday is paid from the next salary.
         const free = round2(left - limitSum);
-        return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, money, real, left, perDay: left / daysLeft,
+        return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, bookedOut, bookedIn, money, real, left, perDay: left / daysLeft,
           limits, limitSum, free, perDayLimits: limitSum / daysLeft };
       }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
       // The last few entries, newest first (entries booked for later days wait for their day).

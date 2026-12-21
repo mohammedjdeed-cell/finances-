@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -93,6 +93,8 @@ eq("date 5. Okt. 2026", core.parseBankDate("5. Okt. 2026"), "2026-10-05");
 eq("amount letters dropped", core.cleanAmount("12abc,5x"), "12,5");
 eq("amount paste 1.234,50 €", core.cleanAmount("1.234,50 €"), "1234,50");
 eq("amount paste 1,234.50", core.cleanAmount("1,234.50"), "1234.50");
+eq("amount in Arabic digits", [core.cleanAmount("١٢٫٥٠"), core.cleanAmount("۱۲۳"), core.cleanAmount("١٬٢٣٤٫٥")], ["12.50", "123", "1234.5"]);
+eq("amount with thousands dots only", core.cleanAmount("12.345.678"), "12345678");
 eq("amount one comma, 2 decimals", core.cleanAmount("3,456,7"), "3,45");
 eq("amount no minus by default", core.cleanAmount("-20"), "20");
 eq("balance keeps minus", core.cleanAmount("-20,5", true), "-20,5");
@@ -216,6 +218,12 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
   eq("no salaries: main payday", core.nextPayOf({ payday: 24 }, new Date(2027, 0, 20)), { day: 24, off: 0 });
   const ended = { ...two, meta: { incomes: { ...two.meta.incomes, "Job B": { salary: true, payDay: 15, salaryEnd: "2026-12" } } } };
   eq("an ended salary no longer counts", core.nextPayOf(ended, new Date(2027, 0, 5)), { day: 1, off: 1 });
+  // A pay day of 29-31 is the month's last day in shorter months.
+  const late31 = { categories: { incomes: ["Job"] }, meta: { incomes: { "Job": { salary: true, payDay: 31 } } }, values: {} };
+  eq("salary on the 31st: 28 Feb is payday", core.nextPayOf(late31, new Date(2027, 1, 28)), { day: 31, off: 1 });
+  eq("salary on the 31st: 27 Feb is before it", core.nextPayOf(late31, new Date(2027, 1, 27)), { day: 31, off: 0 });
+  eq("payday 31 reached on 30 Apr", [core.paydayReached({ payday: 31 }, new Date(2027, 3, 30)), core.paydayReached({ payday: 31 }, new Date(2027, 3, 29))], [true, false]);
+  eq("plan due day before a 31st payday in Feb", core.planDueDate({ payday: 31 }, "2027-02").getDate(), 27);
 
   // Salaries run on: empty months ahead get the usual amount (median of the last 3), up to the last month.
   const tl = [{ yr: 2026, m: "Okt" }, { yr: 2026, m: "Nov" }, { yr: 2026, m: "Dez" }, { yr: 2027, m: "Jan" }, { yr: 2027, m: "Feb" }, { yr: 2027, m: "Mrz" }];
