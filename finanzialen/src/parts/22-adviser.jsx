@@ -2,7 +2,7 @@
     // (see adviseBudget in 03). Every suggestion is a tick box; nothing changes until Apply, and Undo
     // takes it all back. Works on the app's own numbers only; nothing leaves the device.
     function AdviserSheet({ onClose }) {
-      const { t, data, fmt, getTarget, getNode, getMeta, groupName, mutateWithUndo, nowIdx, monthLabel, accountsTotal } = useContext(AppContext);
+      const { t, data, fmt, getTarget, getNode, limitSpent, planPaid, isReceiptItem, getMeta, groupName, mutateWithUndo, nowIdx, monthLabel, accountsTotal, forwardTimeline, nowFigures } = useContext(AppContext);
       const [off, setOff] = useState(0);
       const [scope, setScope] = useState('one');
       const [skip, setSkip] = useState({});
@@ -14,24 +14,35 @@
         const groupOf = (c) => data.groups.find(g => g.id === getMeta('expenses', c).bracket);
         const income = data.categories.incomes.filter(c => !getMeta('incomes', c).move)
           .reduce((a, c) => a + expectedIncome(getNode('incomes', c, pos.yr, pos.m)), 0);
-        const bills = exp.filter(c => { const g = groupOf(c); return g && g.kind !== 'variable'; }).map(c => {
+        // Everything with an amount of its own: bills, one-time items (also those in a day-to-day group). Once paid, the paid amount counts.
+        const bills = exp.filter(c => { const g = groupOf(c); return !g || g.kind !== 'variable' || getMeta('expenses', c).oneTime; }).map(c => {
           const n = getNode('expenses', c, pos.yr, pos.m);
-          return { cat: c, amount: Math.max(n.budget || 0, n.actual || 0), paid: n.actual > 0, sub: getMeta('expenses', c).bracket === 'subs' };
+          return { cat: c, amount: knownAmount(n), paid: n.actual > 0, sub: getMeta('expenses', c).bracket === 'subs' };
         }).filter(x => x.amount > 0);
+        // Plans already paid from a day-to-day category: outside its limit, and nothing left to move.
+        exp.filter(isReceiptItem).forEach(c => { const v = planPaid(c, pos.yr, pos.m); if (v > 0) bills.push({ cat: c, amount: v, paid: true, sub: false, plan: true }); });
         // A paid subscription can't be dropped any more this month.
         const billsIn = bills.map(b => ({ ...b, sub: b.sub && !b.paid }));
         const plans = openPlansIn(data, ym).map(p => ({ id: p.id, cat: p.cat, amount: p.amount || 0 })).filter(p => p.amount > 0);
         const groups = data.groups.filter(g => g.kind === 'variable').map(g => {
           const cats = exp.filter(c => getMeta('expenses', c).bracket === g.id && !getMeta('expenses', c).oneTime);
           let sum = 0, k = 0;
-          for (let i = 1; i <= 3; i++) { const p = TIMELINE[Math.max(0, nowIdx) - i]; if (!p) break; sum += cats.reduce((a, c) => a + (getNode('expenses', c, p.yr, p.m).actual || 0), 0); k++; }
-          const spent = cats.reduce((a, c) => a + (getNode('expenses', c, pos.yr, pos.m).actual || 0), 0);
+          for (let i = 1; i <= 3; i++) { const p = TIMELINE[Math.max(0, nowIdx) - i]; if (!p) break; sum += cats.reduce((a, c) => a + limitSpent(c, p.yr, p.m), 0); k++; }
+          const spent = cats.reduce((a, c) => a + limitSpent(c, pos.yr, pos.m), 0);
           return { id: g.id, g, target: getTarget(g.id, pos.yr, pos.m), avg3: k ? Math.round(sum / k) : 0, std: stdPlanFor(g.id, 'modest', 2), spent };
         });
         const save = data.health.savePct > 0 ? Math.round(income * data.health.savePct) / 100 : 0;
-        const buffer = accountsTotal || 0;
+        // What the month starts with has to carry a shortfall, not today's balance: in the current month today's
+        // balance already lacks the rent, and the salary may still be on its way. Loans and deposits of the month count too.
+        const real = data.accounts.some(a => a.kind !== 'savings' && a.updated);
+        const nowRow = forwardTimeline[Math.max(0, nowIdx)], row = forwardTimeline[Math.max(0, nowIdx) + off] || nowRow;
+        const start = !nowFigures ? accountsTotal : real ? accountsTotal - nowFigures.inSoFar + nowFigures.outSoFar : nowFigures.start;
+        // Money put into savings is already in the savings rule above, so it isn't taken off twice.
+        const saved = save > 0 ? data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings')
+          .reduce((a, c) => a + knownAmount(getNode('expenses', c, pos.yr, pos.m)), 0) : 0;
+        const buffer = round2(start + (off ? nowRow.projectedNet : 0) + row.moveIn - row.moveOut + saved);
         return { income, bills: billsIn, plans, groups, save, buffer, res: adviseBudget({ income, bills: billsIn, plans, groups, save, buffer }) };
-      }, [data, ym, nowIdx, accountsTotal]);
+      }, [data, ym, nowIdx, accountsTotal, forwardTimeline]);
       const { res } = model;
       const keyOf = (s) => `${s.kind}|${s.id}`;
       // A limit row's target can be typed over; what it saves follows.
@@ -39,11 +50,14 @@
         const v = edit[keyOf(s)];
         if (s.kind !== 'limit' || v === undefined || v === '' || isNaN(+v)) return s;
         const to = Math.max(0, Math.round(+v * 100) / 100);
-        return { ...s, to, saves: Math.round((s.from - to) * 100) / 100 };
+        // A limit below what's already spent saves nothing more.
+        const spent = model.groups.find(x => x.id === s.id)?.spent || 0;
+        return { ...s, to, saves: Math.round((Math.max(s.from, spent) - Math.max(to, spent)) * 100) / 100 };
       });
       const chosen = stepsNow.filter(s => !skip[keyOf(s)]);
       const after = Math.round((res.before + chosen.reduce((a, s) => a + s.saves, 0)) * 100) / 100;
-      const out = model.income - res.before;
+      const plansSum = model.plans.reduce((a, x) => a + x.amount, 0) + model.bills.reduce((a, x) => a + (x.plan ? x.amount : 0), 0);
+      const over = round2(model.groups.reduce((a, g) => a + Math.max(0, g.spent - g.target), 0));
       const label = (s) => {
         if (s.kind === 'limit') { const g = model.groups.find(x => x.id === s.id); return t(s.why === 'avg' ? 'advLimitAvg' : 'advLimitTrim', { group: g ? groupName(g.g) : s.id, from: fmt(s.from), avg: fmt(g ? g.avg3 : 0) }); }
         if (s.kind === 'plan') return t('advPlan', { item: s.cat, amount: fmt(s.from) });
@@ -87,14 +101,15 @@
         <Modal title={<><i className="fa-solid fa-user-tie text-accent"></i>{t('advTitle')}</>} onClose={onClose} size="max-w-lg">
           <div className="space-y-4">
             <div className="flex items-center gap-1.5 flex-wrap">
-              {chip(off === 0, monthLabel(TIMELINE[Math.max(0, nowIdx)].yr, TIMELINE[Math.max(0, nowIdx)].m), () => { setOff(0); setSkip({}); })}
-              {TIMELINE[Math.max(0, nowIdx) + 1] && chip(off === 1, monthLabel(TIMELINE[Math.max(0, nowIdx) + 1].yr, TIMELINE[Math.max(0, nowIdx) + 1].m), () => { setOff(1); setSkip({}); })}
+              {chip(off === 0, monthLabel(TIMELINE[Math.max(0, nowIdx)].yr, TIMELINE[Math.max(0, nowIdx)].m), () => { setOff(0); setSkip({}); setEdit({}); })}
+              {TIMELINE[Math.max(0, nowIdx) + 1] && chip(off === 1, monthLabel(TIMELINE[Math.max(0, nowIdx) + 1].yr, TIMELINE[Math.max(0, nowIdx) + 1].m), () => { setOff(1); setSkip({}); setEdit({}); })}
             </div>
             <div className="rounded-2xl bg-subtle/60 p-3 space-y-1.5">
               {row(t('advIncome'), fmt(model.income), 'text-income')}
-              {row(t('advBills'), '− ' + fmt(model.bills.reduce((a, x) => a + x.amount, 0)), 'text-expense')}
-              {model.plans.length > 0 && row(t('advPlans'), '− ' + fmt(model.plans.reduce((a, x) => a + x.amount, 0)), 'text-expense')}
+              {row(t('advBills'), '− ' + fmt(model.bills.reduce((a, x) => a + (x.plan ? 0 : x.amount), 0)), 'text-expense')}
+              {plansSum > 0 && row(t('advPlans'), '− ' + fmt(plansSum), 'text-expense')}
               {row(t('advLimits'), '− ' + fmt(model.groups.reduce((a, g) => a + g.target, 0)), 'text-expense')}
+              {over > 0 && row(t('advOver'), '− ' + fmt(over), 'text-expense')}
               {model.save > 0 && row(t('advSaveRow', { pct: data.health.savePct }), '− ' + fmt(model.save), 'text-expense')}
               {row(res.before >= 0 ? t('advLeft') : t('advShort'), fmt(Math.abs(res.before)), res.before >= 0 ? 'text-income' : 'text-expense', true)}
             </div>

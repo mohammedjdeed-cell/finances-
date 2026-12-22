@@ -1,5 +1,5 @@
     function StdPlanSheet({ onClose }) {
-      const { t, data, fmt, getTarget, getNode, getMeta, groupName, mutateWithUndo, nowIdx, lang, monthLabel } = useContext(AppContext);
+      const { t, data, fmt, getTarget, limitSpent, getMeta, groupName, mutateWithUndo, nowIdx, lang, monthLabel } = useContext(AppContext);
       const pos = TIMELINE[Math.max(0, nowIdx)];
       const [size, setSize] = useState(2);
       const [level, setLevel] = useState('modest');
@@ -11,7 +11,7 @@
         let sum = 0, n = 0;
         for (let k = 1; k <= 3; k++) {
           const p = TIMELINE[nowIdx - k]; if (!p) break;
-          sum += cats.reduce((a, c) => a + (getNode('expenses', c, p.yr, p.m).actual || 0), 0); n++;
+          sum += cats.reduce((a, c) => a + limitSpent(c, p.yr, p.m), 0); n++;
         }
         return [g.id, n ? Math.round(sum / n) : 0];
       })), [data, nowIdx]);

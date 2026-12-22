@@ -428,11 +428,12 @@
     //  3. one-time plans move to next month, biggest first;
     //  4. subscriptions you could drop, biggest first;
     //  5. the savings rule pauses for this month.
+    // A limit already passed counts with what was really spent, like everywhere else in the app.
     // Whatever is still missing comes out of the balance: covered by it, or flagged when it isn't.
     const ADVISE_ORDER = ['leisure', 'clothing', 'household', 'personal', 'transport', 'groceries'];
     const adviseBudget = ({ income, bills = [], plans = [], groups = [], save = 0, buffer = 0 }) => {
       const r2 = (n) => Math.round(n * 100) / 100;
-      const out = (s) => r2(bills.reduce((a, x) => a + x.amount, 0) + plans.reduce((a, x) => a + x.amount, 0) + groups.reduce((a, g) => a + g.target, 0) + s);
+      const out = (s) => r2(bills.reduce((a, x) => a + x.amount, 0) + plans.reduce((a, x) => a + x.amount, 0) + groups.reduce((a, g) => a + Math.max(g.target, g.spent || 0), 0) + s);
       const before = r2(income - out(save));
       let gap = before;
       const steps = [];
@@ -495,12 +496,13 @@
       return { on: r.on === true, name: typeof r.name === 'string' ? r.name.slice(0, 40) : '', active: WHATIF_CASES.includes(r.active) ? r.active : 'mid',
         raiseFrom: isYm(r.raiseFrom) ? r.raiseFrom : '', cases };
     };
+    // The raise belongs to the what-if: with the future income removed its slider is gone, so it must not count either.
     // Values a case really uses: over = null follows the household's own average (worst a bit more, best none).
     const whatIfCase = (w, k, autoOver) => {
       const c = (w && w.cases && w.cases[k]) || { pay: 0, start: '', over: null, raise: 0 };
       const step = (v) => Math.round(v / 25) * 25;
       const over = c.over != null ? c.over : k === 'worst' ? step(autoOver * 1.5) : k === 'best' ? 0 : step(autoOver);
-      return { pay: w && w.on ? c.pay : 0, start: c.start, over, raise: c.raise || 0 };
+      return { pay: w && w.on ? c.pay : 0, start: c.start, over, raise: w && w.on ? c.raise || 0 : 0 };
     };
     // Month-end balances from start, one per month in months ('YYYY-MM'), nets = the plan's own result per month.
     const runScenario = ({ start, months, nets, pay = 0, payFrom = '', over = 0, raise = 0, raiseFrom = '', salaryBase = 0 }) => {

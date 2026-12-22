@@ -19,6 +19,16 @@
       const dt = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1);
       return dt.toLocaleDateString(LOC_OF[lang] || 'de-DE', { month: long ? 'long' : 'short', year: 'numeric' });
     };
+    // Axis labels that would run into each other are left out: the first and last always stay, the ones between
+    // only where there is room (Arabic month names are long). labels = [{ x, text, anchor }], left to right.
+    const fitLabels = (labels) => {
+      const box = (l) => { const w = l.text.length * 6.4 + 6; return l.anchor === 'start' ? [l.x, l.x + w] : l.anchor === 'end' ? [l.x - w, l.x] : [l.x - w / 2, l.x + w / 2]; };
+      const free = (l, kept) => kept.every(k => { const a = box(l), b = box(k); return a[1] <= b[0] || a[0] >= b[1]; });
+      const kept = labels.slice(0, 1);
+      if (labels.length > 1) kept.push(labels[labels.length - 1]);
+      labels.slice(1, -1).forEach(l => { if (free(l, kept)) kept.push(l); });
+      return kept;
+    };
     const ymShortOf = (ym, lang) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString(LOC_OF[lang] || 'de-DE', { month: 'short' });
 
     function AheadScreen() {
@@ -30,14 +40,27 @@
       const [draft, setDraft] = useState(null); // slider values while dragging, saved after a pause
       const k = w.active;
       const caseOf = (key) => ({ ...whatIfCase(w, key, mv ? mv.autoOver : 0), ...(draft && key === k ? draft : {}) });
+      // A change waits here until it's saved: after the pause, or at once when another case is picked or the screen is left.
+      const pending = useRef(null);
+      const patch = (fields) => {
+        const f = { ...(pending.current ? pending.current.f : {}), ...fields };
+        pending.current = { k, f };
+        setDraft(f);
+      };
+      const saveDraft = () => {
+        const p = pending.current;
+        if (!p) return;
+        pending.current = null;
+        mutate(d => { Object.assign(d.whatIf.cases[p.k], p.f); });
+      };
+      const saveRef = useRef(saveDraft);
+      saveRef.current = saveDraft;
       useEffect(() => {
         if (!draft) return;
-        const id = setTimeout(() => {
-          mutate(d => { const c = d.whatIf.cases[k]; Object.keys(draft).forEach(f => { c[f] = draft[f]; }); });
-          setDraft(null);
-        }, 700);
+        const id = setTimeout(() => { saveRef.current(); setDraft(null); }, 700);
         return () => clearTimeout(id);
       }, [draft]);
+      useEffect(() => () => saveRef.current(), []);
       const [sel, setSel] = useState(null);
       const [boxRef, W] = useBoxWidth();
       const [paceRef, PW] = useBoxWidth(420);
@@ -81,7 +104,7 @@
       const H = W < 520 ? 240 : 300, padL = W < 520 ? 44 : 56, padR = 12, padT = 18 + Math.max(1, Math.min(4, ends.length + (w.on ? 1 : 0))) * 14 + 8, padB = 26;
       // Axis: short labels (−€30k) so the minus sign never gets cut off.
       const fmtAx = (v) => { const a = Math.abs(v); return (v < 0 ? '−' : '') + '€' + (a >= 1000 ? (a / 1000).toLocaleString(LOC_OF[lang] || 'de-DE', { maximumFractionDigits: 1 }) + 'k' : a); };
-      const all = [].concat(live.bal, runs.worst.bal, noJob ? noJob.bal : [], [0], mv.goal ? [mv.goal] : []);
+      const all = [].concat(live.bal, runs.worst.bal, runs.best.bal, noJob ? noJob.bal : [], [0], mv.goal ? [mv.goal] : []);
       const span0 = Math.max(...all) - Math.min(...all) || 1000;
       const step = [500, 1000, 2500, 5000, 10000, 25000, 50000].find(s => span0 / s <= 6) || 100000;
       const lo = Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) * 1.05 / step) * step;
@@ -105,7 +128,7 @@
       };
 
       // ---- Sliders ----
-      const setF = (f) => (e) => setDraft(prev => ({ ...(prev || {}), [f]: Number(e.target.value) }));
+      const setF = (f) => (e) => patch({ [f]: Number(e.target.value) });
       const startIdx = c.start ? Math.max(1, idxOfYm(c.start) || 1) : 1;
       const turnOn = () => mutate(d => {
         const base = mv.months[0] || ymNow;
@@ -118,7 +141,7 @@
       const sliders = w.on ? [
         { id: 'pay', label: t('mvSlPay', { name: w.name || t('mvJobDefault') }), show: fmt(c.pay) + t('mvPerMonth'), min: 0, max: 3000, step: 50, value: c.pay, change: setF('pay') },
         { id: 'start', label: t('mvSlStart'), show: c.start ? lab(c.start) : '–', min: 1, max: n, step: 1, value: startIdx,
-          change: (e) => setDraft(prev => ({ ...(prev || {}), start: mv.months[Number(e.target.value) - 1] })) },
+          change: (e) => patch({ start: mv.months[Number(e.target.value) - 1] }) },
         { id: 'over', label: t('mvSlOver'), show: fmt(c.over), min: 0, max: 600, step: 25, value: c.over, change: setF('over'), hint: t('mvSlOverHint', { amount: fmt(mv.autoOver) }) },
         { id: 'raise', label: t('mvSlRaise', { month: lab(mv.raiseFrom) }), show: c.raise + ' %', min: 0, max: 25, step: 1, value: c.raise, change: setF('raise'), hint: mv.salaryBase > 0 ? '' : t('mvNoSalary') }
       ] : [
@@ -141,10 +164,10 @@
         mv.goal ? (goalAt > 0 ? t('mvReadGoal', { goal: fmt(mv.goal), month: lab(monthAt(goalAt)) }) : t('mvReadNoGoal', { goal: fmt(mv.goal) })) : ''
       ].filter(Boolean).join(' ');
       const asks = [
-        ...(w.on ? [[t('mvAskEarlier'), () => setDraft(prev => ({ ...(prev || {}), start: mv.months[Math.max(0, startIdx - 3)] }))],
-          [t('mvAskLess', { amount: fmt(800) }), () => setDraft(prev => ({ ...(prev || {}), pay: 800 }))]] : []),
-        [t('mvAskNoOver'), () => setDraft(prev => ({ ...(prev || {}), over: 0 }))],
-        ...(w.on && mv.salaryBase > 0 ? [[t('mvAskRaise'), () => setDraft(prev => ({ ...(prev || {}), raise: 10 }))]] : [])
+        ...(w.on ? [[t('mvAskEarlier'), () => patch({ start: mv.months[Math.max(0, startIdx - 3)] })],
+          [t('mvAskLess', { amount: fmt(800) }), () => patch({ pay: 800 })]] : []),
+        [t('mvAskNoOver'), () => patch({ over: 0 })],
+        ...(w.on && mv.salaryBase > 0 ? [[t('mvAskRaise'), () => patch({ raise: 10 })]] : [])
       ];
       const askAi = () => {
         setAskError('');
@@ -162,8 +185,9 @@
         const today = new Date(), dIn = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(), d0 = today.getDate();
         const prefix = todayISO().slice(0, 8);
         const byDay = Array(dIn + 1).fill(0);
+        const planned = new Set((data.plans || []).map(p => p.paid && p.paid.txId).filter(Boolean)); // paid plans are outside the limits
         (data.tx || []).forEach(x => {
-          if (x.type !== 'expenses' || !x.date.startsWith(prefix)) return;
+          if (planned.has(x.id) || x.type !== 'expenses' || !x.date.startsWith(prefix)) return;
           const m = getMeta('expenses', x.cat);
           if (!ids.has(m.bracket) || m.oneTime || m.move) return;
           const d = +x.date.slice(8, 10); if (d <= d0) byDay[d] += x.amount;
@@ -203,7 +227,7 @@
       const nextYm = mv.months[0];
 
       const chip = (key, label) => (
-        <button key={key} type="button" onClick={() => { setDraft(null); mutate(d => { d.whatIf.active = key; }); }} aria-pressed={k === key}
+        <button key={key} type="button" onClick={() => { saveDraft(); setDraft(null); mutate(d => { d.whatIf.active = key; }); }} aria-pressed={k === key}
           className={`min-h-[36px] px-3.5 rounded-full text-small font-semibold border ${k === key ? 'bg-primary text-surface border-primary' : 'bg-surface text-primary border-subtle hover:border-strong'}`}>{label}</button>
       );
       const toneCss = (tone) => tone === 'accent' ? 'rgb(var(--accent))' : 'rgb(var(--expense-ink))';
@@ -255,10 +279,9 @@
                   <path d={path(live.bal)} fill="none" strokeWidth="3.5" strokeLinejoin="round" style={{ stroke: 'rgb(var(--accent))' }} />
                   <line x1={X(pick)} x2={X(pick)} y1={padT - 6} y2={H - padB} style={{ stroke: 'rgb(var(--text-primary))', strokeOpacity: 0.18 }} />
                   <circle cx={X(pick)} cy={Y(live.bal[pick])} r="5" strokeWidth="2.5" style={{ fill: 'rgb(var(--surface))', stroke: 'rgb(var(--accent))' }} />
-                  {tickMonths.map(i => (
-                    <text key={i} x={X(i)} y={H - 8} fontSize="11" textAnchor={i === 0 ? 'start' : i === n ? 'end' : 'middle'} style={{ fill: 'rgb(var(--text-secondary))' }}>
-                      {i === 0 || monthAt(i).endsWith('-01') || i === n ? `${ymShortOf(monthAt(i), lang)} ${monthAt(i).slice(2, 4)}` : ymShortOf(monthAt(i), lang)}
-                    </text>
+                  {fitLabels(tickMonths.map(i => ({ x: X(i), anchor: i === 0 ? 'start' : i === n ? 'end' : 'middle',
+                    text: i === 0 || monthAt(i).endsWith('-01') || i === n ? `${ymShortOf(monthAt(i), lang)} ${monthAt(i).slice(2, 4)}` : ymShortOf(monthAt(i), lang) }))).map(l => (
+                    <text key={l.x} x={l.x} y={H - 8} fontSize="11" textAnchor={l.anchor} style={{ fill: 'rgb(var(--text-secondary))' }}>{l.text}</text>
                   ))}
                 </svg>
               </div>
@@ -345,9 +368,10 @@
                     return <rect key={b.ym} x={4 + i * bw + 1} width={Math.max(2, bw - 2)} y={b.v >= 0 ? z - h : z} height={h} rx="2"
                       style={{ fill: b.v >= 0 ? 'rgb(var(--income))' : 'rgb(var(--expense))', fillOpacity: b.done ? 1 : 0.45 }}><title>{lab(b.ym)}: {fmt(b.v)}</title></rect>;
                   })}
-                  {barsAll.map((b, i) => (i === 0 || b.ym.endsWith('-01') || i === barsAll.length - 1) && (
-                    <text key={'l' + b.ym} x={i === barsAll.length - 1 ? BW - 4 : 4 + i * bw + bw / 2} y={BH - 4} fontSize="11" textAnchor={i === 0 ? 'start' : i === barsAll.length - 1 ? 'end' : 'middle'}
-                      style={{ fill: 'rgb(var(--text-secondary))' }}>{`${ymShortOf(b.ym, lang)} ${b.ym.slice(2, 4)}`}</text>
+                  {fitLabels(barsAll.map((b, i) => (i === 0 || b.ym.endsWith('-01') || i === barsAll.length - 1) && {
+                    x: i === 0 ? 4 : i === barsAll.length - 1 ? BW - 4 : 4 + i * bw + bw / 2, anchor: i === 0 ? 'start' : i === barsAll.length - 1 ? 'end' : 'middle',
+                    text: `${ymShortOf(b.ym, lang)} ${b.ym.slice(2, 4)}` }).filter(Boolean)).map(l => (
+                    <text key={l.x} x={l.x} y={BH - 4} fontSize="11" textAnchor={l.anchor} style={{ fill: 'rgb(var(--text-secondary))' }}>{l.text}</text>
                   ))}
                 </svg>
               </div>

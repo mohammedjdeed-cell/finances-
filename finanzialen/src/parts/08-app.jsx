@@ -299,6 +299,32 @@
         next.log = pruneDeletedFromLog(log, next.tx).slice(-LOG_MAX);
       };
 
+      // The app can stay open for days (Windows app, phone in the background): when the date changes, everything
+      // worked out from "today" is worked out again, and the Add form and month move on if they stood on the old day.
+      const [dayKey, setDayKey] = useState(todayISO);
+      const dayRef = useRef(dayKey);
+      const selectedRef = useRef(null);
+      selectedRef.current = { yr: selectedYear, m: selectedMonth };
+      useEffect(() => {
+        const check = () => {
+          const was = dayRef.current, now = todayISO();
+          if (was === now) return;
+          dayRef.current = now;
+          setDayKey(now);
+          applyState({ ...dataRef.current });
+          setBk(prev => (prev.date === was && !prev.amount ? { ...prev, date: now } : prev));
+          const a = dateToMonth(was), b = dateToMonth(now);
+          if (a && b && (a.yr !== b.yr || a.m !== b.m)) {
+            const sel = selectedRef.current;
+            if (sel.yr === a.yr && sel.m === a.m) { setSelectedYear(b.yr); setSelectedMonth(b.m); }
+          }
+        };
+        const id = setInterval(check, 60000);
+        document.addEventListener('visibilitychange', check);
+        window.addEventListener('focus', check);
+        return () => { clearInterval(id); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+      }, []);
+
       const mutate = (recipe) => {
         const prev = dataRef.current;
         const next = structuredClone(prev);
@@ -502,6 +528,10 @@
         const prev = idx > 0 ? TIMELINE[idx - 1] : null;
         return getNode('expenses', cat, yr, m).actual - lateFor(cat, yr, m) + (prev ? lateFor(cat, prev.yr, prev.m) : 0);
       };
+      // Paid plans stay out of the category's limit: limitSpent is what a limit is compared with, planPaid the rest.
+      const planPaidMap = useMemo(() => paidPlanAmounts(data), [data]);
+      const planPaid = (cat, yr, m) => planPaidMap[`${ymOf(yr, m)}|${cat}`] || 0;
+      const limitSpent = (cat, yr, m) => round2(periodSpent(cat, yr, m) - planPaid(cat, yr, m));
       const groupName = (g) => g.name || t('groups.' + g.id);
 
       const getNotes = (type, cat) => data.notes[type]?.[cat]?.[monthKey] || [];
@@ -604,7 +634,7 @@
             if (isMove('incomes', cat)) { moveIn += inc(node); moveInActual += node.actual; }
           });
 
-          const spentByGroup = {};
+          const spentByGroup = {}, planPaidByGroup = {};
           let shiftedEx = 0, shiftedExActual = 0, leavingForNext = 0, leftForNextActual = 0;
           // Receipts from payday on: shown inside their group, but needed for the real-balance math.
           let lateVarPrev = 0, lateVarHere = 0;
@@ -640,6 +670,7 @@
               const spent = node.actual - lateHere + latePrev;
               actualEx += spent;
               spentByGroup[g.id] = (spentByGroup[g.id] || 0) + spent;
+              planPaidByGroup[g.id] = (planPaidByGroup[g.id] || 0) + planPaid(cat, yr, m);
               lateVarPrev += latePrev;
               lateVarHere += lateHere;
               return;
@@ -665,10 +696,11 @@
           data.groups.filter(g => g.kind === 'variable').forEach(g => {
             const spent = spentByGroup[g.id] || 0;
             const target = getTarget(g.id, yr, m);
-            const expected = variableExpected(spent, target, yr, m);
-            budgetEx += target;
+            const paidPlans = planPaidByGroup[g.id] || 0;
+            const expected = variableExpected(spent - paidPlans, target, yr, m) + paidPlans;
+            budgetEx += target + paidPlans;
             projectedEx += expected;
-            flex.plan += target;
+            flex.plan += target + paidPlans;
             flex.spent += spent;
             flex.expected += expected;
           });
@@ -739,7 +771,10 @@
             const spent = items.filter(i => !i.once).reduce((s, i) => s + periodSpent(i.cat, selectedYear, selectedMonth), 0);
             const onceTotal = items.filter(i => i.once).reduce((s, i) => s + knownAmount(i.node), 0);
             const target = getTarget(g.id, selectedYear, selectedMonth);
-            return { g, items, spent, target, planned, expected: variableExpected(spent, target, selectedYear, selectedMonth) + onceTotal + planned };
+            // spent = everything bought; limitSpent = the part the limit is for (without paid plans).
+            const paidPlans = round2(items.filter(i => !i.once).reduce((s, i) => s + planPaid(i.cat, selectedYear, selectedMonth), 0));
+            const inLimit = round2(spent - paidPlans);
+            return { g, items, spent, limitSpent: inLimit, paidPlans, target, planned, expected: variableExpected(inLimit, target, selectedYear, selectedMonth) + paidPlans + onceTotal + planned };
           }
           const total = items.reduce((s, i) => s + knownAmount(i.node), 0);
           const paid = items.reduce((s, i) => s + i.node.actual, 0);
@@ -772,7 +807,8 @@
             const recv = cats.filter(c => !getMeta('expenses', c).oneTime);
             const spent = recv.reduce((a, c) => a + periodSpent(c, yr, m), 0);
             const target = getTarget(g.id, yr, m);
-            const exp = variableExpected(spent, target, yr, m);
+            const paidPlans = recv.reduce((a, c) => a + planPaid(c, yr, m), 0);
+            const exp = variableExpected(spent - paidPlans, target, yr, m) + paidPlans;
             recv.forEach(c => { const v = periodSpent(c, yr, m); if (v > 0.004) rows.push({ label: c, amount: v, state: 'spent' }); });
             if (exp - spent > 0.004) rows.push({ label: 'limitRest', amount: exp - spent, state: 'limit', target });
             total += exp;
@@ -802,13 +838,15 @@
         if (!isAnnual) return null;
         const months = getMonthsForYear(selectedYear);
         const spentIn = (cat) => months.reduce((sum, m) => sum + getNode('expenses', cat, selectedYear, m).actual, 0);
-        const activeMonths = months.filter(m => data.categories.expenses.some(c => getNode('expenses', c, selectedYear, m).actual > 0)).length || 1;
+        const activeMonths = months.filter(m => data.categories.expenses.some(c => !isMove('expenses', c) && getNode('expenses', c, selectedYear, m).actual > 0)).length || 1;
+        // Loans, savings and deposits are not spending: left out here like in the table above.
+        const spend = data.categories.expenses.filter(c => !isMove('expenses', c));
         const groups = data.groups.map(g => {
-          const total = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id).reduce((sum, c) => sum + spentIn(c), 0);
+          const total = spend.filter(c => getMeta('expenses', c).bracket === g.id).reduce((sum, c) => sum + spentIn(c), 0);
           return { g, total, avg: total / activeMonths };
         }).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
-        const items = data.categories.expenses.map(c => ({ cat: c, total: spentIn(c) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 8);
-        const yearTx = (data.tx || []).filter(x => x.type === 'expenses' && x.date.startsWith(String(selectedYear)));
+        const items = spend.map(c => ({ cat: c, total: spentIn(c) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 8);
+        const yearTx = (data.tx || []).filter(x => x.type === 'expenses' && !isMove('expenses', x.cat) && x.date.startsWith(String(selectedYear)));
         const byWho = WHO.map(w => ({ w, total: yearTx.filter(x => x.who === w).reduce((sum, x) => sum + x.amount, 0) }));
         return { groups, items, byWho, max: Math.max(1, ...groups.map(x => x.total)), activeMonths };
       }, [data, selectedYear, isAnnual]);
@@ -905,7 +943,7 @@
         const rows = [];
         data.categories.incomes.forEach(cat => {
           const meta = getMeta('incomes', cat);
-          if (meta.oneTime) return;
+          if (meta.oneTime || meta.move) return; // a loan coming back isn't an income that ends
           const amounts = TIMELINE.map(p => expectedIncome(getNode('incomes', cat, p.yr, p.m)));
           let last = -1;
           for (let i = TIMELINE.length - 1; i >= nowIdx; i--) if (amounts[i] > 0) { last = i; break; }
@@ -957,10 +995,16 @@
             return;
           }
           const consecutive = months.every((v, k) => k === 0 || v === months[k - 1] + 1);
-          if (consecutive && months.length > 1) return; // regular monthly bill
+          // Regular monthly bill, also in its last month (one payment left here, but one last month too).
+          const before = nowIdx > 0 ? TIMELINE[nowIdx - 1] : null;
+          if (consecutive && (months.length > 1 || (months[0] === 0 && before && getNode('expenses', cat, before.yr, before.m).budget > 0))) return;
           if (months.length === span.length) return;
           const total = plans.reduce((sum, v) => sum + v, 0);
-          rows.push({ cat, kind: 'irregular', count: months.length, amount: Math.max(...plans), next: span[months[0]], perMonth: total / span.length });
+          // The next one still to pay: this month's may be paid already, then it's the one after (even past these 12 months).
+          const open = months.find(i => !(getNode('expenses', cat, span[i].yr, span[i].m).actual > 0));
+          const next = open !== undefined ? span[open] : TIMELINE.slice(nowIdx + 12).find(p => getNode('expenses', cat, p.yr, p.m).budget > 0);
+          if (!next) return; // paid, and nothing planned after it
+          rows.push({ cat, kind: 'irregular', count: months.length, amount: Math.max(...plans), next, perMonth: total / span.length });
         });
         rows.sort((a, b) => b.perMonth - a.perMonth);
         return { rows, total: rows.reduce((sum, r) => sum + r.perMonth, 0) };
@@ -1668,7 +1712,7 @@
           amount: fmtCents(amount),
           name: cat,
           group: gv ? groupName(gv.g) : '',
-          spent: fmtCents((gv?.spent || 0) + (sameMonth ? amount : 0)),
+          spent: fmtCents((gv?.limitSpent ?? gv?.spent ?? 0) + (sameMonth ? amount : 0)),
           target: fmtCents(gv?.target || 0)
         }));
       };
@@ -2655,7 +2699,7 @@
           datasets: [
             {
               label: t('incomesHeader'),
-              data: months.map(m => data.categories.incomes.reduce((s, c) => s + getNode('incomes', c, selectedYear, m).actual, 0)),
+              data: months.map(m => data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((s, c) => s + getNode('incomes', c, selectedYear, m).actual, 0)),
               backgroundColor: COLOR.income,
               borderRadius: 3,
               stack: 'in'
@@ -2663,7 +2707,7 @@
             ...data.groups.map(g => ({
               label: groupName(g),
               data: months.map(m => data.categories.expenses
-                .filter(c => getMeta('expenses', c).bracket === g.id)
+                .filter(c => getMeta('expenses', c).bracket === g.id && !isMove('expenses', c))
                 .reduce((sum, c) => sum + getNode('expenses', c, selectedYear, m).actual, 0)),
               backgroundColor: GROUP_HEX[g.color] || GROUP_HEX.gray,
               borderRadius: 2,
@@ -3119,7 +3163,7 @@
       const accountCheck = useMemo(() => {
         const today = todayISO();
         return data.accounts.map(a => ({ a, ...accountLive(a, data.tx, data.transfers, today) }));
-      }, [data.accounts, data.tx, data.transfers]);
+      }, [data.accounts, data.tx, data.transfers, dayKey]);
       const liveBal = (a) => accountCheck.find(x => x.a.id === a.id)?.balance ?? (a.balance || 0);
       const accountsTotal = round2(accountCheck.filter(x => x.a.kind !== 'savings').reduce((sum, x) => sum + x.balance, 0));
       const savingsTotal = round2(accountCheck.filter(x => x.a.kind === 'savings').reduce((sum, x) => sum + x.balance, 0));
@@ -3129,7 +3173,7 @@
         const today = todayISO(), prefix = today.slice(0, 8);
         const later = (data.tx || []).filter(x => x.date.startsWith(prefix) && x.date > today && x.source !== 'tick');
         return { inn: round2(later.filter(x => x.type === 'incomes').reduce((a2, x) => a2 + x.amount, 0)), out: round2(later.filter(x => x.type === 'expenses').reduce((a2, x) => a2 + x.amount, 0)) };
-      }, [data.tx]);
+      }, [data.tx, dayKey]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
 
@@ -3188,12 +3232,12 @@
         const limits = data.groups.filter(g => g.kind === 'variable').map(g => {
           const cats = data.categories.expenses.filter(c => { const mt = getMeta('expenses', c); return mt.bracket === g.id && !mt.move && !mt.oneTime; });
           const target = getTarget(g.id, pos.yr, pos.m);
-          const spent = cats.reduce((a2, c) => a2 + periodSpent(c, pos.yr, pos.m), 0);
+          const spent = cats.reduce((a2, c) => a2 + limitSpent(c, pos.yr, pos.m), 0);
           const restMonth = Math.max(0, target - spent);
           // Before payday this month: the share of what's left for the days until payday.
           // From payday on: the rest of this month, plus next month's limit up to the day before payday.
           const share = afterPay
-            ? restMonth + (next ? getTarget(g.id, next.yr, next.m) * Math.max(0, pd - 1) / getDaysInMonth(next.yr, next.m) : 0)
+            ? restMonth + (next ? getTarget(g.id, next.yr, next.m) * Math.max(0, payDay - 1) / getDaysInMonth(next.yr, next.m) : 0)
             : restMonth * Math.min(1, daysLeft / restDays);
           return { g, target, spent: round2(spent), restMonth: round2(restMonth), share: round2(share) };
         }).filter(x => x.target > 0 || x.spent > 0);
@@ -3213,7 +3257,7 @@
         return (data.tx || []).filter(x => x.date <= today && x.source !== 'legacy')
           .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (txCreatedAt(b.id) || 0) - (txCreatedAt(a.id) || 0)))
           .slice(0, 5);
-      }, [data.tx]);
+      }, [data.tx, dayKey]);
 
       // ---- Money health: emergency fund, savings rate, needs vs wants, yearly costs, debts ----
       const DEFAULT_WANTS = { leisure: true, subs: true };
@@ -3301,7 +3345,7 @@
           const groups = data.groups.map(g => {
             const cats = data.categories.expenses.filter(c => spendOk(c) && getMeta('expenses', c).bracket === g.id);
             const items = cats.map(c => ({ cat: c, v: spent(c, p), prev: spent(c, pp) })).filter(x => x.v > 0.005).sort((a, b) => b.v - a.v);
-            const plan = g.kind === 'variable' ? getTarget(g.id, p.yr, p.m) : cats.reduce((s, c) => s + (getNode('expenses', c, p.yr, p.m).budget || 0), 0);
+            const plan = g.kind === 'variable' ? getTarget(g.id, p.yr, p.m) + cats.reduce((s, c) => s + planPaid(c, p.yr, p.m), 0) : cats.reduce((s, c) => s + (getNode('expenses', c, p.yr, p.m).budget || 0), 0);
             return {
               id: g.id, name: groupName(g), color: GROUP_HEX[g.color] || GROUP_HEX.gray, oneoff: g.kind === 'oneoff', want: g.kind !== 'oneoff' && isWantGroup(g.id),
               v: items.reduce((s, x) => s + x.v, 0), prev: cats.reduce((s, c) => s + spent(c, pp), 0), plan, items
@@ -3343,7 +3387,7 @@
         // Net over all of them: less on groceries makes up for more on clothes.
         const overOf = (r) => Math.max(0, varGroups.reduce((a, g) => {
           const spent = data.categories.expenses.filter(c => { const m = getMeta('expenses', c); return m.bracket === g.id && !m.oneTime && !m.move; })
-            .reduce((s2, c) => s2 + (getNode('expenses', c, r.year, r.month).actual || 0), 0);
+            .reduce((s2, c) => s2 + limitSpent(c, r.year, r.month), 0);
           return a + spent - getTarget(g.id, r.year, r.month);
         }, 0));
         // The middle month of the three, so one big purchase doesn't set the pace for two years.
@@ -3860,7 +3904,7 @@
         const groups = data.groups.map(g => {
           const cats = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id);
           const spent = cats.reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).actual, 0);
-          const plan = g.kind === 'variable' ? getTarget(g.id, pos.yr, pos.m) : cats.reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).budget, 0);
+          const plan = g.kind === 'variable' ? getTarget(g.id, pos.yr, pos.m) + cats.reduce((sum, c) => sum + planPaid(c, pos.yr, pos.m), 0) : cats.reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).budget, 0);
           return { group: groupName(g), kind: g.kind, plan: round2(plan), spent: round2(spent) };
         }).filter(x => x.plan || x.spent);
         const a = afterBills;
@@ -4257,7 +4301,7 @@
         setAskModal, setAskError, balanceView, setBalanceView, dueExpanded, setDueExpanded, dueScope,
         setDueScope, highlightedCategory, setSmartDeleteModal, setLoanEdit, setLoanAddPos, user,
         householdId, noAccess, applyStarterKit, mutate, handleSignOut, fmtCents, fmt, monthLabel, getNode,
-        getMeta, getTarget, payday, isReceiptItem, isForNextItem, periodSpent, groupName, getNotes,
+        getMeta, getTarget, payday, isReceiptItem, isForNextItem, periodSpent, limitSpent, planPaid, groupName, getNotes,
         updateNode, forwardTimeline, yearRows, currentMetrics, groupView, fmtBalance, yearReport, nowIdx,
         dueSoon, reminders, notifPerm, setNotifPerm, setAsides, setGoalModal, depositFor, setDepositFor,
         depositAmount, setDepositAmount, prevMonthOf, keyIndex, keyLabel, handleCreateCategory,
@@ -4269,7 +4313,7 @@
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
         applyLoanMoney, loanMoneyState, renderTxRow, txTitle, txLine, moveEntry, confirmEntries, undoNotes, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
-        accountsTotal, savingsTotal, futureSplit, appNow, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
+        accountsTotal, savingsTotal, futureSplit, appNow, nowFigures, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
         WISH_WAIT, setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount,
         useAccountsAsReal, tidyMoves, abWhich, setAbWhich, afterBills, abList, setAbList, renderForecast,
         MB, renderIncomeEnd, pct, dataIssues, renderReview, renderAiTips, renderDataCheck,
@@ -4954,7 +4998,7 @@
             const plan = shop ? getTarget(g.id, selectedYear, selectedMonth) : n.budget;
             // The same figure as the group's card on Month (without one-time items and money moves).
             const gvOf = shop ? groupView.find(v => v.g.id === g.id) : null;
-            const groupSpent = !shop ? n.actual : gvOf ? gvOf.spent : data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !getMeta('expenses', c).oneTime && !isMove('expenses', c)).reduce((sum, c) => sum + getNode('expenses', c, selectedYear, selectedMonth).actual, 0);
+            const groupSpent = !shop ? n.actual : gvOf ? gvOf.limitSpent : data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !getMeta('expenses', c).oneTime && !isMove('expenses', c)).reduce((sum, c) => sum + limitSpent(c, selectedYear, selectedMonth), 0);
             const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
             const prefix = `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-`;
             const entries = (data.tx || []).filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix)).sort((a, b) => b.date.localeCompare(a.date));
