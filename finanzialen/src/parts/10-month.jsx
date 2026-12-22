@@ -6,7 +6,7 @@
         showEmpty, cuSpread, setCuSpread, dismissed, setOpenBrackets, expFilter, setExpFilter, openItem,
         setOpenItem, addingTo, setAddingTo, addAmount, setAddAmount, highlightedCategory,
         setSmartDeleteModal, mutate, fmtCents, fmt, monthLabel, getNode, getMeta, getTarget, payday,
-        isReceiptItem, isForNextItem, periodSpent, groupName, getNotes, updateNode, forwardTimeline,
+        isReceiptItem, isForNextItem, periodSpent, limitSpent, groupName, getNotes, updateNode, forwardTimeline,
         groupView, fmtBalance, prevMonthOf, handleCreateCategory, handleOpenEditCategory, isGroupOpen,
         anyGroupClosed, mutateWithUndo, monthTx, setB, parseAmount, addReceipt, kindForGroup,
         groupForKind, addFor, showItem, toggleDone, tickPlanned, plansIn, openPlanFor, openPaySheet, openPlanSheet, planDueText, itemSwipe, openGroupModal, renderTxRow, iconFor, tintFor,
@@ -274,7 +274,7 @@
         const { g } = gv;
         const prev = prevMonthOf(selectedYear, selectedMonth);
         if (!prev || monthStatus(selectedYear, selectedMonth) === 'past') return null;
-        const prevSpent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + getNode('expenses', c, prev.yr, prev.m).actual, 0);
+        const prevSpent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + limitSpent(c, prev.yr, prev.m), 0);
         const prevTarget = getTarget(g.id, prev.yr, prev.m);
         const over = round2(prevSpent - prevTarget);
         const key = `cu_${g.id}_${prev.yr}_${prev.m}`;
@@ -282,7 +282,7 @@
         const n = cuSpread[g.id] || 1;
         const cut = round2(over / n);
         const newTarget = Math.max(0, round2(gv.target - cut));
-        const effect = round2(Math.max(gv.spent, gv.target) - Math.max(gv.spent, newTarget));
+        const effect = round2(Math.max(gv.limitSpent, gv.target) - Math.max(gv.limitSpent, newTarget));
         const row = forwardTimeline[timelineIndex(selectedYear, selectedMonth)];
         const end = row?.endProjectedBalance;
         const apply = () => {
@@ -313,7 +313,7 @@
             </div>
             <div className="rounded-lg bg-surface/80 px-2.5 py-2 text-small space-y-1">
               <div className="flex justify-between"><span className="text-secondary">{t('cuTarget', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmt(gv.target)} → <b>{fmt(newTarget)}</b>{n > 1 ? ` · ${t('cuPerMonth', { n })}` : ''}</span></div>
-              <div className="flex justify-between"><span className="text-secondary">{t('cuLeft')}</span><span className={`font-mono ${newTarget - gv.spent < 0 ? 'text-expense' : 'text-primary'}`}>{fmt(newTarget - gv.spent)}</span></div>
+              <div className="flex justify-between"><span className="text-secondary">{t('cuLeft')}</span><span className={`font-mono ${newTarget - gv.limitSpent < 0 ? 'text-expense' : 'text-primary'}`}>{fmt(newTarget - gv.limitSpent)}</span></div>
               {end != null && <div className="flex justify-between"><span className="text-secondary">{t('cuEnd', { month: formatMonth(selectedMonth, lang) })}</span><span className="font-mono text-primary">{fmtBalance(end)} → <b className="text-income">{fmtBalance(end + effect)}</b></span></div>}
             </div>
             <div className="flex gap-2">
@@ -498,11 +498,11 @@
         let amount, sub, fill, over = false;
         if (isVar) {
           amount = fmtCents(gv.spent);
-          over = gv.target > 0 && gv.spent > gv.target;
+          over = gv.target > 0 && gv.limitSpent > gv.target;
           sub = gv.target <= 0 ? t('groupNoTarget')
-            : over ? t('groupOverSub', { amount: fmtCents(gv.spent - gv.target), target: fmtCents(gv.target) })
-            : t('groupTargetSub', { target: fmtCents(gv.target), left: fmtCents(gv.target - gv.spent) });
-          fill = gv.target > 0 ? Math.min(100, (gv.spent / gv.target) * 100) : 0;
+            : over ? t('groupOverSub', { amount: fmtCents(gv.limitSpent - gv.target), target: fmtCents(gv.target) })
+            : t('groupTargetSub', { target: fmtCents(gv.target), left: fmtCents(gv.target - gv.limitSpent) });
+          fill = gv.target > 0 ? Math.min(100, (gv.limitSpent / gv.target) * 100) : 0;
         } else {
           amount = fmtCents(gv.total);
           sub = gv.n === 0 ? (gv.planned > 0 ? '' : t('groupNothingPlanned'))
@@ -550,6 +550,8 @@
               <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
                 <div className="h-full rounded-full transition-all" style={{ width: `${fill}%`, background: over ? COLOR.expense : isVar && gv.target > 0 ? (fill >= 80 ? COLOR.warning : COLOR.income) : hex }}></div>
               </div>
+              {/* A planned purchase that's paid is in the amount above but not taken from the limit: say so. */}
+              {isVar && gv.target > 0 && gv.paidPlans > 0 && <div className="mt-1.5 text-small text-warning-ink">{t('planOutside', { amount: fmtCents(gv.paidPlans) })}</div>}
             </div>
 
             <div className={`fold ${open ? '' : 'closed'}`} aria-hidden={!open}><div>

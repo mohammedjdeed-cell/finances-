@@ -144,6 +144,18 @@
     const ymAdd = (ym, n) => { const k = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + n; return `${Math.floor(k / 12)}-${pad2(k % 12 + 1)}`; };
     // Paid only while its entry still exists: deleting the entry opens the plan again.
     const planIsOpen = (state, p) => !p.paid || !(state.tx || []).some(x => x.id === p.paid.txId);
+    // What paid plans put on each item, by 'YYYY-MM|item' (from the entries themselves, so edits and moves follow).
+    // This money was planned on its own: it counts as spent, but never against the category's monthly limit.
+    const paidPlanAmounts = (state) => {
+      const ids = new Set((state.plans || []).map(p => p.paid && p.paid.txId).filter(Boolean));
+      const out = {};
+      if (ids.size) (state.tx || []).forEach(x => {
+        if (x.type !== 'expenses' || !ids.has(x.id)) return;
+        const k = `${x.date.slice(0, 7)}|${x.cat}`;
+        out[k] = round2((out[k] || 0) + x.amount);
+      });
+      return out;
+    };
     const openPlansIn = (state, ym) => (state.plans || []).filter(p => p.ym === ym && planIsOpen(state, p));
     // Unpaid plans from the last three months move to `toYm` (the month plans are made for now),
     // so nothing silently drops out of view. Returns the plans moved.

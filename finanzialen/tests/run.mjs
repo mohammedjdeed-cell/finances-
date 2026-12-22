@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, paidPlanAmounts, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -191,6 +191,7 @@ eq("short name: no bank stays", shops.shortAccountName("mai savings"), "mai savi
     { id: "d", cat: "Alt", amount: 50, ym: "2026-05", paid: null },
     { id: "e", cat: "Later", amount: 70, ym: "2027-02", paid: null }] };
   eq("open plans: paid one stays closed, deleted entry reopens", core.openPlansIn(s, "2026-12").map(p => p.id), ["a", "c"]);
+  eq("paid plans: amount from the entry, unlinked ones ignored", core.paidPlanAmounts({ plans: s.plans, tx: [{ ...s.tx[0], date: "2026-12-08", amount: 325 }, { id: "x", type: "expenses", cat: "Familie", date: "2026-12-09", amount: 5 }] }), { "2026-12|Familie": 325 });
   eq("carry: unpaid recent plans move, old and future stay", core.carryPlans(s, "2027-01").map(p => p.id), ["a", "c"]);
   eq("carry: moved to January", s.plans.map(p => p.ym), ["2027-01", "2026-12", "2027-01", "2026-05", "2027-02"]);
   const v = (b, a) => ({ budget: b, actual: a });

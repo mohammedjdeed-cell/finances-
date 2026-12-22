@@ -2,7 +2,7 @@
     // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
     function BookScreen() {
       const {
-        lang, t, data, fmtCents, fmt, getNode, getMeta, getTarget, isReceiptItem, groupName, showToast,
+        lang, t, data, fmtCents, fmt, getNode, getMeta, getTarget, limitSpent, isReceiptItem, groupName, showToast,
         mutateWithUndo, applyTx, newTxId, whoLabel, setLastWho, bk, setBk, setB, setCalDay, infoLang,
         setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, kindForGroup,
         groupForKind, iconFor, tintFor, SAVINGS_RE, renderCalendar,
@@ -752,7 +752,7 @@
               const add = Math.max(0, Math.round(((parseAmount(bk.amount) || 0) - others) * 100) / 100);
               let spent, plan, label2;
               if (isReceiptItem(bk.cat)) {
-                spent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).actual, 0);
+                spent = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && isReceiptItem(c)).reduce((sum, c) => sum + limitSpent(c, pos.yr, pos.m), 0);
                 plan = getTarget(g.id, pos.yr, pos.m); label2 = groupName(g);
               } else {
                 const n = getNode('expenses', bk.cat, pos.yr, pos.m); spent = n.actual; plan = n.budget; label2 = bk.cat;

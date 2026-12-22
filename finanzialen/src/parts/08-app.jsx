@@ -528,6 +528,10 @@
         const prev = idx > 0 ? TIMELINE[idx - 1] : null;
         return getNode('expenses', cat, yr, m).actual - lateFor(cat, yr, m) + (prev ? lateFor(cat, prev.yr, prev.m) : 0);
       };
+      // Paid plans stay out of the category's limit: limitSpent is what a limit is compared with, planPaid the rest.
+      const planPaidMap = useMemo(() => paidPlanAmounts(data), [data]);
+      const planPaid = (cat, yr, m) => planPaidMap[`${ymOf(yr, m)}|${cat}`] || 0;
+      const limitSpent = (cat, yr, m) => round2(periodSpent(cat, yr, m) - planPaid(cat, yr, m));
       const groupName = (g) => g.name || t('groups.' + g.id);
 
       const getNotes = (type, cat) => data.notes[type]?.[cat]?.[monthKey] || [];
@@ -630,7 +634,7 @@
             if (isMove('incomes', cat)) { moveIn += inc(node); moveInActual += node.actual; }
           });
 
-          const spentByGroup = {};
+          const spentByGroup = {}, planPaidByGroup = {};
           let shiftedEx = 0, shiftedExActual = 0, leavingForNext = 0, leftForNextActual = 0;
           // Receipts from payday on: shown inside their group, but needed for the real-balance math.
           let lateVarPrev = 0, lateVarHere = 0;
@@ -666,6 +670,7 @@
               const spent = node.actual - lateHere + latePrev;
               actualEx += spent;
               spentByGroup[g.id] = (spentByGroup[g.id] || 0) + spent;
+              planPaidByGroup[g.id] = (planPaidByGroup[g.id] || 0) + planPaid(cat, yr, m);
               lateVarPrev += latePrev;
               lateVarHere += lateHere;
               return;
@@ -691,10 +696,11 @@
           data.groups.filter(g => g.kind === 'variable').forEach(g => {
             const spent = spentByGroup[g.id] || 0;
             const target = getTarget(g.id, yr, m);
-            const expected = variableExpected(spent, target, yr, m);
-            budgetEx += target;
+            const paidPlans = planPaidByGroup[g.id] || 0;
+            const expected = variableExpected(spent - paidPlans, target, yr, m) + paidPlans;
+            budgetEx += target + paidPlans;
             projectedEx += expected;
-            flex.plan += target;
+            flex.plan += target + paidPlans;
             flex.spent += spent;
             flex.expected += expected;
           });
@@ -765,7 +771,10 @@
             const spent = items.filter(i => !i.once).reduce((s, i) => s + periodSpent(i.cat, selectedYear, selectedMonth), 0);
             const onceTotal = items.filter(i => i.once).reduce((s, i) => s + knownAmount(i.node), 0);
             const target = getTarget(g.id, selectedYear, selectedMonth);
-            return { g, items, spent, target, planned, expected: variableExpected(spent, target, selectedYear, selectedMonth) + onceTotal + planned };
+            // spent = everything bought; limitSpent = the part the limit is for (without paid plans).
+            const paidPlans = round2(items.filter(i => !i.once).reduce((s, i) => s + planPaid(i.cat, selectedYear, selectedMonth), 0));
+            const inLimit = round2(spent - paidPlans);
+            return { g, items, spent, limitSpent: inLimit, paidPlans, target, planned, expected: variableExpected(inLimit, target, selectedYear, selectedMonth) + paidPlans + onceTotal + planned };
           }
           const total = items.reduce((s, i) => s + knownAmount(i.node), 0);
           const paid = items.reduce((s, i) => s + i.node.actual, 0);
@@ -798,7 +807,8 @@
             const recv = cats.filter(c => !getMeta('expenses', c).oneTime);
             const spent = recv.reduce((a, c) => a + periodSpent(c, yr, m), 0);
             const target = getTarget(g.id, yr, m);
-            const exp = variableExpected(spent, target, yr, m);
+            const paidPlans = recv.reduce((a, c) => a + planPaid(c, yr, m), 0);
+            const exp = variableExpected(spent - paidPlans, target, yr, m) + paidPlans;
             recv.forEach(c => { const v = periodSpent(c, yr, m); if (v > 0.004) rows.push({ label: c, amount: v, state: 'spent' }); });
             if (exp - spent > 0.004) rows.push({ label: 'limitRest', amount: exp - spent, state: 'limit', target });
             total += exp;
@@ -1702,7 +1712,7 @@
           amount: fmtCents(amount),
           name: cat,
           group: gv ? groupName(gv.g) : '',
-          spent: fmtCents((gv?.spent || 0) + (sameMonth ? amount : 0)),
+          spent: fmtCents((gv?.limitSpent ?? gv?.spent ?? 0) + (sameMonth ? amount : 0)),
           target: fmtCents(gv?.target || 0)
         }));
       };
@@ -3222,7 +3232,7 @@
         const limits = data.groups.filter(g => g.kind === 'variable').map(g => {
           const cats = data.categories.expenses.filter(c => { const mt = getMeta('expenses', c); return mt.bracket === g.id && !mt.move && !mt.oneTime; });
           const target = getTarget(g.id, pos.yr, pos.m);
-          const spent = cats.reduce((a2, c) => a2 + periodSpent(c, pos.yr, pos.m), 0);
+          const spent = cats.reduce((a2, c) => a2 + limitSpent(c, pos.yr, pos.m), 0);
           const restMonth = Math.max(0, target - spent);
           // Before payday this month: the share of what's left for the days until payday.
           // From payday on: the rest of this month, plus next month's limit up to the day before payday.
@@ -3335,7 +3345,7 @@
           const groups = data.groups.map(g => {
             const cats = data.categories.expenses.filter(c => spendOk(c) && getMeta('expenses', c).bracket === g.id);
             const items = cats.map(c => ({ cat: c, v: spent(c, p), prev: spent(c, pp) })).filter(x => x.v > 0.005).sort((a, b) => b.v - a.v);
-            const plan = g.kind === 'variable' ? getTarget(g.id, p.yr, p.m) : cats.reduce((s, c) => s + (getNode('expenses', c, p.yr, p.m).budget || 0), 0);
+            const plan = g.kind === 'variable' ? getTarget(g.id, p.yr, p.m) + cats.reduce((s, c) => s + planPaid(c, p.yr, p.m), 0) : cats.reduce((s, c) => s + (getNode('expenses', c, p.yr, p.m).budget || 0), 0);
             return {
               id: g.id, name: groupName(g), color: GROUP_HEX[g.color] || GROUP_HEX.gray, oneoff: g.kind === 'oneoff', want: g.kind !== 'oneoff' && isWantGroup(g.id),
               v: items.reduce((s, x) => s + x.v, 0), prev: cats.reduce((s, c) => s + spent(c, pp), 0), plan, items
@@ -3377,7 +3387,7 @@
         // Net over all of them: less on groceries makes up for more on clothes.
         const overOf = (r) => Math.max(0, varGroups.reduce((a, g) => {
           const spent = data.categories.expenses.filter(c => { const m = getMeta('expenses', c); return m.bracket === g.id && !m.oneTime && !m.move; })
-            .reduce((s2, c) => s2 + (getNode('expenses', c, r.year, r.month).actual || 0), 0);
+            .reduce((s2, c) => s2 + limitSpent(c, r.year, r.month), 0);
           return a + spent - getTarget(g.id, r.year, r.month);
         }, 0));
         // The middle month of the three, so one big purchase doesn't set the pace for two years.
@@ -3894,7 +3904,7 @@
         const groups = data.groups.map(g => {
           const cats = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id);
           const spent = cats.reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).actual, 0);
-          const plan = g.kind === 'variable' ? getTarget(g.id, pos.yr, pos.m) : cats.reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).budget, 0);
+          const plan = g.kind === 'variable' ? getTarget(g.id, pos.yr, pos.m) + cats.reduce((sum, c) => sum + planPaid(c, pos.yr, pos.m), 0) : cats.reduce((sum, c) => sum + getNode('expenses', c, pos.yr, pos.m).budget, 0);
           return { group: groupName(g), kind: g.kind, plan: round2(plan), spent: round2(spent) };
         }).filter(x => x.plan || x.spent);
         const a = afterBills;
@@ -4291,7 +4301,7 @@
         setAskModal, setAskError, balanceView, setBalanceView, dueExpanded, setDueExpanded, dueScope,
         setDueScope, highlightedCategory, setSmartDeleteModal, setLoanEdit, setLoanAddPos, user,
         householdId, noAccess, applyStarterKit, mutate, handleSignOut, fmtCents, fmt, monthLabel, getNode,
-        getMeta, getTarget, payday, isReceiptItem, isForNextItem, periodSpent, groupName, getNotes,
+        getMeta, getTarget, payday, isReceiptItem, isForNextItem, periodSpent, limitSpent, planPaid, groupName, getNotes,
         updateNode, forwardTimeline, yearRows, currentMetrics, groupView, fmtBalance, yearReport, nowIdx,
         dueSoon, reminders, notifPerm, setNotifPerm, setAsides, setGoalModal, depositFor, setDepositFor,
         depositAmount, setDepositAmount, prevMonthOf, keyIndex, keyLabel, handleCreateCategory,
@@ -4988,7 +4998,7 @@
             const plan = shop ? getTarget(g.id, selectedYear, selectedMonth) : n.budget;
             // The same figure as the group's card on Month (without one-time items and money moves).
             const gvOf = shop ? groupView.find(v => v.g.id === g.id) : null;
-            const groupSpent = !shop ? n.actual : gvOf ? gvOf.spent : data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !getMeta('expenses', c).oneTime && !isMove('expenses', c)).reduce((sum, c) => sum + getNode('expenses', c, selectedYear, selectedMonth).actual, 0);
+            const groupSpent = !shop ? n.actual : gvOf ? gvOf.limitSpent : data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id && !getMeta('expenses', c).oneTime && !isMove('expenses', c)).reduce((sum, c) => sum + limitSpent(c, selectedYear, selectedMonth), 0);
             const loc = lang === 'en' ? 'en-US' : lang === 'ar' ? 'ar-SY-u-nu-latn' : 'de-DE';
             const prefix = `${selectedYear}-${pad2(ALL_MONTHS.indexOf(selectedMonth) + 1)}-`;
             const entries = (data.tx || []).filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix)).sort((a, b) => b.date.localeCompare(a.date));

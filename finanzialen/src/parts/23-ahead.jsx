@@ -185,8 +185,9 @@
         const today = new Date(), dIn = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(), d0 = today.getDate();
         const prefix = todayISO().slice(0, 8);
         const byDay = Array(dIn + 1).fill(0);
+        const planned = new Set((data.plans || []).map(p => p.paid && p.paid.txId).filter(Boolean)); // paid plans are outside the limits
         (data.tx || []).forEach(x => {
-          if (x.type !== 'expenses' || !x.date.startsWith(prefix)) return;
+          if (planned.has(x.id) || x.type !== 'expenses' || !x.date.startsWith(prefix)) return;
           const m = getMeta('expenses', x.cat);
           if (!ids.has(m.bracket) || m.oneTime || m.move) return;
           const d = +x.date.slice(8, 10); if (d <= d0) byDay[d] += x.amount;
