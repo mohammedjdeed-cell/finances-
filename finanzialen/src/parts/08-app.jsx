@@ -299,6 +299,32 @@
         next.log = pruneDeletedFromLog(log, next.tx).slice(-LOG_MAX);
       };
 
+      // The app can stay open for days (Windows app, phone in the background): when the date changes, everything
+      // worked out from "today" is worked out again, and the Add form and month move on if they stood on the old day.
+      const [dayKey, setDayKey] = useState(todayISO);
+      const dayRef = useRef(dayKey);
+      const selectedRef = useRef(null);
+      selectedRef.current = { yr: selectedYear, m: selectedMonth };
+      useEffect(() => {
+        const check = () => {
+          const was = dayRef.current, now = todayISO();
+          if (was === now) return;
+          dayRef.current = now;
+          setDayKey(now);
+          applyState({ ...dataRef.current });
+          setBk(prev => (prev.date === was && !prev.amount ? { ...prev, date: now } : prev));
+          const a = dateToMonth(was), b = dateToMonth(now);
+          if (a && b && (a.yr !== b.yr || a.m !== b.m)) {
+            const sel = selectedRef.current;
+            if (sel.yr === a.yr && sel.m === a.m) { setSelectedYear(b.yr); setSelectedMonth(b.m); }
+          }
+        };
+        const id = setInterval(check, 60000);
+        document.addEventListener('visibilitychange', check);
+        window.addEventListener('focus', check);
+        return () => { clearInterval(id); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+      }, []);
+
       const mutate = (recipe) => {
         const prev = dataRef.current;
         const next = structuredClone(prev);
@@ -802,13 +828,15 @@
         if (!isAnnual) return null;
         const months = getMonthsForYear(selectedYear);
         const spentIn = (cat) => months.reduce((sum, m) => sum + getNode('expenses', cat, selectedYear, m).actual, 0);
-        const activeMonths = months.filter(m => data.categories.expenses.some(c => getNode('expenses', c, selectedYear, m).actual > 0)).length || 1;
+        const activeMonths = months.filter(m => data.categories.expenses.some(c => !isMove('expenses', c) && getNode('expenses', c, selectedYear, m).actual > 0)).length || 1;
+        // Loans, savings and deposits are not spending: left out here like in the table above.
+        const spend = data.categories.expenses.filter(c => !isMove('expenses', c));
         const groups = data.groups.map(g => {
-          const total = data.categories.expenses.filter(c => getMeta('expenses', c).bracket === g.id).reduce((sum, c) => sum + spentIn(c), 0);
+          const total = spend.filter(c => getMeta('expenses', c).bracket === g.id).reduce((sum, c) => sum + spentIn(c), 0);
           return { g, total, avg: total / activeMonths };
         }).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
-        const items = data.categories.expenses.map(c => ({ cat: c, total: spentIn(c) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 8);
-        const yearTx = (data.tx || []).filter(x => x.type === 'expenses' && x.date.startsWith(String(selectedYear)));
+        const items = spend.map(c => ({ cat: c, total: spentIn(c) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 8);
+        const yearTx = (data.tx || []).filter(x => x.type === 'expenses' && !isMove('expenses', x.cat) && x.date.startsWith(String(selectedYear)));
         const byWho = WHO.map(w => ({ w, total: yearTx.filter(x => x.who === w).reduce((sum, x) => sum + x.amount, 0) }));
         return { groups, items, byWho, max: Math.max(1, ...groups.map(x => x.total)), activeMonths };
       }, [data, selectedYear, isAnnual]);
@@ -905,7 +933,7 @@
         const rows = [];
         data.categories.incomes.forEach(cat => {
           const meta = getMeta('incomes', cat);
-          if (meta.oneTime) return;
+          if (meta.oneTime || meta.move) return; // a loan coming back isn't an income that ends
           const amounts = TIMELINE.map(p => expectedIncome(getNode('incomes', cat, p.yr, p.m)));
           let last = -1;
           for (let i = TIMELINE.length - 1; i >= nowIdx; i--) if (amounts[i] > 0) { last = i; break; }
@@ -957,10 +985,16 @@
             return;
           }
           const consecutive = months.every((v, k) => k === 0 || v === months[k - 1] + 1);
-          if (consecutive && months.length > 1) return; // regular monthly bill
+          // Regular monthly bill, also in its last month (one payment left here, but one last month too).
+          const before = nowIdx > 0 ? TIMELINE[nowIdx - 1] : null;
+          if (consecutive && (months.length > 1 || (months[0] === 0 && before && getNode('expenses', cat, before.yr, before.m).budget > 0))) return;
           if (months.length === span.length) return;
           const total = plans.reduce((sum, v) => sum + v, 0);
-          rows.push({ cat, kind: 'irregular', count: months.length, amount: Math.max(...plans), next: span[months[0]], perMonth: total / span.length });
+          // The next one still to pay: this month's may be paid already, then it's the one after (even past these 12 months).
+          const open = months.find(i => !(getNode('expenses', cat, span[i].yr, span[i].m).actual > 0));
+          const next = open !== undefined ? span[open] : TIMELINE.slice(nowIdx + 12).find(p => getNode('expenses', cat, p.yr, p.m).budget > 0);
+          if (!next) return; // paid, and nothing planned after it
+          rows.push({ cat, kind: 'irregular', count: months.length, amount: Math.max(...plans), next, perMonth: total / span.length });
         });
         rows.sort((a, b) => b.perMonth - a.perMonth);
         return { rows, total: rows.reduce((sum, r) => sum + r.perMonth, 0) };
@@ -2655,7 +2689,7 @@
           datasets: [
             {
               label: t('incomesHeader'),
-              data: months.map(m => data.categories.incomes.reduce((s, c) => s + getNode('incomes', c, selectedYear, m).actual, 0)),
+              data: months.map(m => data.categories.incomes.filter(c => !isMove('incomes', c)).reduce((s, c) => s + getNode('incomes', c, selectedYear, m).actual, 0)),
               backgroundColor: COLOR.income,
               borderRadius: 3,
               stack: 'in'
@@ -2663,7 +2697,7 @@
             ...data.groups.map(g => ({
               label: groupName(g),
               data: months.map(m => data.categories.expenses
-                .filter(c => getMeta('expenses', c).bracket === g.id)
+                .filter(c => getMeta('expenses', c).bracket === g.id && !isMove('expenses', c))
                 .reduce((sum, c) => sum + getNode('expenses', c, selectedYear, m).actual, 0)),
               backgroundColor: GROUP_HEX[g.color] || GROUP_HEX.gray,
               borderRadius: 2,
@@ -3119,7 +3153,7 @@
       const accountCheck = useMemo(() => {
         const today = todayISO();
         return data.accounts.map(a => ({ a, ...accountLive(a, data.tx, data.transfers, today) }));
-      }, [data.accounts, data.tx, data.transfers]);
+      }, [data.accounts, data.tx, data.transfers, dayKey]);
       const liveBal = (a) => accountCheck.find(x => x.a.id === a.id)?.balance ?? (a.balance || 0);
       const accountsTotal = round2(accountCheck.filter(x => x.a.kind !== 'savings').reduce((sum, x) => sum + x.balance, 0));
       const savingsTotal = round2(accountCheck.filter(x => x.a.kind === 'savings').reduce((sum, x) => sum + x.balance, 0));
@@ -3129,7 +3163,7 @@
         const today = todayISO(), prefix = today.slice(0, 8);
         const later = (data.tx || []).filter(x => x.date.startsWith(prefix) && x.date > today && x.source !== 'tick');
         return { inn: round2(later.filter(x => x.type === 'incomes').reduce((a2, x) => a2 + x.amount, 0)), out: round2(later.filter(x => x.type === 'expenses').reduce((a2, x) => a2 + x.amount, 0)) };
-      }, [data.tx]);
+      }, [data.tx, dayKey]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
 
@@ -3193,7 +3227,7 @@
           // Before payday this month: the share of what's left for the days until payday.
           // From payday on: the rest of this month, plus next month's limit up to the day before payday.
           const share = afterPay
-            ? restMonth + (next ? getTarget(g.id, next.yr, next.m) * Math.max(0, pd - 1) / getDaysInMonth(next.yr, next.m) : 0)
+            ? restMonth + (next ? getTarget(g.id, next.yr, next.m) * Math.max(0, payDay - 1) / getDaysInMonth(next.yr, next.m) : 0)
             : restMonth * Math.min(1, daysLeft / restDays);
           return { g, target, spent: round2(spent), restMonth: round2(restMonth), share: round2(share) };
         }).filter(x => x.target > 0 || x.spent > 0);
@@ -3213,7 +3247,7 @@
         return (data.tx || []).filter(x => x.date <= today && x.source !== 'legacy')
           .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (txCreatedAt(b.id) || 0) - (txCreatedAt(a.id) || 0)))
           .slice(0, 5);
-      }, [data.tx]);
+      }, [data.tx, dayKey]);
 
       // ---- Money health: emergency fund, savings rate, needs vs wants, yearly costs, debts ----
       const DEFAULT_WANTS = { leisure: true, subs: true };
@@ -4269,7 +4303,7 @@
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
         applyLoanMoney, loanMoneyState, renderTxRow, txTitle, txLine, moveEntry, confirmEntries, undoNotes, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
-        accountsTotal, savingsTotal, futureSplit, appNow, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
+        accountsTotal, savingsTotal, futureSplit, appNow, nowFigures, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
         WISH_WAIT, setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount,
         useAccountsAsReal, tidyMoves, abWhich, setAbWhich, afterBills, abList, setAbList, renderForecast,
         MB, renderIncomeEnd, pct, dataIssues, renderReview, renderAiTips, renderDataCheck,
