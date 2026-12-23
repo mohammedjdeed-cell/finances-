@@ -8,7 +8,7 @@
         setNewLoan, setLoanBookPos, applyLoanMoney, loanMoneyState, iconBusy, suggestIcons, panel,
         accountsTotal, savingsTotal, appNow, accountCheck, liveBal, useAccountsAsReal, tidyMoves, renderHealthLink,
         ACCOUNT_KINDS, ACCOUNT_ICON, ACCOUNT_TINT,
-        setRulesOpen, setInboxOpen,
+        setRulesOpen, setInboxOpen, newAccountId, setView,
       } = useContext(AppContext);
 
       const [tidyOpen, setTidyOpen] = useState(false);
@@ -52,7 +52,6 @@
       // Items the app can't place by itself (no brand, no keyword, no chosen icon).
       const unmatchedItems = () => [...data.categories.expenses, ...data.categories.incomes].filter(c => !data.icons[c] && !autoIcon(c));
       // ---- Accounts: real balances per bank account and cash ----
-      const newAccountId = () => 'acc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       const setupAccounts = () => mutate(d => {
         const me = data.members.me, partner = data.members.partner;
         const mk = (name, kind) => ({ id: newAccountId(), name, kind, balance: 0, updated: null });
@@ -111,7 +110,7 @@
                             <span className="text-small font-semibold text-tertiary uppercase tracking-wide">{t(labelKey)}</span>
                             <span className="text-small font-mono tabular-nums text-secondary">{fmtCents(sum)}</span>
                           </div>
-                          {kind === 'savings' && <p className="px-1 text-small text-tertiary leading-snug">{t('savingsHint')}</p>}
+                          {kind === 'savings' && <p className="px-1 text-small text-tertiary leading-snug">{t('savingsHint')} <button type="button" onClick={() => setView('savings')} className="text-accent hover:underline">{t('savOpen')}</button></p>}
                           <div className="card overflow-hidden divide-y divide-subtle">
                             {list.map(a => {
                               const fresh = a.updated && a.updated.slice(0, 7) === thisMonth;

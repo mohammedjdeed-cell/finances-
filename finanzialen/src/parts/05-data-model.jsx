@@ -501,6 +501,13 @@
         }));
       }
       state.movesV1 = true;
+      // Items made later with a savings name ("Savings", "Tagesgeld") counted as spending: marked once here,
+      // new ones get it when they are made. "Counts as" in the item's settings still changes it.
+      if (raw && !raw.savingsV1) TYPES.forEach(type => state.categories[type].forEach(cat => {
+        const m = state.meta[type][cat];
+        if (m && !m.move && isSavingsName(cat)) m.move = 'savings';
+      }));
+      state.savingsV1 = true;
       // Notes cleanup (once): entry notes lose old item names, shop names become payees, item-month bullets
       // move onto their entry or into the item's standing note. notesUndo keeps what was there (More → Tools).
       const nu = raw?.notesUndo;

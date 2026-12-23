@@ -37,12 +37,15 @@
     const knownAmount = (node) => node.actual > 0 ? node.actual : node.budget;
     // Where the household stands in a month, in one place: every screen reads these, so they can't disagree.
     // `later` = entries booked for days after today (not in the bank yet).
+    // realIn / realOut leave money moves out (savings, loans, deposits); `moves` is their net effect on the balance.
     const monthFigures = (row, later = { inn: 0, out: 0 }) => {
       if (!row || row.startBal == null) return null;
       const r2 = (v) => Math.round(v * 100) / 100;
       const inSoFar = r2(row.actualIn - later.inn), outSoFar = r2(row.actualEx - later.out);
+      const movedIn = r2((row.moveInActual || 0) - (later.moveIn || 0)), movedOut = r2((row.moveOutActual || 0) - (later.moveOut || 0));
       return {
         start: row.startBal, inSoFar, outSoFar,
+        realIn: r2(inSoFar - movedIn), realOut: r2(outSoFar - movedOut), moves: r2(movedIn - movedOut),
         now: r2(row.startBal + inSoFar - outSoFar),
         stillIn: r2(Math.max(0, row.projectedIn - inSoFar)),
         stillOut: r2(Math.max(0, row.projectedEx - outSoFar)),
@@ -107,6 +110,73 @@
     const MOVE_SAVINGS_RE = /saving|spar(?!kasse)|ersparnis|ادخار|توفير/i;
     const MOVE_LOAN_RE = /loan|darlehen|verliehen|geliehen|lent to|borrow|rückzahlung|repayment|دين|سداد|إقراض|قرض/i;
     const MOVE_DEPOSIT_RE = /kaution|deposit|تأمين/i;
+    // Names that can only mean putting money aside ("Spar" alone is also a supermarket): a new item called
+    // like this is a savings item from the start.
+    const SAVINGS_NAME_RE = /\bsavings?\b|\bsparen\b|spar(konto|buch|plan|tasche|schwein|rate)|ersparnis|r[üu]cklage|tagesgeld|ادخار|توفير|مدخرات/i;
+    const isSavingsName = (name) => SAVINGS_NAME_RE.test(name || '');
+    // The transfer an entry belongs to (moving money into savings also books a savings entry), or null.
+    const transferOfTx = (transfers, txId) => (transfers || []).find(x => x.txId && x.txId === txId) || null;
+    // Was this booked after the account's balance was last typed in? Then the typed balance doesn't have it yet.
+    const isAfterCheck = (a, x) => {
+      if (!a || !a.updated || x.date > a.updated) return !!a;
+      const at = txCreatedAt(x.id);
+      return x.date === a.updated && !!(a.checkedAt && at && at > a.checkedAt);
+    };
+    // Turns an entry booked on a savings item ("Savings −€500") into a real transfer between two accounts, so
+    // the savings account gets the money too. An expense goes into savings, an income comes out of it. Each
+    // balance moves only if it was typed in before the entry; the entry's own account already counts it live.
+    const linkSavingsEntry = (d, txId, savId, trId, today) => {
+      const x = d.tx.find(o => o.id === txId), sav = d.accounts.find(a => a.id === savId);
+      if (!x || !sav || x.account === savId || transferOfTx(d.transfers, txId)) return false;
+      const r2 = (v) => Math.round(v * 100) / 100, into = x.type === 'expenses';
+      const other = d.accounts.find(a => a.id === x.account) || null;
+      const otherMoves = !!other && accountLive(other, d.tx, d.transfers, today).since.some(o => o.id === x.id);
+      const savMoves = isAfterCheck(sav, x);
+      if (otherMoves) other.balance = r2((other.balance || 0) + (into ? -x.amount : x.amount));
+      if (savMoves) sav.balance = r2((sav.balance || 0) + (into ? x.amount : -x.amount));
+      d.transfers.push({ id: trId, date: x.date, amount: x.amount, from: into ? (other ? other.id : '') : savId, to: into ? savId : (other ? other.id : ''),
+        note: x.note || '', moved: otherMoves && savMoves, movedFrom: into ? otherMoves : savMoves, movedTo: into ? savMoves : otherMoves, txId: x.id });
+      return true;
+    };
+    // Changing the entry of a transfer changes the transfer: same amount and day, and both balances follow.
+    const syncTransfer = (d, tr, amount, date) => {
+      const r2 = (v) => Math.round(v * 100) / 100, diff = amount - tr.amount;
+      const from = d.accounts.find(a => a.id === tr.from), to = d.accounts.find(a => a.id === tr.to);
+      if (from && (tr.movedFrom ?? tr.moved)) from.balance = r2((from.balance || 0) - diff);
+      if (to && (tr.movedTo ?? tr.moved)) to.balance = r2((to.balance || 0) + diff);
+      tr.amount = amount; tr.date = date;
+    };
+    // Savings progress, from the savings accounts themselves: what went in and out (transfers from or to an
+    // everyday account, and entries booked straight to a savings account, like interest), per month, and the
+    // balance at each month's end worked back from today's. `total` is today's savings balance.
+    const savingsProgress = ({ accounts, transfers, tx, total, today, months = 12 }) => {
+      const r2 = (v) => Math.round(v * 100) / 100;
+      const sav = new Set((accounts || []).filter(a => a.kind === 'savings').map(a => a.id));
+      const linked = new Set((transfers || []).map(x => x.txId).filter(Boolean));
+      const moves = [
+        ...(transfers || []).filter(x => sav.has(x.from) !== sav.has(x.to))
+          .map(x => ({ id: x.id, trId: x.id, date: x.date, amount: sav.has(x.to) ? x.amount : -x.amount, from: x.from, to: x.to, note: x.note || '' })),
+        ...(tx || []).filter(x => sav.has(x.account) && !linked.has(x.id))
+          .map(x => ({ id: x.id, txId: x.id, date: x.date, amount: x.type === 'incomes' ? x.amount : -x.amount, cat: x.cat, account: x.account, note: x.note || '' }))
+      ].filter(x => x.date <= today).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+      const ymNow = today.slice(0, 7);
+      const net = {};
+      moves.forEach(x => { const ym = x.date.slice(0, 7); net[ym] = r2((net[ym] || 0) + x.amount); });
+      const first = moves.length ? moves[moves.length - 1].date.slice(0, 7) : ymNow;
+      // From the month before the first move (what was there already), at most `months` back.
+      const back = [];
+      let bal = r2(total);
+      for (let ym = ymNow, i = 0; i < months; i++, ym = ymAdd(ym, -1)) {
+        back.push({ ym, net: net[ym] || 0, balance: bal });
+        if (ym < first) break;
+        bal = r2(bal - (net[ym] || 0));
+      }
+      const rows = back.reverse();
+      // The usual pace: the average of the last 3 finished months since the first move.
+      const done = [1, 2, 3].map(i => ymAdd(ymNow, -i)).filter(ym => ym >= first);
+      const pace = done.length ? r2(done.reduce((a, ym) => a + (net[ym] || 0), 0) / done.length) : null;
+      return { moves, rows, thisMonth: net[ymNow] || 0, pace };
+    };
     // A first guess from the item's name (and loans booked from the IOU list); the item's settings can change it.
     const guessMove = (cat, loanItems = []) => {
       if (loanItems.includes(cat) || MOVE_LOAN_RE.test(cat)) return 'loan';

@@ -13,6 +13,7 @@
         renderForecast, MB, renderIncomeEnd, dataIssues, renderReview, renderAiTips, renderDataCheck,
         renderHealthLink, ovOrder, ovHidden, setArrangeOpen, cmGoal, setCmGoal, insightsOpen,
         limitSpent, setInsightsOpen, moneyView, untilPayday, recentTx, txTitle, txLine, setMonthPane, setInboxOpen, incomeEndings, setB, setDepositFor, setDepositAmount,
+        isMove, moveInfo, savings, savingsTotal, health,
       } = useContext(AppContext);
 
       // Ask for notifications and always say what happened (wrapped apps and some browsers refuse silently).
@@ -160,7 +161,7 @@
       const renderSplitUp = () => {
         if (!labs.splitUp || nowIdx === -1) return null;
         const p = TIMELINE[nowIdx], prefix = `${p.yr}-${pad2(ALL_MONTHS.indexOf(p.m) + 1)}-`;
-        const mine = (w) => round2((data.tx || []).filter(x => x.type === 'expenses' && x.who === w && x.date.startsWith(prefix) && x.date <= todayISO()).reduce((sum, x) => sum + x.amount, 0));
+        const mine = (w) => round2((data.tx || []).filter(x => x.type === 'expenses' && !isMove('expenses', x.cat) && x.who === w && x.date.startsWith(prefix) && x.date <= todayISO()).reduce((sum, x) => sum + x.amount, 0));
         const me = mine('me'), partner = mine('partner'), joint = mine('joint');
         if (me + partner < 1) return null;
         const diff = round2((me - partner) / 2);
@@ -353,7 +354,7 @@
               {sav && <button onClick={() => { setB({ type: 'transfer', amount: amt, from: main ? main.id : '', to: sav.id, mode: 'now' }); setView('book'); }}
                 className="h-9 px-3 rounded-lg bg-primary text-surface text-small font-semibold"><i className="fa-solid fa-piggy-bank me-1.5"></i>{t('extraSave', { name: sav.name })}</button>}
               {goals.slice(0, 2).map(g => (
-                <button key={g.id} onClick={() => { setDepositFor(g.id); setDepositAmount(amt); setView('plan'); }}
+                <button key={g.id} onClick={() => { setDepositFor(g.id); setDepositAmount(amt); setView('savings'); }}
                   className="h-9 px-3 rounded-lg bg-subtle text-primary text-small font-medium"><i className="fa-solid fa-bullseye me-1.5 text-accent"></i>{t('extraGoal', { name: g.name })}</button>
               ))}
               <button onClick={() => dismiss(key)} className="h-9 px-3 rounded-lg bg-subtle text-secondary text-small">{t('extraKeep')}</button>
@@ -498,18 +499,40 @@
             <button onClick={() => { setActivityTab('entries'); setView('activity'); }} className="text-small text-accent hover:underline">{t('recentAll')} →</button>
           </div>
           {!recentTx.length && <p className="text-small text-tertiary py-1">{t('recentNone')}</p>}
-          {recentTx.map(x => (
+          {recentTx.map(x => { const mv = moveInfo(x); return (
             <button key={x.id} onClick={() => showItem(x.type, x.cat)} className="w-full grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 py-1 text-start rounded-lg hover:bg-subtle/60">
               <ItemIcon spec={(x.payee && autoIcon(x.payee)) || iconFor(x.type, x.cat)} tint={tintFor(x.type, x.cat)} size={28} />
               <span className="min-w-0">
-                <span className="block text-body text-primary truncate">{txTitle(x)}</span>
-                <span className="block text-small text-tertiary truncate">{[new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), txLine(x, { acct: false })].filter(Boolean).join(' · ')}</span>
+                <span className="block text-body text-primary truncate">{mv ? mv.title : txTitle(x)}</span>
+                <span className="block text-small text-tertiary truncate">{[new Date(x.date + 'T12:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }), mv ? mv.tag : txLine(x, { acct: false })].filter(Boolean).join(' · ')}</span>
               </span>
-              <span className={`font-mono text-body ${x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{x.type === 'incomes' ? '+' : '−'} {fmtCents(x.amount)}</span>
+              <span className={`font-mono text-body ${mv ? 'text-secondary' : x.type === 'incomes' ? 'text-income' : 'text-primary'}`}>{mv ? '' : x.type === 'incomes' ? '+ ' : '− '}{fmtCents(x.amount)}</span>
             </button>
-          ))}
+          ); })}
         </section>
       );
+      // ---- Savings in one row: what's set aside, this month, and how far the emergency fund is ----
+      const renderSavings = () => {
+        if (!data.accounts.some(a => a.kind === 'savings')) return null;
+        const h = health, part = h && h.efGoal > 0 ? Math.min(100, h.saved / h.efGoal * 100) : 0;
+        return (
+          <button onClick={() => setView('savings')} className="w-full card px-4 py-3 space-y-2 text-start hover:bg-subtle/60 active:scale-[.99] transition">
+            <span className="flex items-center gap-3">
+              <span className="w-9 h-9 rounded-full bg-income/15 text-income flex items-center justify-center shrink-0"><i className="fa-solid fa-piggy-bank text-body"></i></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-body font-semibold text-primary">{t('savPane')}</span>
+                <span className="block text-small text-secondary truncate">{h && h.efGoal > 0 ? t('savHomeSub', { pct: Math.floor(part), goal: fmt(h.efGoal) }) : t('savTotal')}</span>
+              </span>
+              <span className="text-end shrink-0">
+                <span className="block font-mono text-title font-semibold text-primary">{fmt(savingsTotal)}</span>
+                {Math.abs(savings.thisMonth) > 0.004 && <span className={`block text-small font-mono ${savings.thisMonth > 0 ? 'text-income-ink' : 'text-secondary'}`}>{savings.thisMonth > 0 ? '+' : '−'} {fmt(Math.abs(savings.thisMonth))}</span>}
+              </span>
+              <i className="fa-solid fa-chevron-right text-micro text-tertiary rtl:rotate-180"></i>
+            </span>
+            {h && h.efGoal > 0 && <span className="block h-1.5 rounded-full bg-subtle overflow-hidden"><span className="block h-full rounded-full bg-income" style={{ width: `${part}%` }}></span></span>}
+          </button>
+        );
+      };
 
       const quick = [
         ['fa-heart-pulse', t('healthTitle'), () => setView('health')],
@@ -584,6 +607,7 @@
             {renderBeforePayday()}
           </div>
           <div className="space-y-4 min-w-0">
+            {renderSavings()}
             {renderRecent()}
           </div>
         </div>

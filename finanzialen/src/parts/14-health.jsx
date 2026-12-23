@@ -155,11 +155,12 @@
 
     // Health: money health checks.
     // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
-    function HealthScreen() {
+    // `cards` shows only those cards, one under the other (Plan › Savings uses the emergency fund and savings rate).
+    function HealthScreen({ cards }) {
       const {
         lang, t, data, mutate, fmtCents, fmt, groupName, panel, isWantGroup, health, WISH_WAIT,
         setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount, pct,
-        renderReview, renderAiTips, renderDataCheck,
+        renderReview, renderAiTips, renderDataCheck, accountsTotal,
       } = useContext(AppContext);
 
       // Each topic is its own card, so the page can spread over two columns on wide screens.
@@ -175,7 +176,7 @@
         const bar = (v, max, color) => (
           <div className="h-2 rounded-full bg-subtle overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0}%`, background: color }}></div></div>
         );
-        const monthsTone = h.months == null ? 'text-tertiary' : h.months >= 6 ? 'text-income' : h.months >= 3 ? 'text-primary' : 'text-expense';
+        const monthsTone = h.months == null ? 'text-tertiary' : h.efLeft <= 0 ? 'text-income' : h.months < 1 ? 'text-warning-ink' : 'text-primary';
         const target = data.health.savePct / 100;
         const rateMax = Math.max(0.3, target, ...h.rates.map(r => Math.abs(r.rate || 0)));
         const w = h.wantRows[h.wantRows.length - 1];
@@ -220,13 +221,13 @@
                   <span className="text-small text-secondary text-end">{t('efCore', { amount: fmt(h.core) })}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-small">
-                  {[[t('efHave'), h.money], [t('efGoalTile', { n: String(efGoalM).replace('.', lang === 'en' ? '.' : ',') }), h.core * efGoalM], [t('efToGo'), h.money == null ? null : Math.max(0, h.core * efGoalM - h.money)]].map(([l, v]) => (
+                  {[[t('efHave'), h.saved], [t('efGoalTile', { n: String(efGoalM).replace('.', lang === 'en' ? '.' : ',') }), h.efGoal], [t('efToGo'), h.efLeft]].map(([l, v]) => (
                     <div key={l} className="rounded-lg bg-subtle/70 px-2 py-1.5 min-w-0"><div className="text-tertiary truncate">{l}</div><div className="font-mono text-primary truncate">{v == null ? '–' : fmt(v)}</div></div>
                   ))}
                 </div>
-                {h.money != null && h.core > 0 && (() => {
+                {h.core > 0 && (() => {
                   // The goal: a chosen number of months of core costs, and how far there is still to go.
-                  const goal = h.core * data.health.efMonths, left = Math.max(0, goal - h.money);
+                  const goal = h.efGoal, left = h.efLeft;
                   return (
                     <div className="rounded-xl bg-subtle/60 px-3 py-2.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -234,12 +235,13 @@
                       </div>
                       <GoalSlider value={data.health.efMonths} min={1} max={12} step={0.5} unit={t('efUnit')} label={t('efGoal')} lang={lang}
                         onChange={(v) => mutate(d => { d.health.efMonths = v; })} />
-                      {bar(h.money, goal, left > 0 ? COLOR.warning : COLOR.income)}
-                      <div className="text-small text-primary">{left > 0 ? t('efGoalLeft', { have: fmt(h.money), goal: fmt(goal), left: fmt(left) }) : t('efGoalDone', { goal: fmt(goal) })}</div>
+                      {bar(h.saved, goal, left > 0 ? COLOR.warning : COLOR.income)}
+                      <div className="text-small text-primary">{left > 0 ? t('efGoalLeft', { have: fmt(h.saved), goal: fmt(goal), left: fmt(left) }) : t('efGoalDone', { goal: fmt(goal) })}</div>
+                      {left > 0 && h.efBy && <div className="text-small text-secondary">{t('efPace', { amount: fmt(h.pace), month: ymLabelOf(h.efBy, lang, true) })}</div>}
                     </div>
                   );
                 })()}
-                {!h.hasAccounts && <p className="text-small text-tertiary">{t('efNoAccounts')}</p>}
+                <p className="text-small text-tertiary leading-snug">{h.hasSavings ? t('efCounts', { amount: fmt(accountsTotal) }) : t('efNoSavings')}</p>
               </div>
             ))}
 
@@ -408,15 +410,16 @@
           </>
         );
       };
-      // Looking back: last month, the trend, the safety net and what's regular. (Plan › Ahead looks forward.)
+      // Looking back: last month, the trend and what's regular. (Plan › Ahead looks forward, Plan › Savings has the emergency fund.)
       const h = health;
+      if (cards) return <div className="space-y-4 min-w-0">{renderHealth(cards)}</div>;
       return (
         <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
           <div className="space-y-4 min-w-0">
             {renderHealth(['fa-chart-pie', 'fa-chart-column'])}
           </div>
           <div className="space-y-4 min-w-0">
-            {renderHealth(['fa-umbrella', 'fa-calendar-days', ...(h && h.debts.length ? ['fa-hand-holding-dollar'] : [])])}
+            {renderHealth(['fa-calendar-days', ...(h && h.debts.length ? ['fa-hand-holding-dollar'] : [])])}
           </div>
         </div>
       );

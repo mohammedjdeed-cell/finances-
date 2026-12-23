@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, paidPlanAmounts, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, paidPlanAmounts, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL, isSavingsName, transferOfTx, linkSavingsEntry, syncTransfer, savingsProgress");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -17,6 +17,39 @@ const eq = (name, got, want) => {
   const a = JSON.stringify(got), b = JSON.stringify(want);
   if (a === b) passed++; else { failed++; console.error(`✗ ${name}\n   got  ${a}\n   want ${b}`); }
 };
+// Savings: transfers are not spending, progress comes from the savings accounts, entries can be linked
+{
+  const row = { startBal: 3000, actualIn: 0, actualEx: 1730, projectedIn: 2600, projectedEx: 1800, endProjectedBalance: 3800, moveInActual: 0, moveOutActual: 500 };
+  const f = core.monthFigures(row);
+  eq("a transfer into savings is no spending, but leaves the balance", [f.realOut, f.moves, f.now], [1230, -500, 1270]);
+  const f2 = core.monthFigures(row, { inn: 0, out: 500, moveIn: 0, moveOut: 500 });
+  eq("a transfer dated later this month waits for its day", [f2.realOut, f2.moves, f2.now], [1230, 0, 1770]);
+  eq("savings names", ["Savings", "Tagesgeld", "Sparkonto", "ادخار"].map(core.isSavingsName), [true, true, true, true]);
+  eq("not savings names", ["Sparkasse", "Spar", "Spare parts", "Groceries", ""].map(core.isSavingsName), [false, false, false, false, false]);
+
+  const id = (iso) => 'tx' + Date.parse(iso).toString(36) + 'ab12';
+  const accounts = [{ id: 'm', kind: 'main', balance: 1000, updated: '2026-12-10', checkedAt: Date.parse('2026-12-10T12:00:00Z') }, { id: 's', kind: 'savings', balance: 700, updated: null }];
+  const transfers = [
+    { id: 't1', date: '2026-10-26', amount: 200, from: 'm', to: 's' }, { id: 't2', date: '2026-11-26', amount: 300, from: 'm', to: 's' },
+    { id: 't3', date: '2026-12-02', amount: 100, from: 's', to: 'm' }, { id: 't4', date: '2026-12-30', amount: 999, from: 'm', to: 's' }, { id: 't5', date: '2026-12-03', amount: 50, from: 'm', to: 'x' }];
+  const interest = { id: 'i1', date: '2026-12-05', type: 'incomes', cat: 'Interest', amount: 5, account: 's' };
+  const p = core.savingsProgress({ accounts, transfers, tx: [interest], total: 700, today: '2026-12-23' });
+  eq("savings per month end, worked back from today", p.rows.map(r => [r.ym, r.net, r.balance]), [['2026-09', 0, 295], ['2026-10', 200, 495], ['2026-11', 300, 795], ['2026-12', -95, 700]]);
+  eq("this month and the usual pace", [p.thisMonth, p.pace], [-95, 250]);
+  eq("later transfers and other accounts are left out", p.moves.map(x => x.id), ['i1', 't3', 't2', 't1']);
+  eq("no moves yet: one row, no pace", (({ rows, pace }) => [rows.length, pace])(core.savingsProgress({ accounts, transfers: [], tx: [], total: 0, today: '2026-12-23' })), [2, null]);
+
+  const mk = () => ({ accounts: JSON.parse(JSON.stringify(accounts)), transfers: [], tx: [{ id: id('2026-12-15T10:00:00Z'), date: '2026-12-15', type: 'expenses', cat: 'Savings', amount: 250, account: 'm', note: '' }] });
+  const live = (d, i) => core.accountLive(d.accounts[i], d.tx, d.transfers, '2026-12-23').balance;
+  const d = mk(), before = live(d, 0);
+  eq("linking works once", [core.linkSavingsEntry(d, d.tx[0].id, 's', 'tr1', '2026-12-23'), core.linkSavingsEntry(d, d.tx[0].id, 's', 'tr2', '2026-12-23')], [true, false]);
+  eq("linked: main account unchanged, savings gets the money", [before, live(d, 0), live(d, 1), d.transfers.length], [750, 750, 950, 1]);
+  core.syncTransfer(d, d.transfers[0], 200, '2026-12-16');
+  eq("a changed amount moves both balances", [live(d, 0), live(d, 1), d.transfers[0].amount, d.transfers[0].date], [800, 900, 200, '2026-12-16']);
+  const d2 = mk(); d2.accounts[1].updated = '2026-12-20'; core.linkSavingsEntry(d2, d2.tx[0].id, 's', 'tr1', '2026-12-23');
+  eq("a savings balance typed in after the entry already has it", live(d2, 1), 700);
+}
+
 // Account balances follow the entries booked to them
 {
   const at = (iso) => 'tx' + Date.parse(iso).toString(36) + 'ab12';

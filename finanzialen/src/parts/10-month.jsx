@@ -598,10 +598,11 @@
       const nowMode = availableNow !== null && balanceView === 'now';
       const hero = nowMode ? availableNow : cm.endProjectedBalance;
       // "So far" means up to today: entries booked for later days this month wait for their day.
-      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { inSoFar: cm.actualIn, outSoFar: cm.actualEx, stillIn: 0, stillOut: 0 };
-      const { inSoFar, outSoFar } = fig;
+      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { realIn: cm.realInActual, realOut: cm.realExActual, moves: cm.moveInActual - cm.moveOutActual, stillIn: 0, stillOut: 0 };
+      const { realIn: inSoFar, realOut: outSoFar, moves: movedSoFar } = fig;
       const stats = nowMode
-        ? [[t('heroStart'), cm.startBal, '', false, 'all'], [t('nowReceived'), inSoFar, '+', false, 'in'], [t('nowPaid'), outSoFar, '−', false, 'out']]
+        ? [[t('heroStart'), cm.startBal, '', false, 'all'], [t('nowReceived'), inSoFar, '+', false, 'in'], [t('nowPaid'), outSoFar, '−', false, 'out'],
+            ...(Math.abs(movedSoFar) > 0.004 ? [[t('lineMoves'), Math.abs(movedSoFar), movedSoFar < 0 ? '−' : '+', true, 'moves']] : [])]
         : [[t('heroStart'), cm.startBal, '', false, 'all'], [t('heroIn'), cm.realIn, '+', false, 'in'], [t('heroOut'), cm.realEx, '−', false, 'out'],
             ...(Math.abs(movesNet) > 0.004 ? [[t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '−' : '+', true, 'moves']] : [])];
       const openHow = (focus) => { haptic(8); setHowOf({ yr: selectedYear, m: selectedMonth, focus }); };
@@ -609,7 +610,8 @@
         ? [
             { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
             { label: t('nowReceived'), text: `+ ${fmt(inSoFar)}`, cls: 'text-income' },
-            { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' }
+            { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' },
+            ...(Math.abs(movedSoFar) > 0.004 ? [{ label: t('lineMoves'), text: `${movedSoFar < 0 ? '−' : '+'} ${fmt(Math.abs(movedSoFar))}`, cls: 'text-secondary' }] : [])
           ]
         : lines;
       const incomeCard = (
