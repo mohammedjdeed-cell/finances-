@@ -37,15 +37,17 @@
     const knownAmount = (node) => node.actual > 0 ? node.actual : node.budget;
     // Where the household stands in a month, in one place: every screen reads these, so they can't disagree.
     // `later` = entries booked for days after today (not in the bank yet).
-    // realIn / realOut leave money moves out (savings, loans, deposits); `moves` is their net effect on the balance.
+    // realIn / realOut leave money moves out (savings, loans, deposits); `moves` is their net effect on the balance,
+    // split into savings (movesSav) and the rest (movesOther).
     const monthFigures = (row, later = { inn: 0, out: 0 }) => {
       if (!row || row.startBal == null) return null;
       const r2 = (v) => Math.round(v * 100) / 100;
       const inSoFar = r2(row.actualIn - later.inn), outSoFar = r2(row.actualEx - later.out);
       const movedIn = r2((row.moveInActual || 0) - (later.moveIn || 0)), movedOut = r2((row.moveOutActual || 0) - (later.moveOut || 0));
+      const saved = r2((row.savMoveActual || 0) - (later.savMove || 0));
       return {
         start: row.startBal, inSoFar, outSoFar,
-        realIn: r2(inSoFar - movedIn), realOut: r2(outSoFar - movedOut), moves: r2(movedIn - movedOut),
+        realIn: r2(inSoFar - movedIn), realOut: r2(outSoFar - movedOut), moves: r2(movedIn - movedOut), movesSav: saved, movesOther: r2(movedIn - movedOut - saved),
         now: r2(row.startBal + inSoFar - outSoFar),
         stillIn: r2(Math.max(0, row.projectedIn - inSoFar)),
         stillOut: r2(Math.max(0, row.projectedEx - outSoFar)),
@@ -182,6 +184,23 @@
       const done = [1, 2, 3].map(i => ymAdd(ymNow, -i)).filter(ym => ym >= first);
       const pace = done.length ? r2(done.reduce((a, ym) => a + (net[ym] || 0), 0) / done.length) : null;
       return { moves, rows, thisMonth: net[ymNow] || 0, pace };
+    };
+    // Plans the savings of the months in `yms` ('YYYY-MM') on the savings item `cat`: the month's total becomes `amount`.
+    // Other savings items keep their share when it fits. 0 means nothing that month, even with a "save first" share set.
+    const planSavings = (d, cat, yms, amount) => {
+      const items = d.categories.expenses.filter(c => c !== cat && (d.meta.expenses[c] || {}).move === 'savings');
+      const skip = new Set(d.health.savSkip || []);
+      yms.forEach(ym => {
+        const yr = +ym.slice(0, 4), m = ALL_MONTHS[+ym.slice(5) - 1];
+        const at = (c) => d.values[yr]?.expenses?.[c]?.[m];
+        const byCat = d.values[yr].expenses[cat] || (d.values[yr].expenses[cat] = {});
+        const node = byCat[m] || (byCat[m] = { budget: 0, actual: 0 });
+        const rest = round2(items.reduce((a, c) => a + (at(c) ? at(c).budget || 0 : 0), 0));
+        if (rest > amount) items.forEach(c => { if (at(c)) at(c).budget = 0; });
+        node.budget = round2(rest > amount ? amount : amount - rest);
+        if (amount > 0) skip.delete(ym); else if (d.health.savePct > 0) skip.add(ym);
+      });
+      d.health.savSkip = [...skip].sort();
     };
     // A first guess from the item's name (and loans booked from the IOU list); the item's settings can change it.
     const guessMove = (cat, loanItems = []) => {
@@ -581,22 +600,24 @@
       return { pay: w && w.on ? c.pay : 0, start: c.start, over, raise: w && w.on ? c.raise || 0 : 0 };
     };
     // Month-end balances from start, one per month in months ('YYYY-MM'), nets = the plan's own result per month.
-    // Savings: `savePct` of each month's income goes to the savings accounts first, but never more than the month
-    // leaves over (`saves` = savings already planned as items, part of `nets`). `sav` is the savings balance.
-    const runScenario = ({ start, months, nets, pay = 0, payFrom = '', over = 0, raise = 0, raiseFrom = '', salaryBase = 0, savePct = 0, incomes = [], saves = [], flows = [], savStart = 0 }) => {
+    // Savings: a month with a planned amount uses that amount (`saves`, already part of `nets`). Any other month puts
+    // `savePct` of its income aside, but never more than it leaves over; `fixed` marks the months the rule skips.
+    // `sav` is the savings balance, `put` what the rule moved in each month.
+    const runScenario = ({ start, months, nets, pay = 0, payFrom = '', over = 0, raise = 0, raiseFrom = '', salaryBase = 0, savePct = 0, incomes = [], saves = [], flows = [], savStart = 0, fixed = saves.map(v => v > 0) }) => {
       let b = start;
       let s = savStart;
-      const bal = [round2(start)], net = [], sav = [round2(savStart)];
+      const bal = [round2(start)], net = [], sav = [round2(savStart)], puts = [];
       months.forEach((ym, i) => {
         let n = (nets[i] || 0) - over;
         let inc = incomes[i] || 0;
         if (pay > 0 && payFrom && ym >= payFrom) { n += pay; inc += pay; }
         if (raise > 0 && raiseFrom && ym >= raiseFrom) { n += salaryBase * raise / 100; inc += salaryBase * raise / 100; }
-        const put = Math.min(Math.max(0, inc * savePct / 100 - (saves[i] || 0)), Math.max(0, n));
+        const put = fixed[i] ? 0 : round2(Math.min(Math.max(0, inc * savePct / 100), Math.max(0, n)));
+        puts.push(put);
         s = round2(s + (saves[i] || 0) + (flows[i] || 0) + put); sav.push(s);
         n = round2(n - put); net.push(n); b = round2(b + n); bal.push(b);
       });
       let low = 0; bal.forEach((v, i) => { if (v < bal[low]) low = i; });
       const zero = bal.findIndex(v => v < 0);
-      return { bal, net, sav, low, zero: zero < 0 ? null : zero, end: bal[bal.length - 1] };
+      return { bal, net, sav, put: puts, low, zero: zero < 0 ? null : zero, end: bal[bal.length - 1] };
     };

@@ -5,11 +5,11 @@
     function HowSheet({ yr, m, focus = 'all', onClose }) {
       const { t, fmt, fmtBalance, groupName, monthLabel, monthHow } = useContext(AppContext);
       const how = useMemo(() => monthHow(yr, m), [monthHow, yr, m]);
-      const [open, setOpen] = useState(() => ({ in: focus === 'in' || focus === 'all', out: focus === 'out' || focus === 'all', moves: focus === 'moves' || focus === 'all' }));
+      const [open, setOpen] = useState(() => ({ in: focus === 'in' || focus === 'all', out: focus === 'out' || focus === 'all', savs: focus === 'moves' || focus === 'all', moves: focus === 'moves' || focus === 'all' }));
       const [groupOpen, setGroupOpen] = useState({});
       if (!how) return null;
       const { row } = how;
-      const movesNet = row.moveIn - row.moveOut;
+      const savs = how.moves.filter(x => x.kind === 'savings'), others = how.moves.filter(x => x.kind !== 'savings');
       const tag = (st, x) => st === 'paid' ? t('howPaid') : st === 'in' ? t('howReceived') : (st === 'planned' || st === 'open') ? t('howExpected') : null;
       const chevron = (on) => <i className={`fa-solid fa-chevron-down text-micro text-tertiary transition-transform ${on ? 'rotate-180' : ''}`}></i>;
       const line = (x, key, sign = '') => (
@@ -76,16 +76,16 @@
                 </div>
               )}
             </section>
-            {how.moves.length > 0 && (
-              <section className="border-b border-subtle pb-1.5">
-                {head('moves', t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '− ' : '+ ', 'text-secondary')}
-                {open.moves && (
+            {[['savs', t('lineSavings'), row.savMove, savs], ['moves', t('lineMoves'), row.otherMove, others]].filter(x => x[3].length > 0).map(([id, label, net, list]) => (
+              <section key={id} className="border-b border-subtle pb-1.5">
+                {head(id, label, Math.abs(net), net < 0 ? '− ' : '+ ', 'text-secondary')}
+                {open[id] && (
                   <div className="ps-3 border-s-2 border-subtle">
-                    {how.moves.map((x, i) => line({ ...x, label: `${x.label} · ${t('move_' + x.kind)}` }, 'm' + i, x.amount < 0 ? '− ' : '+ '))}
+                    {list.map((x, i) => line({ ...x, label: id === 'savs' ? x.label : `${x.label} · ${t('move_' + x.kind)}` }, id + i, x.amount < 0 ? '− ' : '+ '))}
                   </div>
                 )}
               </section>
-            )}
+            ))}
             {row.endProjectedBalance != null && (
               <div className="flex items-center justify-between gap-3 pt-1 font-semibold">
                 <span className="text-body text-primary">= {t('kpiCumulative')}</span>

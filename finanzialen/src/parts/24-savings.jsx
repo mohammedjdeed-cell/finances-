@@ -3,7 +3,7 @@
     function SavingsScreen() {
       const {
         t, lang, data, fmt, fmtCents, health, savings, savingsTotal, liveBal, mutate, mutateWithUndo, setB, setView,
-        deleteTransfer, dismissed, dismiss, getMeta, newAccountId, dayLabel,
+        deleteTransfer, dismissed, dismiss, getMeta, getNode, nowIdx, newAccountId, dayLabel,
       } = useContext(AppContext);
       const [allMoves, setAllMoves] = useState(false);
       const savs = data.accounts.filter(a => a.kind === 'savings');
@@ -25,8 +25,12 @@
         </div>
       );
 
+      // Planned for this month and not put aside yet: the transfer form starts with it.
+      const nowPos = TIMELINE[nowIdx];
+      const planNow = nowPos ? round2(data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((a, c) => a + getNode('expenses', c, nowPos.yr, nowPos.m).budget, 0)) : 0;
+      const openNow = Math.max(0, round2(planNow - Math.max(0, savings.thisMonth)));
       const transfer = (into, id = savs[0].id) => {
-        setB({ type: 'transfer', mode: 'now', cat: null, amount: '', from: into ? (main ? main.id : '') : id, to: into ? id : (main ? main.id : ''), date: today });
+        setB({ type: 'transfer', mode: 'now', cat: null, amount: into && openNow > 0 ? String(openNow).replace('.', ',') : '', from: into ? (main ? main.id : '') : id, to: into ? id : (main ? main.id : ''), date: today });
         setView('book');
       };
       // Entries on a savings item that never reached a savings account (booked as an expense, or a ticked plan).
@@ -50,6 +54,7 @@
                 <div className={`mt-2 text-small ${m > 0 ? 'text-income-ink font-medium' : 'text-secondary'}`}>
                   {m > 0.004 ? t('savMonthIn', { amount: fmt(m) }) : m < -0.004 ? t('savMonthOut', { amount: fmt(-m) }) : t('savMonthNone')}
                 </div>
+                {planNow > 0 && <div className="mt-0.5 text-small text-secondary">{openNow > 0 ? t('spNowOpen', { plan: fmt(planNow), left: fmt(openNow) }) : t('spNowDone', { plan: fmt(planNow) })}</div>}
               </div>
               {rows.length > 1 && (
                 <div className="space-y-1.5">
@@ -70,6 +75,8 @@
                 <button onClick={() => transfer(false)} className={`${btn} bg-subtle text-primary`}><i className="fa-solid fa-arrow-up me-2 text-small"></i>{t('savTakeOut')}</button>
               </div>
             </section>
+
+            <SavingsPlanCard />
 
             {loose.length > 0 && (
               <section className="rounded-card border border-warning/40 bg-warning/10 p-4 space-y-3">
@@ -129,6 +136,95 @@
             <GoalsCard />
           </div>
         </div>
+      );
+    }
+
+    // Savings for later months, with what they do: each month's amount, the savings and the everyday balance at its end.
+    // Numbers are the Plan forecast (moneyView in 08, the selected case); amounts are plans on the savings item, so Month shows them too.
+    function SavingsPlanCard() {
+      const { t, lang, data, fmt, moneyView: mv, setSavingsPlan, parseAmount } = useContext(AppContext);
+      const [amount, setAmount] = useState('');
+      const [from, setFrom] = useState('');
+      const [every, setEvery] = useState(true);
+      const [edit, setEdit] = useState(null); // { ym, val }
+      const [all, setAll] = useState(false);
+      if (!mv || !mv.hasSav || !mv.months.length) return null;
+      const run = mv.active, start = mv.months.includes(from) ? from : mv.months[0];
+      const rows = mv.months.map((ym, i) => ({
+        ym, put: round2(mv.savePlan[i] + run.put[i]), rule: run.put[i] > 0, sav: run.sav[i + 1], bal: run.bal[i + 1],
+        // What the month leaves before anything is put aside.
+        left: round2(run.net[i] + run.put[i] + mv.sv.saves[i])
+      }));
+      const year = rows.slice(0, 12), shown = all ? rows : year;
+      const lefts = year.map(r => r.left).sort((a, b) => a - b), typical = lefts[Math.floor((lefts.length - 1) / 2)];
+      const tight = year.reduce((a, r) => (r.left < a.left ? r : a), year[0]);
+      const below = rows.find(r => r.bal < 0), last = shown[shown.length - 1];
+      const top = Math.max(1, ...shown.map(r => r.sav));
+      // An empty field changes nothing; 0 is a real answer: nothing that month.
+      const read = (s) => (/^0*([.,]0*)?$/.test(s.trim()) && s.trim() ? 0 : parseAmount(s));
+      const submit = (e) => {
+        e.preventDefault();
+        const v = read(amount);
+        if (v === null) return;
+        setSavingsPlan(start, v, every);
+        setAmount('');
+      };
+      const saveRow = () => {
+        const v = edit && read(edit.val), row = edit && rows.find(r => r.ym === edit.ym);
+        if (edit && v !== null && row && Math.abs(v - row.put) > 0.004) setSavingsPlan(edit.ym, v, false);
+        setEdit(null);
+      };
+      const field = 'h-10 min-w-0 rounded-xl bg-subtle border border-subtle px-3 text-body text-primary outline-none focus:border-strong';
+      const cols = 'grid grid-cols-[minmax(0,1.2fr)_5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2 items-center';
+      return (
+        <section className="card p-4 space-y-3" id="savings-plan">
+          <div>
+            <h2 className="text-title font-semibold text-primary">{t('spTitle')}</h2>
+            <p className="text-small text-secondary leading-snug">{t('spLeft', { typical: fmt(typical) })}{typical - tight.left > 1 ? ' ' + t('spTight', { low: fmt(tight.left), month: ymLabelOf(tight.ym, lang) }) : ''}</p>
+          </div>
+          <form onSubmit={submit} className="space-y-2">
+            <Segmented size="sm" options={[['all', t('spEvery')], ['one', t('spOnce')]]} value={every ? 'all' : 'one'} onChange={(v) => setEvery(v === 'all')} />
+            <div className="flex flex-wrap gap-2">
+              <select value={start} onChange={(e) => setFrom(e.target.value)} aria-label={t(every ? 'spFrom' : 'spIn')} className={`${field} w-full sm:w-auto sm:flex-1`}>
+                {mv.months.map(ym => <option key={ym} value={ym}>{t(every ? 'spFromM' : 'spInM', { month: ymLabelOf(ym, lang) })}</option>)}
+              </select>
+              <input inputMode="decimal" value={amount} onChange={(e) => setAmount(cleanAmount(e.target.value))} placeholder="0,00 €" aria-label={t('spAmount')} className={`${field} flex-1 font-mono text-end`} />
+              <button type="submit" disabled={read(amount) === null} className="h-10 px-4 rounded-xl bg-accent text-white text-body font-semibold disabled:opacity-40">{t('spSet')}</button>
+            </div>
+          </form>
+          <div className="space-y-1.5">
+            <div className="flex items-end gap-1 h-20" role="img" aria-label={t('spChart')}>
+              {shown.map(r => (
+                <div key={r.ym} className="flex-1 min-w-0 rounded-t" title={`${ymLabelOf(r.ym, lang)}: ${fmt(r.sav)}`}
+                  style={{ height: `${Math.max(2, Math.max(0, r.sav) / top * 100)}%`, background: COLOR.income, opacity: r.put > 0 ? 0.85 : 0.4 }}></div>
+              ))}
+            </div>
+            <div className="text-small text-primary">{t('spEnd', { month: ymLabelOf(last.ym, lang), sav: fmt(last.sav), bal: fmt(last.bal) })}</div>
+            {below && <div className="text-small text-expense-ink">{t('spBelow', { month: ymLabelOf(below.ym, lang) })}</div>}
+          </div>
+          <div>
+            <div className={`${cols} text-small text-tertiary pb-1 border-b border-subtle`}>
+              <span>{t('spColMonth')}</span><span className="text-end">{t('spColPut')}</span><span className="text-end">{t('spColSav')}</span><span className="text-end">{t('spColBal')}</span>
+            </div>
+            {shown.map(r => (
+              <div key={r.ym} className={`${cols} py-1 text-small`}>
+                <span className="text-primary leading-tight">{ymLabelOf(r.ym, lang)}</span>
+                {edit && edit.ym === r.ym ? (
+                  <input autoFocus inputMode="decimal" value={edit.val} onChange={(e) => setEdit({ ym: r.ym, val: cleanAmount(e.target.value) })} onFocus={(e) => e.target.select()}
+                    onBlur={saveRow} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEdit(null); }}
+                    aria-label={t('spEditM', { month: ymLabelOf(r.ym, lang) })} className="h-8 w-full min-w-0 rounded-lg bg-subtle border border-strong px-2 font-mono text-end text-primary outline-none" />
+                ) : (
+                  <button type="button" onClick={() => setEdit({ ym: r.ym, val: r.put ? String(r.put).replace('.', ',') : '' })} aria-label={t('spEditM', { month: ymLabelOf(r.ym, lang) })}
+                    className="h-8 w-full rounded-lg bg-subtle/70 hover:bg-subtle px-2 font-mono text-end text-primary">{r.rule ? '≈ ' : ''}{fmt(r.put)}</button>
+                )}
+                <span className="font-mono text-end text-income-ink">{fmt(r.sav)}</span>
+                <span className={`font-mono text-end ${r.bal < 0 ? 'text-expense-ink' : 'text-secondary'}`}>{fmt(r.bal)}</span>
+              </div>
+            ))}
+            {rows.length > 12 && <button type="button" onClick={() => setAll(v => !v)} className="pt-1 text-small text-accent hover:underline">{all ? t('ycShowLess') : t('spMore', { n: rows.length })}</button>}
+          </div>
+          <p className="text-small text-tertiary leading-snug">{rows.some(r => r.rule) ? t('spRule', { pct: data.health.savePct }) + ' ' : ''}{t('spNote', { over: fmt(run.c.over) })}</p>
+        </section>
       );
     }
 
