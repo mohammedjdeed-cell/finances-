@@ -150,10 +150,13 @@
       const [every, setEvery] = useState(true);
       const [edit, setEdit] = useState(null); // { ym, val }
       const [all, setAll] = useState(false);
+      const [noJob, setNoJob] = useState(false);
       if (!mv || !mv.hasSav || !mv.months.length) return null;
-      const run = mv.active, start = mv.months.includes(from) ? from : mv.months[0];
+      // A what-if income (Ahead) is in this forecast but not in Month or Year: say so, and show the plan without it.
+      const c = mv.active.c, job = !!mv.noJob && c.pay > 0 && !!c.start && c.start <= mv.months[mv.months.length - 1];
+      const run = job && noJob ? mv.noJob : mv.active, start = mv.months.includes(from) ? from : mv.months[0];
       const rows = mv.months.map((ym, i) => ({
-        ym, put: round2(mv.savePlan[i] + run.put[i]), rule: run.put[i] > 0, sav: run.sav[i + 1], bal: run.bal[i + 1],
+        ym, put: round2(mv.savePlan[i] + run.put[i]), rule: run.put[i] > 0, sav: run.sav[i + 1], bal: run.bal[i + 1], net: run.net[i],
         // What the month leaves before anything is put aside.
         left: round2(run.net[i] + run.put[i] + mv.sv.saves[i])
       }));
@@ -184,6 +187,15 @@
             <h2 className="text-title font-semibold text-primary">{t('spTitle')}</h2>
             <p className="text-small text-secondary leading-snug">{t('spLeft', { typical: fmt(typical) })}{typical - tight.left > 1 ? ' ' + t('spTight', { low: fmt(tight.left), month: ymLabelOf(tight.ym, lang) }) : ''}</p>
           </div>
+          {job && (
+            <div className="space-y-2">
+              <Segmented size="sm" options={[['with', t('spWithJob')], ['without', t('spNoJob')]]} value={noJob ? 'without' : 'with'} onChange={(v) => setNoJob(v === 'without')} />
+              <p className="text-small text-secondary leading-snug">
+                {t(noJob ? 'spJobOff' : 'spJobOn', { pay: fmt(c.pay), month: ymLabelOf(c.start, lang), which: t({ worst: 'mvWorst', best: 'mvBest' }[data.whatIf.active] || 'mvMid') })}
+                {!noJob && mv.noJob.zero ? ' ' + t('spJobOut', { month: ymLabelOf(mv.months[mv.noJob.zero - 1], lang) }) : ''}
+              </p>
+            </div>
+          )}
           <form onSubmit={submit} className="space-y-2">
             <Segmented size="sm" options={[['all', t('spEvery')], ['one', t('spOnce')]]} value={every ? 'all' : 'one'} onChange={(v) => setEvery(v === 'all')} />
             <div className="flex flex-wrap gap-2">
@@ -205,7 +217,7 @@
             {below && <div className="text-small text-expense-ink">{t('spBelow', { month: ymLabelOf(below.ym, lang) })}</div>}
           </div>
           <div>
-            <div className={`${cols} text-small text-tertiary pb-1 border-b border-subtle`}>
+            <div className={`${cols} text-small leading-tight text-tertiary pb-1 border-b border-subtle`}>
               <span>{t('spColMonth')}</span><span className="text-end">{t('spColPut')}</span><span className="text-end">{t('spColSav')}</span><span className="text-end">{t('spColBal')}</span>
             </div>
             {shown.map(r => (
@@ -220,7 +232,10 @@
                     className="h-8 w-full rounded-lg bg-subtle/70 hover:bg-subtle px-2 font-mono text-end text-primary">{r.rule ? '≈ ' : ''}{fmt(r.put)}</button>
                 )}
                 <span className="font-mono text-end text-income-ink">{fmt(r.sav)}</span>
-                <span className={`font-mono text-end ${r.bal < 0 ? 'text-expense-ink' : 'text-secondary'}`}>{fmt(r.bal)}</span>
+                <span className={`font-mono text-end ${r.bal < 0 ? 'text-expense-ink' : 'text-secondary'}`}>
+                  <span className="block">{fmt(r.bal)}</span>
+                  <span className={`block ${r.net < 0 ? 'text-expense-ink' : 'text-tertiary'}`}>{r.net < 0 ? '−' : '+'} {fmt(Math.abs(r.net))}</span>
+                </span>
               </div>
             ))}
             {rows.length > 12 && <button type="button" onClick={() => setAll(v => !v)} className="pt-1 text-small text-accent hover:underline">{all ? t('ycShowLess') : t('spMore', { n: rows.length })}</button>}
