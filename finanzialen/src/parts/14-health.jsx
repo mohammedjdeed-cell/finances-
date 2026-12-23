@@ -427,7 +427,7 @@
     }
 
 
-    // The 72-hour wishlist (lives in More).
+    // The 72-hour wishlist (lives in Plan › Savings, under the goals).
     function WishlistCard() {
       const { t, data, mutate, fmt, panel, WISH_WAIT, setWishName, wishName, setWishAmount, wishAmount } = useContext(AppContext);
       const addWish = () => {
@@ -475,7 +475,7 @@
                 </div>
               );
             })}
-            {skipped.length > 0 && <p className="text-small text-secondary">{t('wlSkippedN', { n: skipped.length, amount: fmt(savedBySkipping) })}</p>}
+            {skipped.length > 0 && <p className="text-small text-secondary">{t(skipped.length === 1 ? 'wlSkipped1' : 'wlSkippedN', { n: skipped.length, amount: fmt(savedBySkipping) })}</p>}
           </div>
         ));
       };
