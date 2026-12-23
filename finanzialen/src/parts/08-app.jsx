@@ -4135,7 +4135,6 @@
               <span className="block text-small text-secondary truncate">
                 <span className={tone}>{h.months == null ? '–' : t('efMonths', { n: h.months.toFixed(1).replace('.', lang === 'en' ? '.' : ',') })}</span>
                 {' · '}{t('srTitle')} {lastRate ? `${formatMonth(lastRate.m, lang)} ${pct(lastRate.rate)}` : '–'}
-                {data.wishlist.some(x => x.status === 'wait') ? ` · ${t('wlTitle').split(' (')[0]} ${data.wishlist.filter(x => x.status === 'wait').length}` : ''}
               </span>
             </span>
             <i className="fa-solid fa-chevron-right text-small text-tertiary rtl:rotate-180"></i>

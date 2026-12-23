@@ -1,4 +1,4 @@
-    // More: accounts, wishlist, settings shortcuts.
+    // More: accounts, loans, settings shortcuts.
     // Shared state and actions come from MainApp through AppContext (see 08-app.jsx).
     function MoreScreen() {
       const {
@@ -86,7 +86,7 @@
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-start">
           <div className="space-y-4 min-w-0">
             <div className="lg:hidden">{renderHealthLink()}</div>
-            {panel({ id: 'accounts', icon: 'fa-building-columns', title: t('accountsTitle'), collapsible: false,
+            {panel({ id: 'accounts', icon: 'fa-building-columns', title: t('accountsTitle'), collapsible: false, className: 'lg:!mt-0', // level with the right column
               sub: data.accounts.length ? `${t('accountsTotal')} ${fmtCents(accountsTotal)}${savingsTotal ? ` · ${t('accountSavings')} ${fmtCents(savingsTotal)}` : ''}` : null }, (
               <div className="space-y-3">
                 <p className="text-small text-secondary leading-relaxed">{t('accountsIntro')}</p>
@@ -194,23 +194,21 @@
               </div>
             ))}
 
-            {panel({ id: 'tidy', icon: 'fa-wand-sparkles', title: t('tidyTitle'), defaultCollapsed: !tidyMoves.length,
-              sub: tidyMoves.length ? t('tidyIntro', { n: tidyMoves.length }) : t('tidyNone') }, (
-              tidyMoves.length ? (
-                <div className="space-y-2">
-                  {tidyMoves.map(mv => (
-                    <div key={mv.cat} className="flex items-center justify-between gap-2 text-small">
-                      <span className="text-primary truncate">{mv.cat}</span>
-                      <span className="text-secondary shrink-0 flex items-center gap-1.5">
-                        <i className="fa-solid fa-arrow-right text-micro text-tertiary rtl:rotate-180"></i>
-                        <span className="w-2 h-2 rounded-sm" style={{ background: GROUP_HEX[mv.rule.color] }}></span>
-                        {groupName(data.groups.find(g => g.id === mv.to) || { id: mv.to, name: null })}
-                      </span>
-                    </div>
-                  ))}
-                  <button onClick={applyTidy} className="mt-1 h-9 px-4 rounded-lg bg-primary text-surface text-small font-semibold">{t('tidyApply')}</button>
-                </div>
-              ) : <p className="text-small text-secondary">{t('tidyNone')}</p>
+            {/* Only shown when there is something to move. */}
+            {tidyMoves.length > 0 && panel({ id: 'tidy', icon: 'fa-wand-sparkles', title: t('tidyTitle'), sub: t('tidyIntro', { n: tidyMoves.length }) }, (
+              <div className="space-y-2">
+                {tidyMoves.map(mv => (
+                  <div key={mv.cat} className="flex items-center justify-between gap-2 text-small">
+                    <span className="text-primary truncate">{mv.cat}</span>
+                    <span className="text-secondary shrink-0 flex items-center gap-1.5">
+                      <i className="fa-solid fa-arrow-right text-micro text-tertiary rtl:rotate-180"></i>
+                      <span className="w-2 h-2 rounded-sm" style={{ background: GROUP_HEX[mv.rule.color] }}></span>
+                      {groupName(data.groups.find(g => g.id === mv.to) || { id: mv.to, name: null })}
+                    </span>
+                  </div>
+                ))}
+                <button onClick={applyTidy} className="mt-1 h-9 px-4 rounded-lg bg-primary text-surface text-small font-semibold">{t('tidyApply')}</button>
+              </div>
             ))}
           </div>
 
@@ -392,7 +390,6 @@
               </div>
             ))}
           </div>
-          <div className="mt-4 lg:max-w-[calc(50%-10px)]"><WishlistCard /></div>
           {tidyOpen && <TidySheet onClose={() => setTidyOpen(false)} />}
           {stdOpen && <StdPlanSheet onClose={() => setStdOpen(false)} />}
           {advOpen && <AdviserSheet onClose={() => setAdvOpen(false)} />}
