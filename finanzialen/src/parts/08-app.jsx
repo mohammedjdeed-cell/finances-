@@ -546,6 +546,12 @@
 
       // The one tunnel: a month's real amount only changes through entries. Raising it adds an entry,
       // lowering it trims the newest entries. node.actual always equals the sum of the entries.
+      // Savings booked from a plan or a tick reach the savings account by themselves when there is only one.
+      const autoLinkSavings = (d, txId) => {
+        const x = d.tx.find(o => o.id === txId), savs = (d.accounts || []).filter(a => a.kind === 'savings');
+        if (!x || !x.account || savs.length !== 1 || (d.meta[x.type][x.cat] || {}).move !== 'savings') return;
+        linkSavingsEntry(d, txId, savs[0].id, 'tr' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), todayISO());
+      };
       const setActualTx = (d, type, cat, yr, m, target, source = 'manual') => {
         const byCat = d.values[yr][type][cat] || (d.values[yr][type][cat] = {});
         const node = byCat[m] || (byCat[m] = emptyNode());
@@ -564,8 +570,11 @@
           const lastAcct = safeStorage.get('budget_last_account', '');
           const fallback = source === 'tick' && (d.accounts || []).some(a => a.id === lastAcct) ? lastAcct
             : source === 'tick' ? ((d.accounts || []).find(a => a.kind === 'main') || {}).id || null : null;
-          d.tx.push({ id: newTxId(), date: prefix + pad2(day), type, cat, amount: diff, who: pm.payWho || null, note: '', source, account: pm.payAccount || fallback,
+          const newId = newTxId();
+          d.tx.push({ id: newId, date: prefix + pad2(day), type, cat, amount: diff, who: pm.payWho || null, note: '', source, account: pm.payAccount || fallback,
             undated: !Number.isInteger(pd) && status !== 'current' });
+          // Planned savings ticked this month go into the savings account.
+          if (status === 'current') autoLinkSavings(d, newId);
         } else if (diff < -0.005) {
           const mine = d.tx.filter(x => x.type === type && x.cat === cat && x.date.startsWith(prefix));
           while (diff < -0.005 && mine.length) {
@@ -599,6 +608,14 @@
       const forwardTimeline = useMemo(() => {
         const groupById = Object.fromEntries(data.groups.map(g => [g.id, g]));
         let runningBalance = data.startingCapital || 0;
+        // The balance here is the everyday money. Something paid straight from a savings account is spending that the
+        // savings cover, and interest booked there stays there: a money move the other way keeps this balance right.
+        const savAcc = new Set(data.accounts.filter(a => a.kind === 'savings').map(a => a.id)), savFlow = {};
+        if (savAcc.size) (data.tx || []).forEach(x => {
+          if (!savAcc.has(x.account)) return;
+          const f = savFlow[x.date.slice(0, 7)] || (savFlow[x.date.slice(0, 7)] = { paid: 0, got: 0 });
+          f[x.type === 'expenses' ? 'paid' : 'got'] += x.amount;
+        });
         const anchorIdx = Math.max(0, TIMELINE.findIndex(x => timelineKey(x.yr, x.m) === data.startingMonth));
         const rows = TIMELINE.map(({ yr, m }, idx) => {
           let budgetIn = 0, actualIn = 0, projectedIn = 0;
@@ -715,6 +732,12 @@
           flex.expected += planned;
           flex.planned = planned;
 
+          const { paid: savDone, got: savGot } = savFlow[ymOf(yr, m)] || { paid: 0, got: 0 };
+          // A planned spending set to a savings account will be covered by it too.
+          const savPaid = savDone + openPlansIn(data, ymOf(yr, m)).filter(p => savAcc.has(p.account)).reduce((s2, p) => s2 + p.amount, 0);
+          actualIn += savDone; projectedIn += savPaid; moveIn += savPaid; moveInActual += savDone;
+          actualEx += savGot; projectedEx += savGot; moveOut += savGot; moveOutActual += savGot;
+
           const actualNet = actualIn - actualEx;
           const projectedNet = projectedIn - projectedEx;
           const counted = idx >= anchorIdx;
@@ -727,7 +750,7 @@
             shiftedIn, shiftedActual, arrivingForNext, arrivedForNextActual,
             shiftedEx, shiftedExActual, leavingForNext, leftForNextActual, lateVarPrev, lateVarHere,
             actualNet, projectedNet, isAnchor: idx === anchorIdx,
-            moveIn, moveInActual, moveOut, moveOutActual,
+            moveIn, moveInActual, moveOut, moveOutActual, savPaid, savGot,
             // Real income and spending: without loans, savings and deposits.
             realIn: projectedIn - moveIn, realEx: projectedEx - moveOut,
             realInActual: actualIn - moveInActual, realExActual: actualEx - moveOutActual,
@@ -831,6 +854,8 @@
           const n = getNode(type, c, yr, m), v = type === 'incomes' ? inc(n) : known(n);
           if (Math.abs(v) > 0.004) moves.push({ label: c, amount: type === 'incomes' ? v : -v, kind: getMeta(type, c).move });
         }));
+        if (row.savPaid > 0.004) moves.push({ label: t('savPaidFrom'), amount: row.savPaid, kind: 'savings' });
+        if (row.savGot > 0.004) moves.push({ label: t('savGotIn'), amount: -row.savGot, kind: 'savings' });
         return { yr, m, row, past, income, groups, plans, moves };
       };
 
@@ -1585,6 +1610,7 @@
         mutateWithUndo(d => {
           d.tx.push(tx);
           applyTx(d, tx, +1);
+          autoLinkSavings(d, tx.id);
           // The plan is done; it keeps the entry, and moves to the month it was really paid in.
           const p = (d.plans || []).find(x => x.id === f.planId);
           if (p) { p.paid = { txId: tx.id, amount, date: f.date }; p.ym = f.date.slice(0, 7); p.cat = f.cat; }
@@ -2442,7 +2468,7 @@
           items[type] = Object.fromEntries(data.categories[type].map(cat => {
             const meta = getMeta(type, cat);
             const g = type === 'expenses' ? data.groups.find(x => x.id === meta.bracket) : null;
-            return [cat, { group: g ? `${groupName(g)} (${g.kind})` : meta.bracket, oneTime: !!meta.oneTime, dueDay: meta.payDay || null }];
+            return [cat, { ...(meta.move ? { countsAs: `${meta.move} (money move, not income or spending)` } : {}), group: g ? `${groupName(g)} (${g.kind})` : meta.bracket, oneTime: !!meta.oneTime, dueDay: meta.payDay || null }];
           }));
         });
         return JSON.stringify({
@@ -2453,6 +2479,8 @@
           groups: data.groups.map(g => ({ id: g.id, name: groupName(g), kind: g.kind })),
           items, months, computed,
           loans: data.ious, savingsGoals: data.goals,
+          savings: { onSavingsAccounts: savingsTotal, inEverydayAccounts: accountsTotal, movedThisMonth: savings.thisMonth, saveFirstPercent: data.health.savePct,
+            emergencyFund: health ? { saved: health.saved, goal: health.efGoal, months: health.months, setAsideForGoals: health.forGoals } : null },
           tx: (data.tx || []).map(x => ({ date: x.date, type: x.type, item: x.cat, amount: x.amount, who: whoLabel(x.who), note: x.note || undefined })),
           log: (data.log || []).slice(-200)
         });
@@ -2983,8 +3011,9 @@
         : 'fa-cloud';
       const syncLabel = user ? t('syncStatus_' + syncStatus) : t('syncLocalOnly');
 
-      const totalProjIn = yearRows.reduce((s, r) => s + r.projectedIn, 0);
-      const totalProjNet = yearRows.reduce((s, r) => s + r.projectedNet, 0);
+      // Money moved to savings is saved, not spent: loans, savings and deposits are left out here.
+      const totalProjIn = yearRows.reduce((s, r) => s + r.realIn, 0);
+      const totalProjNet = yearRows.reduce((s, r) => s + r.realIn - r.realEx, 0);
       const savingsRate = totalProjIn > 0 ? totalProjNet / totalProjIn : null;
 
       const renderEntries = (inline = false) => {
@@ -3223,8 +3252,11 @@
         const today = todayISO(), prefix = today.slice(0, 8);
         const later = (data.tx || []).filter(x => x.date.startsWith(prefix) && x.date > today && x.source !== 'tick');
         const sum = (type, moved) => round2(later.filter(x => x.type === type && (!moved || isMove(type, x.cat))).reduce((a2, x) => a2 + x.amount, 0));
-        return { inn: sum('incomes'), out: sum('expenses'), moveIn: sum('incomes', true), moveOut: sum('expenses', true) };
-      }, [data.tx, data.meta, dayKey]);
+        // Booked ahead on a savings account: covered by it (see savFlow above).
+        const onSav = (type) => round2(later.filter(x => x.type === type && data.accounts.some(a => a.id === x.account && a.kind === 'savings')).reduce((a2, x) => a2 + x.amount, 0));
+        const paid = onSav('expenses'), got = onSav('incomes');
+        return { inn: round2(sum('incomes') + paid), out: round2(sum('expenses') + got), moveIn: round2(sum('incomes', true) + paid), moveOut: round2(sum('expenses', true) + got) };
+      }, [data.tx, data.meta, data.accounts, dayKey]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
 
@@ -3245,7 +3277,10 @@
         // Compare days as the month has them: a payday on the 31st is the 28th in February.
         const payDay = payDate.getDate();
         const before = (x) => (x.off === (afterPay ? 1 : 0)) ? (x.day == null || x.day < payDay) : (afterPay && x.off === 0);
-        const due = dueSoon.filter(before).map(x => {
+        // Planned savings without a day wait for the salary, like all savings here; with a day before payday they count.
+        // A planned spending set to a savings account doesn't touch the everyday money.
+        const fromSav = new Set((data.plans || []).filter(p => data.accounts.some(a => a.id === p.account && a.kind === 'savings')).map(p => p.id));
+        const due = dueSoon.filter(x => before(x) && !fromSav.has(x.planId) && !(x.day == null && getMeta('expenses', x.cat).move === 'savings')).map(x => {
           const p = TIMELINE[nowIdx + x.off];
           return { ...x, date: x.day ? new Date(p.yr, ALL_MONTHS.indexOf(p.m), x.day) : null };
         }).sort((a, b) => (b.overdue - a.overdue) || ((a.date ? +a.date : +payDate - 1) - (b.date ? +b.date : +payDate - 1)));
@@ -3272,7 +3307,7 @@
         // "due" either (their item counts as paid), so they are taken off (or added) here.
         const todayIso = todayISO(), payIso = `${payDate.getFullYear()}-${pad2(payDate.getMonth() + 1)}-${pad2(payDate.getDate())}`;
         const fromTransfer = new Set((data.transfers || []).map(x => x.txId).filter(Boolean));
-        const booked = (data.tx || []).filter(x => x.date > todayIso && x.date < payIso && !x.undated && !fromTransfer.has(x.id));
+        const booked = (data.tx || []).filter(x => x.date > todayIso && x.date < payIso && !x.undated && !fromTransfer.has(x.id) && !data.accounts.some(a => a.id === x.account && a.kind === 'savings'));
         const bookedOut = round2(booked.filter(x => x.type === 'expenses').reduce((a, x) => a + x.amount, 0));
         const bookedIn = round2(booked.filter(x => x.type === 'incomes').reduce((a, x) => a + x.amount, 0));
         const left = round2(money - dueSum + inSum - bookedOut + bookedIn);
@@ -3337,7 +3372,9 @@
         // Emergency fund: only money set aside on savings accounts. The everyday accounts are this month's
         // coming and going (rent, food, the next salary), so they don't count, however full they are today.
         const hasSavings = data.accounts.some(a => a.kind === 'savings');
-        const saved = Math.max(0, savingsTotal);
+        // Money set aside for a savings goal (a phone, a holiday) is spoken for.
+        const forGoals = round2(heldForGoals(data.goals, savingsTotal));
+        const saved = round2(Math.max(0, savingsTotal) - forGoals);
         const months = core > 0 ? saved / core : null;
         // Savings rate per finished month (plus this month so far).
         const rates = [...past.slice(-5), pos].map(p => {
@@ -3428,7 +3465,7 @@
         // Finished months that have any spending, oldest first (the card opens on the newest).
         const whereMonths = past.filter(p => sumOut(p) > 0.005);
         if (!whereMonths.length) whereMonths.push(past.length ? past[past.length - 1] : pos);
-        return { whereOf, whereMonths, core, money, hasAccounts, hasSavings, saved, pace, efGoal, efLeft, efBy, months, rates, wantRows, rising, yearly, subsYear, fees, incomeNow, setAside, movedNow, trend, debts, debtTotal, owedToUs,
+        return { whereOf, whereMonths, core, money, hasAccounts, hasSavings, saved, forGoals, pace, efGoal, efLeft, efBy, months, rates, wantRows, rising, yearly, subsYear, fees, incomeNow, setAside, movedNow, trend, debts, debtTotal, owedToUs,
           netWorth: money != null ? money - debtTotal + owedToUs : null };
       }, [data, forwardTimeline, nowIdx, accountsTotal, savingsTotal, savings, appNow, lang]);
 
@@ -3457,19 +3494,41 @@
         const autoOver = overs.length ? Math.round(overs[Math.floor((overs.length - 1) / 2)] / 25) * 25 : 0;
         const ymNow = ymOf(nowRow.year, nowRow.month);
         const salaryBase = salaryItems(data, ymNow).reduce((a, c) => a + expectedIncome(getNode('incomes', c, nowRow.year, nowRow.month)), 0);
+        // Savings in the forecast: the "save first" rule and savings planned as items, from next month on.
+        const plannedSav = (r) => TYPES.reduce((a, type) => a + data.categories[type].filter(c => getMeta(type, c).move === 'savings')
+          .reduce((b, c) => b + knownAmount(getNode(type, c, r.year, r.month)), 0) * (type === 'expenses' ? 1 : -1), 0);
+        const hasSav = data.accounts.some(a => a.kind === 'savings');
+        // What this month still moves: planned savings not ticked yet, plans to be paid from savings, entries booked ahead there.
+        // The everyday balance at the end of the month already counts all of it.
+        const savIds = new Set(data.accounts.filter(a => a.kind === 'savings').map(a => a.id)), today = todayISO();
+        const savedSoFar = TYPES.reduce((a, type) => a + data.categories[type].filter(c => getMeta(type, c).move === 'savings')
+          .reduce((b, c) => b + getNode(type, c, nowRow.year, nowRow.month).actual, 0) * (type === 'expenses' ? 1 : -1), 0);
+        const plansOut = openPlansIn(data, ymNow).filter(p => savIds.has(p.account)).reduce((a, p) => a + p.amount, 0);
+        const booked = (data.tx || []).filter(x => savIds.has(x.account) && x.date > today && x.date.startsWith(ymNow))
+          .reduce((a, x) => a + (x.type === 'incomes' ? x.amount : -x.amount), 0);
+        const savStart = Math.max(0, round2(savingsTotal + plannedSav(nowRow) - savedSoFar - plansOut + booked));
+        const sv = hasSav ? { savePct: data.health.savePct, incomes: rows.map(r => r.realIn), saves: rows.map(plannedSav), flows: rows.map(r => r.savGot - r.savPaid), savStart } : {};
+        const savPlanned = hasSav && (sv.savePct > 0 || sv.saves.some(v => v > 0));
         const w = data.whatIf;
         // Default: a raise from the first January at least a year away.
         const raiseFrom = w.raiseFrom || `${+ymNow.slice(0, 4) + (ymNow.endsWith('-01') ? 1 : 2)}-01`;
         const run = (k, noJob) => {
           const c = whatIfCase(w, k, autoOver);
-          return { ...runScenario({ start, months, nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom, salaryBase }), c };
+          return { ...runScenario({ start, months, nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom, salaryBase, ...sv }), c };
         };
         const cases = { worst: run('worst'), mid: run('mid'), best: run('best') };
         const active = cases[w.active] || cases.mid;
         const noJob = w.on ? run(w.active, true) : null;
         const goal = health && health.core > 0 ? Math.round(health.efGoal) : 0;
-        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal };
-      }, [data, forwardTimeline, nowIdx, health, accountsTotal, appNow]);
+        // When the emergency fund is full: from the savings planned here, or else at the pace of the last months.
+        const efByOf = (run) => {
+          if (!health || health.efLeft <= 0) return null;
+          if (!savPlanned) return health.efBy;
+          const i = run.sav.findIndex(v => v >= health.efGoal + health.forGoals - 0.005);
+          return i > 0 ? months[i - 1] : null;
+        };
+        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal, sv, hasSav, savPlanned, efByOf, efBy: efByOf(active) };
+      }, [data, forwardTimeline, nowIdx, health, accountsTotal, savingsTotal, appNow]);
 
       // Wishlist: wait 72 hours before buying.
       const WISH_WAIT = 72 * 3600 * 1000;

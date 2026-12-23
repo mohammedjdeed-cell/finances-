@@ -71,7 +71,7 @@
       const lab = (ym, long) => ymLabelOf(ym, lang, long);
       const runOf = (key, noJob) => {
         const c = caseOf(key);
-        return { ...runScenario({ start: mv.start, months: mv.months, nets: mv.nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom: mv.raiseFrom, salaryBase: mv.salaryBase }), c };
+        return { ...runScenario({ start: mv.start, months: mv.months, nets: mv.nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom: mv.raiseFrom, salaryBase: mv.salaryBase, ...mv.sv }), c };
       };
       const runs = { worst: runOf('worst'), mid: runOf('mid'), best: runOf('best') };
       const live = runs[k] || runs.mid;
@@ -147,9 +147,11 @@
       ] : [
         { id: 'over', label: t('mvSlOver'), show: fmt(c.over), min: 0, max: 600, step: 25, value: c.over, change: setF('over'), hint: t('mvSlOverHint', { amount: fmt(mv.autoOver) }) }
       ];
+      const efBy = mv.efByOf(live);
       const readout = [
         [t('mvLow'), `${fmt(live.bal[live.low])} · ${lab(monthAt(live.low))}`, live.bal[live.low] < 0 ? 'text-expense-ink' : 'text-primary'],
         [t('mvEnd', { month: lab(mv.months[n - 1] || ymNow) }), fmt(live.end), live.end < 0 ? 'text-expense-ink' : 'text-income-ink'],
+        ...(mv.hasSav ? [[t('mvSavEnd', { month: lab(mv.months[n - 1] || ymNow) }), fmt(live.sav[live.sav.length - 1]), 'text-primary']] : []),
         [t('mvLasts'), lastsText(live), live.zero == null ? 'text-income-ink' : 'text-expense-ink'],
         ...(noJob ? [[t('mvWithoutJob'), lastsText(noJob), noJob.zero == null ? 'text-income-ink' : 'text-expense-ink']] : [])
       ];
@@ -158,10 +160,12 @@
       const read = [
         w.on ? t('mvReadCase', { pay: fmt(c.pay), month: c.start ? lab(c.start) : '–', over: fmt(c.over) }) : t('mvReadNoCase', { over: fmt(c.over) }),
         live.zero == null ? t('mvReadOk', { low: fmt(live.bal[live.low]), lowMonth: lab(monthAt(live.low)), end: fmt(live.end) }) : t('mvReadOut', { month: lab(monthAt(live.zero)) }),
+        live.zero != null && mv.hasSav && live.sav[live.zero] > 0 ? t('mvReadSavThen', { amount: fmt(live.sav[live.zero]) }) : '',
+        mv.hasSav && data.health.savePct > 0 ? t('mvReadSave', { pct: data.health.savePct }) : '',
         w.on && c.pay > 0 ? t('mvReadEarlier', { amount: fmt(c.pay) }) : '',
         c.over > 0 ? t('mvReadOver', { amount: fmt(c.over * n), n }) : '',
-        // The safety net is on the savings accounts, not in this balance: it's reached at the pace money goes in there.
-        mv.goal && health.efLeft > 0 ? (health.efBy ? t('mvReadGoal', { goal: fmt(mv.goal), month: lab(health.efBy) }) : t('mvReadNoGoal', { left: fmt(health.efLeft), goal: fmt(mv.goal) })) : ''
+        // The safety net is on the savings accounts, not in this balance: it's reached by what goes in there.
+        mv.goal && health.efLeft > 0 ? (efBy ? t('mvReadGoal', { goal: fmt(mv.goal), month: lab(efBy) }) : t('mvReadNoGoal', { left: fmt(health.efLeft), goal: fmt(mv.goal) })) : ''
       ].filter(Boolean).join(' ');
       const asks = [
         ...(w.on ? [[t('mvAskEarlier'), () => patch({ start: mv.months[Math.max(0, startIdx - 3)] })],

@@ -335,7 +335,9 @@
         if (nowIdx < 1 || paydayReached(data)) return null; // until the next salary arrives
         const prev = forwardTimeline[nowIdx - 1];
         if (!prev || monthStatus(prev.year, prev.month) !== 'past') return null;
-        const extra = round2(prev.realInActual - prev.realExActual);
+        // What already went to savings, last month or since, has its job.
+        const wentToSavings = Math.max(0, (savings.rows.find(r => r.ym === ymOf(prev.year, prev.month)) || { net: 0 }).net) + Math.max(0, savings.thisMonth);
+        const extra = round2(prev.realInActual - prev.realExActual - wentToSavings);
         const key = `extra_${prev.year}_${prev.month}`;
         if (extra < 20 || dismissed[key]) return null;
         const sav = data.accounts.find(a => a.kind === 'savings');

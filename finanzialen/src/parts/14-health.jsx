@@ -160,7 +160,7 @@
       const {
         lang, t, data, mutate, fmtCents, fmt, groupName, panel, isWantGroup, health, WISH_WAIT,
         setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount, pct,
-        renderReview, renderAiTips, renderDataCheck, accountsTotal,
+        renderReview, renderAiTips, renderDataCheck, accountsTotal, moneyView,
       } = useContext(AppContext);
 
       // Each topic is its own card, so the page can spread over two columns on wide screens.
@@ -237,11 +237,12 @@
                         onChange={(v) => mutate(d => { d.health.efMonths = v; })} />
                       {bar(h.saved, goal, left > 0 ? COLOR.warning : COLOR.income)}
                       <div className="text-small text-primary">{left > 0 ? t('efGoalLeft', { have: fmt(h.saved), goal: fmt(goal), left: fmt(left) }) : t('efGoalDone', { goal: fmt(goal) })}</div>
-                      {left > 0 && h.efBy && <div className="text-small text-secondary">{t('efPace', { amount: fmt(h.pace), month: ymLabelOf(h.efBy, lang, true) })}</div>}
+                      {left > 0 && moneyView && (moneyView.efBy || moneyView.savPlanned) && <div className="text-small text-secondary">{!moneyView.efBy ? t('efPlanLate', { n: moneyView.months.length })
+                        : moneyView.savPlanned ? t('efPlan', { month: ymLabelOf(moneyView.efBy, lang, true) }) : t('efPace', { amount: fmt(h.pace), month: ymLabelOf(moneyView.efBy, lang, true) })}</div>}
                     </div>
                   );
                 })()}
-                <p className="text-small text-tertiary leading-snug">{h.hasSavings ? t('efCounts', { amount: fmt(accountsTotal) }) : t('efNoSavings')}</p>
+                <p className="text-small text-tertiary leading-snug">{h.hasSavings ? t('efCounts', { amount: fmt(accountsTotal) }) : t('efNoSavings')}{h.forGoals > 0 ? ' ' + t('efGoalsOff', { amount: fmt(h.forGoals) }) : ''}</p>
               </div>
             ))}
 

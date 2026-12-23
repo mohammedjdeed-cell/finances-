@@ -593,7 +593,7 @@
       };
 
       const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast, moveItems, flow } = MB;
-      const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0;
+      const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0 || cm.savPaid > 0.004 || cm.savGot > 0.004;
       // ---- Month summary: where this month ends, or where it stands now (moved here from Home) ----
       const nowMode = availableNow !== null && balanceView === 'now';
       const hero = nowMode ? availableNow : cm.endProjectedBalance;
@@ -642,6 +642,9 @@
             <span className="text-body font-mono font-semibold text-secondary">{movesNet < 0 ? '− ' : '+ '}{fmt(Math.abs(movesNet))}</span>
           </div>
           <p className="px-2.5 pb-1.5 text-small text-tertiary leading-snug">{t('movesHint')}</p>
+          {[[t('savPaidFrom'), cm.savPaid, '+ '], [t('savGotIn'), cm.savGot, '− ']].filter(x => x[1] > 0.004).map(([l, v, sign]) => (
+            <div key={l} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-small"><span className="text-primary">{l}</span><span className="font-mono text-secondary">{sign}{fmtCents(v)}</span></div>
+          ))}
           {moveItems.map(x => renderItemRow(x.type, x.cat, x.type === 'incomes' ? 'income' : isReceiptItem(x.cat) ? 'variable' : 'fixed'))}
         </section>
       );

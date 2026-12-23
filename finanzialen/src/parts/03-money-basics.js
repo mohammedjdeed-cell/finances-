@@ -91,11 +91,13 @@
     // between your own accounts are left out: the transfer already moved the balance.
     const accountLive = (a, tx, transfers, today) => {
       const base = typeof a.balance === 'number' ? a.balance : 0;
-      if (!a.updated) return { balance: base, since: [], delta: 0 };
+      // A savings account starts at 0 and grows by transfers, so what is paid from it or booked to it (interest)
+      // counts even before its balance was ever typed in.
+      if (!a.updated && a.kind !== 'savings') return { balance: base, since: [], delta: 0 };
       const fromTransfer = new Set((transfers || []).map(x => x.txId).filter(Boolean));
       const counts = (x) => {
-        if (x.account !== a.id || x.date > today || x.date < a.updated || fromTransfer.has(x.id)) return false;
-        if (x.date > a.updated) return true;
+        if (x.account !== a.id || x.date > today || (a.updated && x.date < a.updated) || fromTransfer.has(x.id)) return false;
+        if (!a.updated || x.date > a.updated) return true;
         const at = txCreatedAt(x.id);
         return !!(a.checkedAt && at && at > a.checkedAt);
       };
@@ -114,6 +116,9 @@
     // like this is a savings item from the start.
     const SAVINGS_NAME_RE = /\bsavings?\b|\bsparen\b|spar(konto|buch|plan|tasche|schwein|rate)|ersparnis|r[üu]cklage|tagesgeld|ادخار|توفير|مدخرات/i;
     const isSavingsName = (name) => SAVINGS_NAME_RE.test(name || '');
+    // Goals that are the emergency fund itself; money set aside for any other goal isn't free for emergencies.
+    const EMERGENCY_GOAL_RE = /emergency|safety net|notgroschen|notfall|طوارئ/i;
+    const heldForGoals = (goals, total) => Math.min(Math.max(0, total), (goals || []).filter(g => !EMERGENCY_GOAL_RE.test(g.name || '')).reduce((a, g) => a + (g.saved || 0), 0));
     // The transfer an entry belongs to (moving money into savings also books a savings entry), or null.
     const transferOfTx = (transfers, txId) => (transfers || []).find(x => x.txId && x.txId === txId) || null;
     // Was this booked after the account's balance was last typed in? Then the typed balance doesn't have it yet.
@@ -155,13 +160,14 @@
       const linked = new Set((transfers || []).map(x => x.txId).filter(Boolean));
       const moves = [
         ...(transfers || []).filter(x => sav.has(x.from) !== sav.has(x.to))
-          .map(x => ({ id: x.id, trId: x.id, date: x.date, amount: sav.has(x.to) ? x.amount : -x.amount, from: x.from, to: x.to, note: x.note || '' })),
+          .map(x => ({ id: x.id, trId: x.id, date: x.date, amount: sav.has(x.to) ? x.amount : -x.amount, from: x.from, to: x.to, note: x.note || '', moved: !!x.moved })),
         ...(tx || []).filter(x => sav.has(x.account) && !linked.has(x.id))
           .map(x => ({ id: x.id, txId: x.id, date: x.date, amount: x.type === 'incomes' ? x.amount : -x.amount, cat: x.cat, account: x.account, note: x.note || '' }))
-      ].filter(x => x.date <= today).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+      ].filter(x => x.date <= today || x.moved).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
       const ymNow = today.slice(0, 7);
       const net = {};
-      moves.forEach(x => { const ym = x.date.slice(0, 7); net[ym] = r2((net[ym] || 0) + x.amount); });
+      // A transfer dated later already moved the balances, so it counts in this month.
+      moves.forEach(x => { const ym = x.date > today ? ymNow : x.date.slice(0, 7); net[ym] = r2((net[ym] || 0) + x.amount); });
       const first = moves.length ? moves[moves.length - 1].date.slice(0, 7) : ymNow;
       // From the month before the first move (what was there already), at most `months` back.
       const back = [];
@@ -575,16 +581,22 @@
       return { pay: w && w.on ? c.pay : 0, start: c.start, over, raise: w && w.on ? c.raise || 0 : 0 };
     };
     // Month-end balances from start, one per month in months ('YYYY-MM'), nets = the plan's own result per month.
-    const runScenario = ({ start, months, nets, pay = 0, payFrom = '', over = 0, raise = 0, raiseFrom = '', salaryBase = 0 }) => {
+    // Savings: `savePct` of each month's income goes to the savings accounts first, but never more than the month
+    // leaves over (`saves` = savings already planned as items, part of `nets`). `sav` is the savings balance.
+    const runScenario = ({ start, months, nets, pay = 0, payFrom = '', over = 0, raise = 0, raiseFrom = '', salaryBase = 0, savePct = 0, incomes = [], saves = [], flows = [], savStart = 0 }) => {
       let b = start;
-      const bal = [round2(start)], net = [];
+      let s = savStart;
+      const bal = [round2(start)], net = [], sav = [round2(savStart)];
       months.forEach((ym, i) => {
         let n = (nets[i] || 0) - over;
-        if (pay > 0 && payFrom && ym >= payFrom) n += pay;
-        if (raise > 0 && raiseFrom && ym >= raiseFrom) n += salaryBase * raise / 100;
-        n = round2(n); net.push(n); b = round2(b + n); bal.push(b);
+        let inc = incomes[i] || 0;
+        if (pay > 0 && payFrom && ym >= payFrom) { n += pay; inc += pay; }
+        if (raise > 0 && raiseFrom && ym >= raiseFrom) { n += salaryBase * raise / 100; inc += salaryBase * raise / 100; }
+        const put = Math.min(Math.max(0, inc * savePct / 100 - (saves[i] || 0)), Math.max(0, n));
+        s = round2(s + (saves[i] || 0) + (flows[i] || 0) + put); sav.push(s);
+        n = round2(n - put); net.push(n); b = round2(b + n); bal.push(b);
       });
       let low = 0; bal.forEach((v, i) => { if (v < bal[low]) low = i; });
       const zero = bal.findIndex(v => v < 0);
-      return { bal, net, low, zero: zero < 0 ? null : zero, end: bal[bal.length - 1] };
+      return { bal, net, sav, low, zero: zero < 0 ? null : zero, end: bal[bal.length - 1] };
     };

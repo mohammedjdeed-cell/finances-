@@ -9,7 +9,7 @@ const PLAIN_PARTS = ["00-calendar.js", "02-bank-import.js", "03-money-basics.js"
 const app = vm.createContext({});
 for (const f of PLAIN_PARTS) vm.runInContext(readFileSync(new URL(`../src/parts/${f}`, import.meta.url), "utf8"), app, { filename: f });
 const pick = (names) => vm.runInContext(`({ ${names} })`, app);
-const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, paidPlanAmounts, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL, isSavingsName, transferOfTx, linkSavingsEntry, syncTransfer, savingsProgress");
+const core = pick("cleanAmount, parseCsv, parseBankNumber, parseBankDate, readStatement, readPdfStatement, readMoneyManager, isMoneyManagerSheet, knownAmount, expectedIncome, dateToMonth, TIMELINE, YEARS, monthFigures, buildCalendar, extendOpenPlans, ymOf, ymPos, ymAdd, planIsOpen, paidPlanAmounts, openPlansIn, carryPlans, migratePlans, paydayOf, nextPayOf, fillSalaries, salaryDays, planDueDay, planDueDate, paydayReached, planMonthIdx, accountLive, txCreatedAt, pruneDeletedFromLog, diffForLog, guessMove, MOVE_KINDS, tidyTargetFor, statementEndBalance, payeeFromDesc, readPdfStatement, planNotesCleanup, applyNotesCleanup, undoNotesCleanup, pdfHolder, transferNames, personOfName, isOwnTransferLine, accountForPerson, sumMatches, stdPlanFor, adviseBudget, runScenario, whatIfCase, cleanWhatIf, purchaseDays, itemTotals, PURCHASES_SHOW, PURCHASES_ALL, isSavingsName, transferOfTx, linkSavingsEntry, syncTransfer, savingsProgress, heldForGoals");
 const shops = pick("merchantLogoFor, merchantMatch, shortAccountName");
 
 let failed = 0, passed = 0;
@@ -48,6 +48,18 @@ const eq = (name, got, want) => {
   eq("a changed amount moves both balances", [live(d, 0), live(d, 1), d.transfers[0].amount, d.transfers[0].date], [800, 900, 200, '2026-12-16']);
   const d2 = mk(); d2.accounts[1].updated = '2026-12-20'; core.linkSavingsEntry(d2, d2.tx[0].id, 's', 'tr1', '2026-12-23');
   eq("a savings balance typed in after the entry already has it", live(d2, 1), 700);
+}
+
+// Savings in the forecast, goals, and a savings account that pays for something
+{
+  const r = core.runScenario({ start: 100, months: ['2027-01', '2027-02', '2027-03'], nets: [300, 50, -40], incomes: [1000, 1000, 1000], saves: [20, 0, 0], savePct: 10, savStart: 500 });
+  eq("saving first lowers the everyday balance, never below what the month leaves", [r.bal, r.sav], [[100, 320, 320, 280], [500, 600, 650, 650]]);
+  eq("what is paid from savings leaves the savings, not the everyday balance", (({ bal, sav }) => [bal, sav])(core.runScenario({ start: 100, months: ['2027-01', '2027-02'], nets: [50, 50], flows: [-120, 0], savStart: 500 })), [[100, 150, 200], [500, 380, 380]]);
+  eq("no rule: forecast as before", core.runScenario({ start: 100, months: ['2027-01'], nets: [300] }).bal, [100, 400]);
+  eq("goals hold their money, the emergency goal doesn't", core.heldForGoals([{ name: 'Phone', saved: 200 }, { name: 'Emergency fund', saved: 900 }], 1000), 200);
+  eq("goals never hold more than there is", core.heldForGoals([{ name: 'Phone', saved: 200 }], 150), 150);
+  const s = { id: 's', kind: 'savings', balance: 500, updated: null };
+  eq("paid from a savings account that was never checked", core.accountLive(s, [{ id: 'x', date: '2026-12-20', type: 'expenses', cat: 'Sofa', amount: 120, account: 's' }], [], '2026-12-23').balance, 380);
 }
 
 // Account balances follow the entries booked to them
