@@ -4515,7 +4515,7 @@
                 {view === 'book' && <BookScreen />}
                 {view === 'activity' && <ActivityScreen />}
                 {['health', 'savings', 'back', 'plan'].includes(view) && (
-                  <div className="mb-4"><Segmented options={[['health', t('mvPaneAhead')], ['savings', t('savPane')], ['back', t('mvPaneBack')], ['plan', t('insYear')]]} value={view} onChange={setView} /></div>
+                  <div className="mb-4"><Segmented fit options={[['health', t('mvPaneAhead')], ['savings', t('savPane')], ['back', t('mvPaneBack')], ['plan', t('insYear')]]} value={view} onChange={setView} /></div>
                 )}
                 {view === 'plan' && <PlanScreen />}
                 {view === 'health' && <AheadScreen />}

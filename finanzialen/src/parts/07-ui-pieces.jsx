@@ -119,9 +119,10 @@
       );
     }
 
-    function Segmented({ options, value, onChange, size = 'md', full = false }) {
+    // `fit`: each option as wide as its label, so a long label isn't cut off next to short ones on a phone.
+    function Segmented({ options, value, onChange, size = 'md', full = false, fit = false }) {
       return (
-        <div className={`${full ? 'grid' : 'inline-grid'} gap-0.5 bg-subtle p-0.5 rounded-lg`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        <div className={`${full ? 'grid' : 'inline-grid'} gap-0.5 bg-subtle p-0.5 rounded-lg`} style={{ gridTemplateColumns: `repeat(${options.length}, ${fit ? 'auto' : 'minmax(0, 1fr)'})` }}>
           {options.map(([id, label, sub]) => (
             <button key={id} type="button" onClick={() => onChange(id)} aria-pressed={value === id}
               className={`rounded-md font-medium transition ${size === 'sm' ? 'px-2.5 py-1 text-small' : 'px-3 py-1.5 text-small'} ${value === id ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
