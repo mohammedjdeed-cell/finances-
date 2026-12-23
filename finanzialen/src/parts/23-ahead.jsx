@@ -71,7 +71,7 @@
       const lab = (ym, long) => ymLabelOf(ym, lang, long);
       const runOf = (key, noJob) => {
         const c = caseOf(key);
-        return { ...runScenario({ start: mv.start, months: mv.months, nets: mv.nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom: mv.raiseFrom, salaryBase: mv.salaryBase }), c };
+        return { ...runScenario({ start: mv.start, months: mv.months, nets: mv.nets, pay: noJob ? 0 : c.pay, payFrom: c.start, over: c.over, raise: c.raise, raiseFrom: mv.raiseFrom, salaryBase: mv.salaryBase, ...mv.sv }), c };
       };
       const runs = { worst: runOf('worst'), mid: runOf('mid'), best: runOf('best') };
       const live = runs[k] || runs.mid;
@@ -97,14 +97,14 @@
         [t('mvKpiNow'), fmt(accountsTotal), savingsTotal > 0 ? t('mvKpiNowSub', { amount: fmt(savingsTotal) }) : '', 'text-primary'],
         [t('mvKpiEnd', { month: lab(ymNow, true) }), fmt(mv.start), t('mvKpiEndSub'), 'text-primary'],
         [t('mvKpiNet'), health && health.months != null ? t('mvMonthsN', { n: health.months.toFixed(1).replace('.', lang === 'en' ? '.' : ',') }) : '–',
-          mv.goal ? t('mvKpiNetSub', { have: fmt(health.money || 0), goal: fmt(mv.goal) }) : '', health && health.months != null && health.months < 1 ? 'text-warning-ink' : 'text-primary']
+          mv.goal ? t('mvKpiNetSub', { have: fmt(health.saved), goal: fmt(mv.goal) }) : '', health && health.months != null && health.months < 1 ? 'text-warning-ink' : 'text-primary']
       ];
 
       // ---- Balance chart ----
       const H = W < 520 ? 240 : 300, padL = W < 520 ? 44 : 56, padR = 12, padT = 18 + Math.max(1, Math.min(4, ends.length + (w.on ? 1 : 0))) * 14 + 8, padB = 26;
       // Axis: short labels (−€30k) so the minus sign never gets cut off.
       const fmtAx = (v) => { const a = Math.abs(v); return (v < 0 ? '−' : '') + '€' + (a >= 1000 ? (a / 1000).toLocaleString(LOC_OF[lang] || 'de-DE', { maximumFractionDigits: 1 }) + 'k' : a); };
-      const all = [].concat(live.bal, runs.worst.bal, runs.best.bal, noJob ? noJob.bal : [], [0], mv.goal ? [mv.goal] : []);
+      const all = [].concat(live.bal, runs.worst.bal, runs.best.bal, noJob ? noJob.bal : [], [0]);
       const span0 = Math.max(...all) - Math.min(...all) || 1000;
       const step = [500, 1000, 2500, 5000, 10000, 25000, 50000].find(s => span0 / s <= 6) || 100000;
       const lo = Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) * 1.05 / step) * step;
@@ -147,21 +147,25 @@
       ] : [
         { id: 'over', label: t('mvSlOver'), show: fmt(c.over), min: 0, max: 600, step: 25, value: c.over, change: setF('over'), hint: t('mvSlOverHint', { amount: fmt(mv.autoOver) }) }
       ];
+      const efBy = mv.efByOf(live);
       const readout = [
         [t('mvLow'), `${fmt(live.bal[live.low])} · ${lab(monthAt(live.low))}`, live.bal[live.low] < 0 ? 'text-expense-ink' : 'text-primary'],
         [t('mvEnd', { month: lab(mv.months[n - 1] || ymNow) }), fmt(live.end), live.end < 0 ? 'text-expense-ink' : 'text-income-ink'],
+        ...(mv.hasSav ? [[t('mvSavEnd', { month: lab(mv.months[n - 1] || ymNow) }), fmt(live.sav[live.sav.length - 1]), 'text-primary']] : []),
         [t('mvLasts'), lastsText(live), live.zero == null ? 'text-income-ink' : 'text-expense-ink'],
         ...(noJob ? [[t('mvWithoutJob'), lastsText(noJob), noJob.zero == null ? 'text-income-ink' : 'text-expense-ink']] : [])
       ];
 
       // ---- The read: what the numbers say, in words ----
-      const goalAt = mv.goal ? live.bal.findIndex(v => v >= mv.goal) : -1;
       const read = [
         w.on ? t('mvReadCase', { pay: fmt(c.pay), month: c.start ? lab(c.start) : '–', over: fmt(c.over) }) : t('mvReadNoCase', { over: fmt(c.over) }),
         live.zero == null ? t('mvReadOk', { low: fmt(live.bal[live.low]), lowMonth: lab(monthAt(live.low)), end: fmt(live.end) }) : t('mvReadOut', { month: lab(monthAt(live.zero)) }),
+        live.zero != null && mv.hasSav && live.sav[live.zero] > 0 ? t('mvReadSavThen', { amount: fmt(live.sav[live.zero]) }) : '',
+        mv.hasSav && data.health.savePct > 0 ? t('mvReadSave', { pct: data.health.savePct }) : '',
         w.on && c.pay > 0 ? t('mvReadEarlier', { amount: fmt(c.pay) }) : '',
         c.over > 0 ? t('mvReadOver', { amount: fmt(c.over * n), n }) : '',
-        mv.goal ? (goalAt > 0 ? t('mvReadGoal', { goal: fmt(mv.goal), month: lab(monthAt(goalAt)) }) : t('mvReadNoGoal', { goal: fmt(mv.goal) })) : ''
+        // The safety net is on the savings accounts, not in this balance: it's reached by what goes in there.
+        mv.goal && health.efLeft > 0 ? (efBy ? t('mvReadGoal', { goal: fmt(mv.goal), month: lab(efBy) }) : t('mvReadNoGoal', { left: fmt(health.efLeft), goal: fmt(mv.goal) })) : ''
       ].filter(Boolean).join(' ');
       const asks = [
         ...(w.on ? [[t('mvAskEarlier'), () => patch({ start: mv.months[Math.max(0, startIdx - 3)] })],
@@ -264,10 +268,6 @@
                       <text x={padL - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" style={{ fill: 'rgb(var(--text-secondary))' }}>{fmtAx(v)}</text>
                     </g>
                   ))}
-                  {mv.goal > 0 && mv.goal <= hi && <>
-                    <line x1={padL} x2={W - padR} y1={Y(mv.goal)} y2={Y(mv.goal)} strokeDasharray="2 4" strokeWidth="1.5" style={{ stroke: 'rgb(var(--income))' }} />
-                    <text x={W - padR} y={Y(mv.goal) + 14} textAnchor="end" fontSize="11" style={{ fill: 'rgb(var(--income-ink))' }}>{t('mvGoalLine', { amount: fmt(mv.goal) })}</text>
-                  </>}
                   <path d={band} style={{ fill: 'rgb(var(--accent))', fillOpacity: 0.1 }} />
                   {noJob && <path d={path(noJob.bal)} fill="none" strokeWidth="2" strokeDasharray="5 4" style={{ stroke: 'rgb(var(--text-tertiary))' }} />}
                   {events.map((e, r) => (

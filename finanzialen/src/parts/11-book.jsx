@@ -5,7 +5,7 @@
         lang, t, data, fmtCents, fmt, getNode, getMeta, getTarget, limitSpent, isReceiptItem, groupName, showToast,
         mutateWithUndo, applyTx, newTxId, whoLabel, setLastWho, bk, setBk, setB, setCalDay, infoLang,
         setInfoLang, bkUsage, receiptBusy, setReceiptBusy, acctWho, parseAmount, kindForGroup,
-        groupForKind, iconFor, tintFor, SAVINGS_RE, renderCalendar,
+        groupForKind, iconFor, tintFor, bookSavingsMove, setView, renderCalendar,
         dormant,
       } = useContext(AppContext);
       const [pickDate, setPickDate] = useState(false);
@@ -83,27 +83,6 @@
         setCalDay(bk.date);
         setBk(prev => ({ ...prev, amount: '', note: '', saved: prev.saved + 1, err: '' }));
       };
-      // The savings item for moves into a savings account (expense) and back out (income).
-      const ensureSavingsItem = (d, type) => {
-        const existing = d.categories[type].find(c => d.meta[type][c]?.move === 'savings') || d.categories[type].find(c => SAVINGS_RE.test(c));
-        if (existing) { if (d.meta[type][existing]) d.meta[type][existing].move = 'savings'; return existing; }
-        const name = type === 'expenses' ? t('savingsOutItem') : t('savingsInItem');
-        d.categories[type].push(name);
-        d.meta[type][name] = type === 'expenses' ? { ...metaForGroup(d.groups, resolveGroup(d.groups, 'savings|oneoff').id, null, false), move: 'savings' }
-          : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null, move: 'savings' };
-        TIMELINE.forEach(({ yr, m }) => { const byCat = d.values[yr][type][name] || (d.values[yr][type][name] = {}); if (!byCat[m]) byCat[m] = emptyNode(); });
-        return name;
-      };
-      const bookSavingsMove = (d, tr) => {
-        const from = d.accounts.find(x => x.id === tr.from), to = d.accounts.find(x => x.id === tr.to);
-        const intoSav = to?.kind === 'savings' && from?.kind !== 'savings', outOfSav = from?.kind === 'savings' && to?.kind !== 'savings';
-        if (!intoSav && !outOfSav) return;
-        const type = intoSav ? 'expenses' : 'incomes';
-        const cat = ensureSavingsItem(d, type);
-        const acct = intoSav ? from : to;
-        const tx = { id: newTxId(), date: tr.date, type, cat, amount: tr.amount, who: acctWho(acct), note: (intoSav ? to : from).name, source: 'manual', account: acct?.id || null };
-        d.tx.push(tx); applyTx(d, tx, +1); tr.txId = tx.id;
-      };
       // Plan for later: a note on top of an item (existing, or a new one made here), no entry until it's paid.
       const savePlan = () => {
         const amount = parseAmount(bk.amount);
@@ -168,6 +147,7 @@
             d.meta[type][cat] = type === 'expenses' ? metaForGroup(d.groups, gid, payDayNew, kind === 'onebill')
               : repeating ? { bracket: (d.brackets.incomes.find(b => /fix|regular|fest/i.test(b.id)) || d.brackets.incomes[0]).id, mode: 'fixed', oneTime: false, payDay: payDayNew }
               : { bracket: d.brackets.incomes[d.brackets.incomes.length - 1].id, mode: 'variable', oneTime: false, payDay: null };
+            if (isSavingsName(cat)) d.meta[type][cat].move = 'savings';
             TIMELINE.forEach(({ yr, m }) => {
               const byCat = d.values[yr][type][cat] || (d.values[yr][type][cat] = {});
               if (!byCat[m]) byCat[m] = emptyNode();
@@ -773,6 +753,20 @@
                   <div className={`text-small ${over ? 'text-expense font-medium' : 'text-tertiary'}`}>
                     {plan > 0 ? (over ? t('bkOver', { amount: fmt(-left) }) : t('bkLeft', { amount: fmt(left) })) : t('bkNoPlan')}
                   </div>
+                </div>
+              );
+            })()}
+            {type !== 'transfer' && !isPlan && bk.cat && (bk.cat === '__new' ? isSavingsName(bk.newName) : getMeta(type, bk.cat).move === 'savings') && (() => {
+              // Booked here, savings would leave the everyday account without reaching the savings account.
+              const sav = data.accounts.find(a => a.kind === 'savings');
+              const other = data.accounts.find(a => a.id === bk.account && a.kind !== 'savings') || data.accounts.find(a => a.kind === 'main');
+              return (
+                <div className="pop-in rounded-xl border border-accent/30 bg-accent/[0.06] px-3 py-2.5 space-y-2">
+                  <p className="text-small text-primary leading-snug"><i className="fa-solid fa-piggy-bank text-accent me-1.5"></i>{t(sav ? 'savUseTransfer' : 'savNeedAccount')}</p>
+                  <button type="button" onClick={() => sav
+                    ? setB({ type: 'transfer', cat: null, q: '', all: false, newName: '', autoNew: false, parts: [], shop: '', from: type === 'expenses' ? (other ? other.id : '') : sav.id, to: type === 'expenses' ? sav.id : (other ? other.id : '') })
+                    : setView('savings')}
+                    className="h-9 px-3 rounded-lg bg-accent text-white text-small font-semibold">{t(sav ? 'savUseTransferBtn' : 'savOpen')}</button>
                 </div>
               );
             })()}

@@ -593,15 +593,16 @@
       };
 
       const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast, moveItems, flow } = MB;
-      const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0;
+      const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0 || cm.savPaid > 0.004 || cm.savGot > 0.004;
       // ---- Month summary: where this month ends, or where it stands now (moved here from Home) ----
       const nowMode = availableNow !== null && balanceView === 'now';
       const hero = nowMode ? availableNow : cm.endProjectedBalance;
       // "So far" means up to today: entries booked for later days this month wait for their day.
-      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { inSoFar: cm.actualIn, outSoFar: cm.actualEx, stillIn: 0, stillOut: 0 };
-      const { inSoFar, outSoFar } = fig;
+      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { realIn: cm.realInActual, realOut: cm.realExActual, moves: cm.moveInActual - cm.moveOutActual, stillIn: 0, stillOut: 0 };
+      const { realIn: inSoFar, realOut: outSoFar, moves: movedSoFar } = fig;
       const stats = nowMode
-        ? [[t('heroStart'), cm.startBal, '', false, 'all'], [t('nowReceived'), inSoFar, '+', false, 'in'], [t('nowPaid'), outSoFar, '−', false, 'out']]
+        ? [[t('heroStart'), cm.startBal, '', false, 'all'], [t('nowReceived'), inSoFar, '+', false, 'in'], [t('nowPaid'), outSoFar, '−', false, 'out'],
+            ...(Math.abs(movedSoFar) > 0.004 ? [[t('lineMoves'), Math.abs(movedSoFar), movedSoFar < 0 ? '−' : '+', true, 'moves']] : [])]
         : [[t('heroStart'), cm.startBal, '', false, 'all'], [t('heroIn'), cm.realIn, '+', false, 'in'], [t('heroOut'), cm.realEx, '−', false, 'out'],
             ...(Math.abs(movesNet) > 0.004 ? [[t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '−' : '+', true, 'moves']] : [])];
       const openHow = (focus) => { haptic(8); setHowOf({ yr: selectedYear, m: selectedMonth, focus }); };
@@ -609,7 +610,8 @@
         ? [
             { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
             { label: t('nowReceived'), text: `+ ${fmt(inSoFar)}`, cls: 'text-income' },
-            { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' }
+            { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' },
+            ...(Math.abs(movedSoFar) > 0.004 ? [{ label: t('lineMoves'), text: `${movedSoFar < 0 ? '−' : '+'} ${fmt(Math.abs(movedSoFar))}`, cls: 'text-secondary' }] : [])
           ]
         : lines;
       const incomeCard = (
@@ -640,6 +642,9 @@
             <span className="text-body font-mono font-semibold text-secondary">{movesNet < 0 ? '− ' : '+ '}{fmt(Math.abs(movesNet))}</span>
           </div>
           <p className="px-2.5 pb-1.5 text-small text-tertiary leading-snug">{t('movesHint')}</p>
+          {[[t('savPaidFrom'), cm.savPaid, '+ '], [t('savGotIn'), cm.savGot, '− ']].filter(x => x[1] > 0.004).map(([l, v, sign]) => (
+            <div key={l} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-small"><span className="text-primary">{l}</span><span className="font-mono text-secondary">{sign}{fmtCents(v)}</span></div>
+          ))}
           {moveItems.map(x => renderItemRow(x.type, x.cat, x.type === 'incomes' ? 'income' : isReceiptItem(x.cat) ? 'variable' : 'fixed'))}
         </section>
       );

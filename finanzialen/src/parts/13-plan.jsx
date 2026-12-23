@@ -3,27 +3,8 @@
     function PlanScreen() {
       const {
         lang, t, data, selectedYear, setSelectedMonth, setView, fmtCents, fmt, monthLabel, groupName,
-        yearRows, currentMetrics, fmtBalance, yearReport, nowIdx, setAsides, setGoalModal, depositFor,
-        setDepositFor, depositAmount, setDepositAmount, keyIndex, keyLabel, mutateWithUndo, whoLabel,
-        parseAmount, chartBox, savingsRate, renderForecast, renderIncomeEnd, setHowOf,
+        yearRows, currentMetrics, fmtBalance, yearReport, setAsides, whoLabel, chartBox, savingsRate, renderForecast, renderIncomeEnd, setHowOf,
       } = useContext(AppContext);
-
-      const monthsUntil = (key) => {
-        if (!key || nowIdx === -1) return null;
-        const idx = keyIndex(key);
-        return idx === -1 ? null : Math.max(1, idx - nowIdx + 1);
-      };
-      const depositGoal = (id) => {
-        const amount = parseAmount(depositAmount);
-        if (amount === null) return;
-        const goal = data.goals.find(x => x.id === id);
-        mutateWithUndo(d => {
-          const g = d.goals.find(x => x.id === id);
-          if (g) g.saved = round2(g.saved + amount);
-        }, t('goalDeposited', { amount: fmtCents(amount), name: goal?.name || '' }));
-        setDepositFor(null);
-        setDepositAmount('');
-      };
 
       // Tap a number in the year table: the sheet with the items behind it (the month name opens the month).
       const how = (r, focus) => (e) => { e.stopPropagation(); setHowOf({ yr: r.year, m: r.month, focus }); };
@@ -160,52 +141,6 @@
                               ))}
                             </div>
                           )}
-
-                          <div className="card p-4 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-body font-semibold text-primary">{t('goalsTitle')}</span>
-                              <button onClick={() => setGoalModal({ id: null, name: '', target: '', saved: '', deadline: '' })} className="text-small text-accent hover:underline">
-                                {t('goalNew')}
-                              </button>
-                            </div>
-                            {data.goals.length === 0 && <p className="text-small text-tertiary">{t('goalsEmpty')}</p>}
-                            {data.goals.map(g => {
-                              const left = Math.max(0, g.target - g.saved);
-                              const months = monthsUntil(g.deadline);
-                              const pct = g.target > 0 ? Math.min(100, g.saved / g.target * 100) : 0;
-                              return (
-                                <div key={g.id} className="space-y-1">
-                                  <div className="flex items-baseline justify-between gap-2 text-small">
-                                    <button onClick={() => setGoalModal({ id: g.id, name: g.name, target: String(g.target), saved: String(g.saved), deadline: g.deadline || '' })}
-                                      className="font-medium text-primary truncate text-start hover:underline">{g.name}</button>
-                                    <span className="font-mono text-primary shrink-0">{fmt(g.saved)} <span className="text-tertiary">/ {fmt(g.target)}</span></span>
-                                  </div>
-                                  <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
-                                    <div className="h-full rounded-full bg-income transition-all" style={{ width: `${pct}%` }}></div>
-                                  </div>
-                                  <div className="flex items-center justify-between gap-2 text-small text-tertiary">
-                                    <span>
-                                      {left <= 0 ? t('goalReached')
-                                        : months ? t('goalPerMonth', { amount: fmtCents(left / months), month: keyLabel(g.deadline) })
-                                        : t('goalLeft', { amount: fmtCents(left) })}
-                                    </span>
-                                    {depositFor !== g.id && (
-                                      <button onClick={() => { setDepositFor(g.id); setDepositAmount(''); }} className="text-accent text-small hover:underline">{t('goalDeposit')}</button>
-                                    )}
-                                  </div>
-                                  {depositFor === g.id && (
-                                    <form onSubmit={(e) => { e.preventDefault(); depositGoal(g.id); }} className="flex gap-1.5">
-                                      <input autoFocus inputMode="decimal" value={depositAmount} onChange={(e) => setDepositAmount(cleanAmount(e.target.value))} placeholder="0,00 €"
-                                        aria-label={t('goalDeposit')} className="flex-1 min-w-0 bg-subtle border border-strong rounded px-2 py-1 font-mono text-small text-end text-primary outline-none" />
-                                      <button type="submit" className="px-2.5 py-1 rounded bg-primary text-surface text-small font-semibold">{t('addBtn')}</button>
-                                      <button type="button" onClick={() => setDepositFor(null)} className="px-2 py-1 rounded bg-subtle text-secondary text-small">{t('cancelBtn')}</button>
-                                    </form>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-
             </div>
           </div>
           {chartBox}
