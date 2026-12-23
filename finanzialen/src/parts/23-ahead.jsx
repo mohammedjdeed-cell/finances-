@@ -162,6 +162,7 @@
         live.zero == null ? t('mvReadOk', { low: fmt(live.bal[live.low]), lowMonth: lab(monthAt(live.low)), end: fmt(live.end) }) : t('mvReadOut', { month: lab(monthAt(live.zero)) }),
         live.zero != null && mv.hasSav && live.sav[live.zero] > 0 ? t('mvReadSavThen', { amount: fmt(live.sav[live.zero]) }) : '',
         mv.hasSav && data.health.savePct > 0 ? t('mvReadSave', { pct: data.health.savePct }) : '',
+        mv.hasSav && mv.savePlan.some(v => v > 0) ? t('mvReadSavePlan', { amount: fmt(mv.savePlan.reduce((a, v) => a + v, 0)), n }) : '',
         w.on && c.pay > 0 ? t('mvReadEarlier', { amount: fmt(c.pay) }) : '',
         c.over > 0 ? t('mvReadOver', { amount: fmt(c.over * n), n }) : '',
         // The safety net is on the savings accounts, not in this balance: it's reached by what goes in there.
@@ -289,6 +290,7 @@
                 <div className="text-small text-primary">
                   <span className="font-semibold">{lab(monthAt(pick), true)}</span>: {t('mvPointBal', { amount: fmt(live.bal[pick]) })}
                   {pick > 0 && <span className={live.net[pick - 1] < 0 ? 'text-expense-ink' : 'text-income-ink'}> · {live.net[pick - 1] >= 0 ? '+' : ''}{fmt(live.net[pick - 1])} {t('mvPointMonth')}</span>}
+                  {mv.hasSav && <span className="text-secondary"> · {t('mvPointSav', { amount: fmt(live.sav[pick]) })}</span>}
                 </div>
                 <div className="flex flex-wrap gap-3 text-small text-secondary">
                   <span><span className="inline-block w-4 h-[3px] align-middle bg-accent me-1"></span>{t('mvLegCase')}</span>

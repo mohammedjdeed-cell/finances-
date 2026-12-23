@@ -290,7 +290,7 @@
                 <div className="space-y-1">
                   <span className="text-small text-secondary">{t('srRule')}{data.health.savePct === 0 ? ` · ${t('srOff')}` : ''}</span>
                   <GoalSlider value={data.health.savePct} min={0} max={50} step={1} unit="%" label={t('srRule')} lang={lang}
-                    onChange={(v) => mutate(d => { d.health.savePct = v; })} />
+                    onChange={(v) => mutate(d => { if (!d.health.savePct) d.health.savSkip = []; d.health.savePct = v; })} />
                 </div>
                 {data.health.savePct > 0 && (
                   <div className="rounded-xl bg-subtle/60 px-3 py-2 text-small text-primary">

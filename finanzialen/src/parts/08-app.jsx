@@ -625,7 +625,8 @@
           const known = (node) => past ? node.actual : knownAmount(node);
           let budgetEx = 0, actualEx = 0, projectedEx = 0;
           // Money moves inside the totals above (cash still moves), kept apart so income and spending can leave them out.
-          let moveIn = 0, moveInActual = 0, moveOut = 0, moveOutActual = 0;
+          // savMove = the savings part of them, net: minus when money goes into savings.
+          let moveIn = 0, moveInActual = 0, moveOut = 0, moveOutActual = 0, savMove = 0, savMoveActual = 0;
           const fixed = { plan: 0, paid: 0, expected: 0, items: 0, paidItems: 0 };
           const flex = { plan: 0, spent: 0, expected: 0 };
 
@@ -651,7 +652,10 @@
             budgetIn += node.budget;
             actualIn += node.actual;
             projectedIn += inc(node);
-            if (isMove('incomes', cat)) { moveIn += inc(node); moveInActual += node.actual; }
+            if (isMove('incomes', cat)) {
+              moveIn += inc(node); moveInActual += node.actual;
+              if (getMeta('incomes', cat).move === 'savings') { savMove += inc(node); savMoveActual += node.actual; }
+            }
           });
 
           const spentByGroup = {}, planPaidByGroup = {};
@@ -681,6 +685,7 @@
               const v = known(node);
               actualEx += node.actual; budgetEx += node.budget; projectedEx += v;
               moveOut += v; moveOutActual += node.actual;
+              if (meta.move === 'savings') { savMove -= v; savMoveActual -= node.actual; }
               return;
             }
             if (g && g.kind === 'variable' && !meta.oneTime) {
@@ -737,6 +742,7 @@
           const savPaid = savDone + openPlansIn(data, ymOf(yr, m)).filter(p => savAcc.has(p.account)).reduce((s2, p) => s2 + p.amount, 0);
           actualIn += savDone; projectedIn += savPaid; moveIn += savPaid; moveInActual += savDone;
           actualEx += savGot; projectedEx += savGot; moveOut += savGot; moveOutActual += savGot;
+          savMove += savPaid - savGot; savMoveActual += savDone - savGot;
 
           const actualNet = actualIn - actualEx;
           const projectedNet = projectedIn - projectedEx;
@@ -751,6 +757,7 @@
             shiftedEx, shiftedExActual, leavingForNext, leftForNextActual, lateVarPrev, lateVarHere,
             actualNet, projectedNet, isAnchor: idx === anchorIdx,
             moveIn, moveInActual, moveOut, moveOutActual, savPaid, savGot,
+            savMove: round2(savMove), savMoveActual: round2(savMoveActual), otherMove: round2(moveIn - moveOut - savMove),
             // Real income and spending: without loans, savings and deposits.
             realIn: projectedIn - moveIn, realEx: projectedEx - moveOut,
             realInActual: actualIn - moveInActual, realExActual: actualEx - moveOutActual,
@@ -1692,6 +1699,13 @@
         const tx = { id: newTxId(), date: tr.date, type, cat, amount: tr.amount, who: acctWho(acct), note: (intoSav ? to : from).name, source: 'manual', account: acct?.id || null };
         d.tx.push(tx); applyTx(d, tx, +1); tr.txId = tx.id;
       };
+      // Savings for later months (Plan › Savings): one month, or every month from there on.
+      const setSavingsPlan = (from, amount, everyMonth) => {
+        const now = todayISO().slice(0, 7);
+        const yms = TIMELINE.map(p => ymOf(p.yr, p.m)).filter(ym => ym > now && (everyMonth ? ym >= from : ym === from));
+        mutateWithUndo(d => planSavings(d, ensureSavingsItem(d, 'expenses'), yms, amount),
+          t(amount > 0 ? (everyMonth ? 'spSavedAll' : 'spSavedOne') : everyMonth ? 'spNoneAll' : 'spNoneOne', { amount: fmtCents(amount), month: ymLabelOf(from, lang) }));
+      };
       const deleteTransfer = (id) => mutateWithUndo(d => {
         const tr = d.transfers.find(x => x.id === id);
         const own = tr && tr.txId ? d.tx.find(x => x.id === tr.txId) : null;
@@ -2480,6 +2494,7 @@
           items, months, computed,
           loans: data.ious, savingsGoals: data.goals,
           savings: { onSavingsAccounts: savingsTotal, inEverydayAccounts: accountsTotal, movedThisMonth: savings.thisMonth, saveFirstPercent: data.health.savePct,
+            plannedNextMonths: moneyView ? Object.fromEntries(moneyView.months.slice(0, 12).map((ym, i) => [ym, moneyView.savePlan[i]]).filter(x => x[1] > 0)) : {},
             emergencyFund: health ? { saved: health.saved, goal: health.efGoal, months: health.months, setAsideForGoals: health.forGoals } : null },
           tx: (data.tx || []).map(x => ({ date: x.date, type: x.type, item: x.cat, amount: x.amount, who: whoLabel(x.who), note: x.note || undefined })),
           log: (data.log || []).slice(-200)
@@ -3255,7 +3270,8 @@
         // Booked ahead on a savings account: covered by it (see savFlow above).
         const onSav = (type) => round2(later.filter(x => x.type === type && data.accounts.some(a => a.id === x.account && a.kind === 'savings')).reduce((a2, x) => a2 + x.amount, 0));
         const paid = onSav('expenses'), got = onSav('incomes');
-        return { inn: round2(sum('incomes') + paid), out: round2(sum('expenses') + got), moveIn: round2(sum('incomes', true) + paid), moveOut: round2(sum('expenses', true) + got) };
+        const sav = (type) => later.filter(x => x.type === type && getMeta(type, x.cat).move === 'savings').reduce((a2, x) => a2 + x.amount, 0);
+        return { savMove: round2(sav('incomes') - sav('expenses') + paid - got), inn: round2(sum('incomes') + paid), out: round2(sum('expenses') + got), moveIn: round2(sum('incomes', true) + paid), moveOut: round2(sum('expenses', true) + got) };
       }, [data.tx, data.meta, data.accounts, dayKey]);
       const nowFigures = monthFigures(nowRow, futureSplit);
       const appNow = nowFigures ? nowFigures.now : null;
@@ -3498,6 +3514,9 @@
         const plannedSav = (r) => TYPES.reduce((a, type) => a + data.categories[type].filter(c => getMeta(type, c).move === 'savings')
           .reduce((b, c) => b + knownAmount(getNode(type, c, r.year, r.month)), 0) * (type === 'expenses' ? 1 : -1), 0);
         const hasSav = data.accounts.some(a => a.kind === 'savings');
+        // What each month is planned to put aside. Such a month doesn't use the "save first" rule, nor does one planned with 0.
+        const savePlan = rows.map(r => round2(data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').reduce((a, c) => a + knownAmount(getNode('expenses', c, r.year, r.month)), 0)));
+        const skips = new Set(data.health.savSkip || []);
         // What this month still moves: planned savings not ticked yet, plans to be paid from savings, entries booked ahead there.
         // The everyday balance at the end of the month already counts all of it.
         const savIds = new Set(data.accounts.filter(a => a.kind === 'savings').map(a => a.id)), today = todayISO();
@@ -3507,7 +3526,7 @@
         const booked = (data.tx || []).filter(x => savIds.has(x.account) && x.date > today && x.date.startsWith(ymNow))
           .reduce((a, x) => a + (x.type === 'incomes' ? x.amount : -x.amount), 0);
         const savStart = Math.max(0, round2(savingsTotal + plannedSav(nowRow) - savedSoFar - plansOut + booked));
-        const sv = hasSav ? { savePct: data.health.savePct, incomes: rows.map(r => r.realIn), saves: rows.map(plannedSav), flows: rows.map(r => r.savGot - r.savPaid), savStart } : {};
+        const sv = hasSav ? { savePct: data.health.savePct, incomes: rows.map(r => r.realIn), saves: rows.map(plannedSav), flows: rows.map(r => r.savGot - r.savPaid), savStart, fixed: months.map((ym, i) => savePlan[i] > 0 || skips.has(ym)) } : {};
         const savPlanned = hasSav && (sv.savePct > 0 || sv.saves.some(v => v > 0));
         const w = data.whatIf;
         // Default: a raise from the first January at least a year away.
@@ -3527,7 +3546,7 @@
           const i = run.sav.findIndex(v => v >= health.efGoal + health.forGoals - 0.005);
           return i > 0 ? months[i - 1] : null;
         };
-        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal, sv, hasSav, savPlanned, efByOf, efBy: efByOf(active) };
+        return { start, months, nets, autoOver, salaryBase, raiseFrom, cases, active, noJob, goal, sv, savePlan, hasSav, savPlanned, efByOf, efBy: efByOf(active) };
       }, [data, forwardTimeline, nowIdx, health, accountsTotal, savingsTotal, appNow]);
 
       // Wishlist: wait 72 hours before buying.
@@ -3732,8 +3751,9 @@
         const lines = [
           { label: carriedLabel, text: fmtBalance(cm.startBal), cls: cm.startBal < 0 ? 'text-expense' : 'text-primary' },
           { label: t('lineIncome'), text: `+ ${fmt(cm.realIn)}`, cls: 'text-income' },
-          // Loans, savings and deposits: one net line, so the sum still lands on the month-end balance.
-          ...(cm.moveIn > 0.004 || cm.moveOut > 0.004 ? [{ label: t('lineMoves'), text: `${cm.moveIn - cm.moveOut < 0 ? '−' : '+'} ${fmt(Math.abs(cm.moveIn - cm.moveOut))}`, cls: 'text-secondary', moves: true }] : []),
+          // Savings, then loans and deposits: one net line each, so the sum still lands on the month-end balance.
+          ...[[t('lineSavings'), cm.savMove], [t('lineMoves'), cm.otherMove]].filter(x => Math.abs(x[1]) > 0.004)
+            .map(([label, v]) => ({ label, text: `${v < 0 ? '−' : '+'} ${fmt(Math.abs(v))}`, cls: 'text-secondary', moves: true })),
           { label: t('lineFixed'), text: `− ${fmt(cm.fixed.expected)}`, cls: 'text-expense' },
           { label: t('lineFlex'), text: `− ${fmt(cm.flex.expected - (cm.flex.planned || 0))}`, cls: 'text-expense' },
           // Open plans stand alone; once paid they are entries on their item and count above.
@@ -4437,7 +4457,7 @@
         repayItemOf, repaidOf, activeIous, totalBorrowed, totalLent, setNewLoan, setLoanBookPos,
         applyLoanMoney, loanMoneyState, renderTxRow, txTitle, txLine, moveEntry, confirmEntries, undoNotes, iconBusy, suggestIcons, iconFor, tintFor, KIND_PILL,
         kindLabel, chartBox, savingsRate, renderEntries, renderHistory, renderSummary, dismiss, panel,
-        accountsTotal, savingsTotal, savings, isMove, moveInfo, newAccountId, dayLabel, bookSavingsMove, deleteTransfer, futureSplit, appNow, nowFigures, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
+        accountsTotal, savingsTotal, savings, isMove, moveInfo, newAccountId, dayLabel, bookSavingsMove, setSavingsPlan, deleteTransfer, futureSplit, appNow, nowFigures, accountCheck, liveBal, isWantGroup, SAVINGS_RE, health,
         WISH_WAIT, setWishName, wishName, setShowAllYearly, showAllYearly, setWishAmount, wishAmount,
         useAccountsAsReal, tidyMoves, abWhich, setAbWhich, afterBills, abList, setAbList, renderForecast,
         MB, renderIncomeEnd, pct, dataIssues, renderReview, renderAiTips, renderDataCheck,
