@@ -31,7 +31,10 @@
           const spent = cats.reduce((a, c) => a + limitSpent(c, pos.yr, pos.m), 0);
           return { id: g.id, g, target: getTarget(g.id, pos.yr, pos.m), avg3: k ? Math.round(sum / k) : 0, std: stdPlanFor(g.id, 'modest', 2), spent };
         });
-        const save = data.health.savePct > 0 ? Math.round(income * data.health.savePct) / 100 : 0;
+        // Savings of the month: the amount planned for it, else the "save first" share. A month planned with 0 saves nothing.
+        const savNodes = data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings').map(c => getNode('expenses', c, pos.yr, pos.m));
+        const planned = savNodes.some(n => n.actual > 0) ? 0 : round2(savNodes.reduce((a, n) => a + n.budget, 0));
+        const save = planned > 0 ? planned : (data.health.savSkip || []).includes(ym) ? 0 : data.health.savePct > 0 ? Math.round(income * data.health.savePct) / 100 : 0;
         // What the month starts with has to carry a shortfall, not today's balance: in the current month today's
         // balance already lacks the rent, and the salary may still be on its way. Loans and deposits of the month count too.
         const real = data.accounts.some(a => a.kind !== 'savings' && a.updated);
@@ -41,7 +44,7 @@
         const saved = save > 0 ? data.categories.expenses.filter(c => getMeta('expenses', c).move === 'savings')
           .reduce((a, c) => a + knownAmount(getNode('expenses', c, pos.yr, pos.m)), 0) : 0;
         const buffer = round2(start + (off ? nowRow.projectedNet : 0) + row.moveIn - row.moveOut + saved);
-        return { income, bills: billsIn, plans, groups, save, buffer, res: adviseBudget({ income, bills: billsIn, plans, groups, save, buffer }) };
+        return { income, bills: billsIn, plans, groups, save, savePlanned: planned > 0, buffer, res: adviseBudget({ income, bills: billsIn, plans, groups, save, buffer }) };
       }, [data, ym, nowIdx, accountsTotal, forwardTimeline]);
       const { res } = model;
       const keyOf = (s) => `${s.kind}|${s.id}`;
@@ -83,7 +86,10 @@
                 const n = d.values[yr]?.expenses?.[s.cat]?.[m];
                 if (n && !(n.actual > 0)) n.budget = 0;
               });
-            } else if (s.kind === 'save') d.health.savePct = 0;
+            } else if (s.kind === 'save') {
+              if (model.savePlanned) planSavings(d, d.categories.expenses.find(c => (d.meta.expenses[c] || {}).move === 'savings'), [ym], 0);
+              else d.health.savePct = 0;
+            }
           });
         }, t('advApplied', { n: chosen.length }));
         onClose();
@@ -110,7 +116,7 @@
               {plansSum > 0 && row(t('advPlans'), '− ' + fmt(plansSum), 'text-expense')}
               {row(t('advLimits'), '− ' + fmt(model.groups.reduce((a, g) => a + g.target, 0)), 'text-expense')}
               {over > 0 && row(t('advOver'), '− ' + fmt(over), 'text-expense')}
-              {model.save > 0 && row(t('advSaveRow', { pct: data.health.savePct }), '− ' + fmt(model.save), 'text-expense')}
+              {model.save > 0 && row(model.savePlanned ? t('spTitle') : t('advSaveRow', { pct: data.health.savePct }), '− ' + fmt(model.save), 'text-expense')}
               {row(res.before >= 0 ? t('advLeft') : t('advShort'), fmt(Math.abs(res.before)), res.before >= 0 ? 'text-income' : 'text-expense', true)}
             </div>
             {res.steps.length === 0 ? (

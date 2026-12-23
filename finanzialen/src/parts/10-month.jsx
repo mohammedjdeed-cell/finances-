@@ -593,25 +593,27 @@
       };
 
       const { cm, visibleIncomes, hiddenIncomes, activeGroups, emptyGroups, carriedLabel, lines, availableNow, beforeStart, isPast, moveItems, flow } = MB;
-      const movesNet = cm.moveIn - cm.moveOut, hasMoves = moveItems.length > 0 || cm.savPaid > 0.004 || cm.savGot > 0.004;
       // ---- Month summary: where this month ends, or where it stands now (moved here from Home) ----
       const nowMode = availableNow !== null && balanceView === 'now';
       const hero = nowMode ? availableNow : cm.endProjectedBalance;
       // "So far" means up to today: entries booked for later days this month wait for their day.
-      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { realIn: cm.realInActual, realOut: cm.realExActual, moves: cm.moveInActual - cm.moveOutActual, stillIn: 0, stillOut: 0 };
-      const { realIn: inSoFar, realOut: outSoFar, moves: movedSoFar } = fig;
+      const fig = monthFigures(cm, nowMode ? futureSplit : undefined) || { realIn: cm.realInActual, realOut: cm.realExActual, movesSav: cm.savMoveActual, movesOther: round2(cm.moveInActual - cm.moveOutActual - cm.savMoveActual), stillIn: 0, stillOut: 0 };
+      const { realIn: inSoFar, realOut: outSoFar } = fig;
+      // Savings stand under their own name; loans and deposits stay money moves.
+      const moveLines = (sav, other) => [[t('lineSavings'), sav], [t('lineMoves'), other]].filter(x => Math.abs(x[1]) > 0.004);
+      const moveStats = (sav, other) => moveLines(sav, other).map(([l, v]) => [l, Math.abs(v), v < 0 ? '−' : '+', true, 'moves']);
       const stats = nowMode
         ? [[t('heroStart'), cm.startBal, '', false, 'all'], [t('nowReceived'), inSoFar, '+', false, 'in'], [t('nowPaid'), outSoFar, '−', false, 'out'],
-            ...(Math.abs(movedSoFar) > 0.004 ? [[t('lineMoves'), Math.abs(movedSoFar), movedSoFar < 0 ? '−' : '+', true, 'moves']] : [])]
+            ...moveStats(fig.movesSav, fig.movesOther)]
         : [[t('heroStart'), cm.startBal, '', false, 'all'], [t('heroIn'), cm.realIn, '+', false, 'in'], [t('heroOut'), cm.realEx, '−', false, 'out'],
-            ...(Math.abs(movesNet) > 0.004 ? [[t('lineMoves'), Math.abs(movesNet), movesNet < 0 ? '−' : '+', true, 'moves']] : [])];
+            ...moveStats(cm.savMove, cm.otherMove)];
       const openHow = (focus) => { haptic(8); setHowOf({ yr: selectedYear, m: selectedMonth, focus }); };
       const detailRows = nowMode
         ? [
             { label: carriedLabel, text: fmtBalance(cm.startBal), cls: 'text-primary' },
             { label: t('nowReceived'), text: `+ ${fmt(inSoFar)}`, cls: 'text-income' },
             { label: t('nowPaid'), text: `− ${fmt(outSoFar)}`, cls: 'text-expense' },
-            ...(Math.abs(movedSoFar) > 0.004 ? [{ label: t('lineMoves'), text: `${movedSoFar < 0 ? '−' : '+'} ${fmt(Math.abs(movedSoFar))}`, cls: 'text-secondary' }] : [])
+            ...moveLines(fig.movesSav, fig.movesOther).map(([label, v]) => ({ label, text: `${v < 0 ? '−' : '+'} ${fmt(Math.abs(v))}`, cls: 'text-secondary' }))
           ]
         : lines;
       const incomeCard = (
@@ -634,19 +636,28 @@
           </div>
         </section>
       );
-      // Loans, savings and deposits: real money moving, but neither income nor spending.
-      const movesCard = hasMoves && (
+      // Savings, and loans and deposits: real money moving, but neither income nor spending.
+      const moveSection = (title, hint, net, items, extra, foot) => (items.length > 0 || extra.length > 0 || foot) && (
         <section className="card p-1.5">
           <div className="flex items-center justify-between px-2.5 pt-2 pb-0.5">
-            <h2 className="text-body font-semibold text-primary">{t('movesHeader')}</h2>
-            <span className="text-body font-mono font-semibold text-secondary">{movesNet < 0 ? '− ' : '+ '}{fmt(Math.abs(movesNet))}</span>
+            <h2 className="text-body font-semibold text-primary">{title}</h2>
+            <span className="text-body font-mono font-semibold text-secondary">{net < -0.004 ? '− ' : net > 0.004 ? '+ ' : ''}{fmt(Math.abs(net))}</span>
           </div>
-          <p className="px-2.5 pb-1.5 text-small text-tertiary leading-snug">{t('movesHint')}</p>
-          {[[t('savPaidFrom'), cm.savPaid, '+ '], [t('savGotIn'), cm.savGot, '− ']].filter(x => x[1] > 0.004).map(([l, v, sign]) => (
+          <p className="px-2.5 pb-1.5 text-small text-tertiary leading-snug">{hint}</p>
+          {extra.map(([l, v, sign]) => (
             <div key={l} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-small"><span className="text-primary">{l}</span><span className="font-mono text-secondary">{sign}{fmtCents(v)}</span></div>
           ))}
-          {moveItems.map(x => renderItemRow(x.type, x.cat, x.type === 'incomes' ? 'income' : isReceiptItem(x.cat) ? 'variable' : 'fixed'))}
+          {items.map(x => renderItemRow(x.type, x.cat, x.type === 'incomes' ? 'income' : isReceiptItem(x.cat) ? 'variable' : 'fixed'))}
+          {foot}
         </section>
+      );
+      const isSav = (x) => getMeta(x.type, x.cat).move === 'savings';
+      const movesCard = (
+        <>
+          {moveSection(t('lineSavings'), t('savMonthHint'), cm.savMove, moveItems.filter(isSav), [[t('savPaidFrom'), cm.savPaid, '+ '], [t('savGotIn'), cm.savGot, '− ']].filter(x => x[1] > 0.004),
+            !isPast && data.accounts.some(a => a.kind === 'savings') && <button type="button" onClick={() => setView('savings')} className="px-2.5 py-2 text-small text-accent hover:underline">{t('spOpen')}</button>)}
+          {moveSection(t('movesHeader'), t('movesHint'), cm.otherMove, moveItems.filter(x => !isSav(x)), [], null)}
+        </>
       );
       const iconBtn = 'h-8 w-8 rounded-lg border border-subtle bg-surface text-secondary hover:text-primary hover:bg-subtle';
       return (
@@ -674,11 +685,11 @@
                 })()}
               </div>
               {availableNow !== null && (
-                <Segmented size="sm" options={[['end', t('viewEnd')], ['now', t('viewNow')]]} value={balanceView} onChange={setBalanceView} />
+                <Segmented fit size="sm" options={[['end', t('viewEnd')], ['now', t('viewNow')]]} value={balanceView} onChange={setBalanceView} />
               )}
             </div>
             {!beforeStart && (
-              <div className={`grid gap-2 ${stats.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
+              <div className={`grid gap-2 ${stats.length > 4 ? 'grid-cols-2 sm:grid-cols-5' : stats.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
                 {stats.map(([label, v, sign, move, focus]) => (
                   <button type="button" key={label} onClick={() => openHow(focus)} title={t('howTap')}
                     className="rounded-xl bg-subtle/70 hover:bg-subtle px-3 py-2.5 min-w-0 text-start active:scale-[.98] transition">

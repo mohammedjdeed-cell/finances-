@@ -258,6 +258,8 @@
         health: {
           wants: raw?.health?.wants && typeof raw.health.wants === 'object' ? Object.fromEntries(Object.entries(raw.health.wants).map(([k, v]) => [k, !!v])) : {},
           savePct: typeof raw?.health?.savePct === 'number' && raw.health.savePct >= 0 && raw.health.savePct <= 80 ? Math.round(raw.health.savePct) : 0,
+          // Months ('YYYY-MM') planned without saving, so the share above doesn't count there.
+          savSkip: Array.isArray(raw?.health?.savSkip) ? raw.health.savSkip.filter(isYm) : [],
           // Emergency fund goal: months of core costs to keep (3 by default).
           efMonths: typeof raw?.health?.efMonths === 'number' && raw.health.efMonths >= 1 && raw.health.efMonths <= 12 ? Math.round(raw.health.efMonths * 2) / 2 : 3
         },
