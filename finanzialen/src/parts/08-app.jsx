@@ -3351,7 +3351,7 @@
         // one after payday is paid from the next salary.
         const free = round2(left - limitSum);
         return { pd, payDate, daysLeft, due, dueSum, incoming, inSum, bookedOut, bookedIn, money, real, left, perDay: left / daysLeft,
-          limits, limitSum, free, perDayLimits: limitSum / daysLeft };
+          limits, limitSum, free, afterPay, perDayLimits: limitSum / daysLeft };
       }, [nowIdx, appNow, accountsTotal, dueSoon, data]);
       // The last few entries, newest first (entries booked for later days wait for their day).
       const recentTx = useMemo(() => {
