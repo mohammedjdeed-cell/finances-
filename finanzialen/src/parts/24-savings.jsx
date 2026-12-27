@@ -22,6 +22,7 @@
           </section>
           <HealthScreen cards={['fa-umbrella']} />
           <GoalsCard />
+          <WishlistCard />
         </div>
       );
 
@@ -134,6 +135,7 @@
           <div className="space-y-4 min-w-0">
             <HealthScreen cards={['fa-umbrella', 'fa-piggy-bank']} />
             <GoalsCard />
+            <WishlistCard />
           </div>
         </div>
       );
