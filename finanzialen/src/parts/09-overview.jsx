@@ -186,6 +186,18 @@
       const loc = LOC_OF[lang] || 'de-DE';
       const dayText = (d) => d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
       const [freeOpen, setFreeOpen] = useState(false);
+      // What a limit's kept-back amount is made of. From payday on it spans two months, so each part is named
+      // by its dates and the two always add up to the amount shown; before payday it is part of this month's rest.
+      const limitParts = (x) => {
+        if (!up.afterPay) return t('freeLimitRow', { rest: fmt(x.restMonth), target: fmt(x.target), share: fmt(x.share) });
+        const now = new Date(), y = up.payDate.getFullYear(), mo = up.payDate.getMonth();
+        const span = (a, b) => new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short' }).formatRange(a, b);
+        const rest = Math.round(x.restMonth), next = Math.round(x.share) - rest;
+        return [
+          x.target > 0 && `${span(now, new Date(y, mo, 0))}: ${rest > 0 ? fmt(rest) : t('freeLimitUsed')}`,
+          up.payDate.getDate() > 1 && `${span(new Date(y, mo, 1), new Date(y, mo, up.payDate.getDate() - 1))}: ${fmt(next)}`
+        ].filter(Boolean).map((s, i) => <React.Fragment key={i}>{i > 0 && ' · '}<bdi className="whitespace-nowrap">{s}</bdi></React.Fragment>);
+      };
       const [stdOpen, setStdOpen] = useState(false);
       const [advOpen, setAdvOpen] = useState(false);
       // Free money: what you can spend today without touching a bill, a plan, a spending limit or savings.
@@ -217,7 +229,7 @@
               {up.limitSum > 0 && (
                 <div className="mt-1 text-small text-secondary">{t('freeLimitsLine', { amount: fmt(up.limitSum), day: fmt(up.perDayLimits) })}</div>
               )}
-              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : t('freeOver', { amount: fmt(-up.free) })}</div>}
+              {short && <div className="mt-1 text-small font-medium text-expense">{up.left < 0 ? t('upShort', { amount: fmt(-up.left) }) : t(up.due.some(x => x.planId) ? 'freeOverPlan' : 'freeOver', { amount: fmt(-up.free) })}</div>}
               {short && up.left >= 0 && up.limits.length > 0 && (
                 <button type="button" onClick={() => setStdOpen(true)} className="mt-1.5 text-small text-accent hover:underline"><i className="fa-solid fa-scale-balanced me-1.5"></i>{t('spOpen')}</button>
               )}
@@ -236,11 +248,14 @@
                 </button>
               )}
               {freeOpen && (
-                <div className="ps-3 space-y-1 border-s-2 border-subtle">
+                <div className="ps-3 space-y-2 border-s-2 border-subtle">
                   {up.limits.map(x => (
-                    <div key={x.g.id} className="flex items-center justify-between gap-3 text-small">
-                      <span className="text-tertiary truncate">{groupName(x.g)} · {t('freeLimitRow', { rest: fmt(x.restMonth), target: fmt(x.target) })}</span>
-                      <span className="font-mono text-tertiary shrink-0">{fmt(x.share)}</span>
+                    <div key={x.g.id} className="flex items-start justify-between gap-3 text-small">
+                      <span className="min-w-0">
+                        <span className="block text-secondary truncate">{groupName(x.g)}</span>
+                        <span className="block text-micro text-tertiary leading-snug">{limitParts(x)}</span>
+                      </span>
+                      <span className="font-mono text-secondary shrink-0">{fmt(x.share)}</span>
                     </div>
                   ))}
                 </div>
